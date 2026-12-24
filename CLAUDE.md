@@ -8,7 +8,8 @@ A free work-management app like monday.com.
 
 ## Rules
 - Never push to main until I say "push". Finish, test, commit locally.
-- Save versions as git tags.
+- Save versions as git tags (x.y.z, no `v`).
+- Releases go only through GitHub releases. Follow "Releases" in README.md; the workflow creates the tag.
 - Keep answers short and direct.
 
 ## Models and delegation
