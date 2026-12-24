@@ -7,6 +7,6 @@
   - [ ] 2.2b Drag to reorder items, groups and columns; sort and filter by column; edit and delete tag options; search on the phone
   - [ ] 2.2c Draw only the visible rows on long boards (1,000 items work well today)
   - [x] 2.3 Apps for Linux, Windows and Android, with "Update version" in settings
-    - [ ] 2.3a Make the repository public and add the secret (README, "Releases"), then publish 0.3.0
+    - [x] 2.3a First downloads published (0.3.0)
     - [ ] 2.3b Export and import boards, so they can move between devices before the online version
   - [ ] 2.4 Together: invites, assignees, comments, live updates
