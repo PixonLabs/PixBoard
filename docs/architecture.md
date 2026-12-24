@@ -1,0 +1,194 @@
+# PixBoard architecture
+
+Status: proposed, waiting for Naor's OK. Written 2026-12-24.
+
+## The idea
+
+PixBoard organizes anything, from a shopping list to a study workflow. It does that with one simple model: **a board is a list of items, and everything else is a block you plug in.**
+
+- A shopping list is a board with a checkbox and a quantity, shown as a checklist.
+- A study workflow is a board with a status, a due date and a subject, shown as a kanban.
+
+Both run on the same code. Only the blocks they use differ.
+
+## The stack
+
+| Part | Choice | Why |
+|---|---|---|
+| Language | TypeScript everywhere | Web, Android and server share the same types and rules |
+| UI | React, Vite, Tailwind | Best supply of grid, drag and drop, and accessible parts |
+| Android | Capacitor, wrapping the same web build | One UI to build. It produces a normal APK, and iOS can come later |
+| Server | Hono | Small and fast, and runs on Cloudflare, Node or a VPS unchanged |
+| Database | Postgres (Neon), through Drizzle | Standard Postgres, so it can move to any host |
+| Sign-in | Better Auth, Google only at first | Our users stay in our own database |
+| Hosting | Cloudflare Workers | Starts free, and the server never sleeps |
+
+**Why not React Native?** It would feel slightly more native, but a monday-style grid is much harder to build in it, and the website would suffer. If the Android app ever needs a fully native UI, the server and shared code stay as they are.
+
+**Why one server and not microservices?** Blocks need clean borders, not separate machines. One server with strict borders is faster, cheaper and easier to change.
+
+## The layout
+
+```
+src/
+  shared/              types and API contracts, used by both sides
+  blocks/
+    columns/status/    logic.ts (rules)  ui.tsx (cell and editor)
+    columns/date/      ...one folder per column type
+    views/table/       ...one folder per view: table, kanban, checklist
+    templates/         shopping-list.ts, study.ts (plain data)
+  server/
+    modules/           auth, workspaces, boards, items
+    platform/          database, live updates, files (the replaceable parts)
+  web/
+    app/               pages and navigation
+    features/          board screen, item panel, sharing
+    ui/                design system: buttons, menus, sheets, colors
+    platform/          browser or Android differences
+android/               Capacitor project
+```
+
+It stays one package. Splitting into many packages can wait until there is a real need.
+
+## What makes it blocky
+
+There are three kinds of block, each with one contract.
+
+**1. Column type.** This is the most important one. Every type fills in the same form:
+
+```ts
+interface ColumnType<Value, Settings> {
+  id: string                    // "status"
+  value: Schema<Value>          // what is valid
+  settings: Schema<Settings>    // e.g. the labels and their colors
+  empty: Value
+  compare(a: Value, b: Value, s: Settings): number   // sorting
+  toText(v: Value, s: Settings): string              // search, export, type changes
+  fromText(t: string, s: Settings): Value | null     // paste, import, type changes
+}
+```
+
+The matching `ui.tsx` provides a `Cell` and an `Editor`. The two files are separate so the server never loads React.
+
+**2. View.** It receives a board and shows it. Each view declares what it needs, so kanban asks for a status column.
+
+**3. Server module.** Each one has `routes` (HTTP), `service` (rules), `repo` (the only place with SQL) and `index` (its public face).
+
+**The rules that keep it that way:**
+
+1. A block is imported only through its public file, never from the inside.
+2. Blocks never import each other. They are listed in one registry file.
+3. Modules react to each other through events. `items` announces "item changed", and live updates or automations listen.
+4. Only `platform/` may name Cloudflare, Neon or Capacitor.
+5. CI fails if any of these borders is crossed (dependency-cruiser).
+
+**What a change costs:**
+
+| Change | What you touch |
+|---|---|
+| Add a column type | One new folder and one registry line |
+| Remove a column type | Delete both. Old values stay stored and show as read-only text |
+| Add a view | One new folder and one registry line |
+| Add a template | One data file |
+| Change hosting | `server/platform/` |
+| Redesign the look | `web/ui/` |
+
+## The data
+
+```mermaid
+erDiagram
+  WORKSPACE ||--o{ MEMBER : has
+  WORKSPACE ||--o{ BOARD : has
+  BOARD ||--o{ COLUMN : has
+  BOARD ||--o{ GROUP : has
+  BOARD ||--o{ VIEW : has
+  GROUP ||--o{ ITEM : has
+```
+
+An item's cell values live together on its row as JSON, keyed by column id:
+
+```json
+{ "name": "Milk", "values": { "col_done": false, "col_qty": 2 } }
+```
+
+- Adding or removing a column never needs a database migration.
+- A whole board loads with one query for its items, instead of one lookup per cell.
+- Each edit writes a single cell, so two people editing different cells don't overwrite each other.
+- The server checks every value against its column type before saving.
+- Order is a sortable text key, so moving an item updates one row.
+- Ids are made on the device, so new items appear instantly.
+
+The trade-off is that the database can't easily report across many boards. If we need that later, we add a search index beside this model.
+
+## What makes it fast
+
+- **Edits show immediately.** The screen updates first, then the server confirms. If the save fails, the edit is undone and the user is told.
+- **The board is loaded once.** Sorting, filtering and switching views happen on the device.
+- **Only visible rows are drawn**, so long boards scroll smoothly.
+- **Postgres builds the board's JSON itself**, and the server passes it through. Cloudflare's free plan allows only 10 ms of CPU per request, so this matters.
+
+A quick local test of this model, with 8 columns filled in. It has no network time in it, so it shows the shape and not final speeds:
+
+| Items on the board | Query time | Size sent (compressed) |
+|---|---|---|
+| 500 | 2 ms | 7 KB |
+| 2,000 | 9 ms | 29 KB |
+| 5,000 | 19 ms | 73 KB |
+
+The test data is repetitive, so real boards will compress less. We cap a board at 5,000 items to begin with.
+
+## The UI
+
+- **Phone and desktop get different layouts of the same board.** Desktop shows the grid. The phone shows items as cards, and tapping one opens a bottom sheet. We don't squeeze a wide table onto a phone.
+- **Edit in place.** Click a cell, change it, done. No save buttons.
+- **Start from a template**, never from an empty screen.
+- **Colors come from one theme file**, with light and dark modes and room for right-to-left languages.
+- **Keyboard on desktop, thumb on mobile.** Arrow keys move through cells. Main actions sit at the bottom of the phone screen.
+
+## The Android app
+
+- GitHub Actions builds a signed APK and attaches it to the GitHub release.
+- An old APK keeps calling the newest server, so the API only adds things and never breaks old ones. A minimum version check covers emergencies.
+- Google sign-in uses the native Android dialog, because Google blocks sign-in inside embedded web pages.
+- The app needs Android 8 or newer.
+- Without a connection, the last loaded boards are readable. Offline editing comes later.
+
+**APKs are getting harder to share.** Google is starting to require verified developers for apps installed outside the Play Store. It began on September 30, 2026 in Brazil, Indonesia, Singapore and Thailand, and goes worldwide in 2027. A free hobbyist account covers up to 50 devices with no ID or fee, which is enough to start. Beyond that we need a verified account.
+
+**The repository is private**, so only people with access to it can download the APK from a release. Before sharing the app, we need a public download place, such as the website.
+
+## Security
+
+- Every request goes through one permission check: owner, editor or viewer.
+- A board is private until it is shared.
+- Secrets live in Cloudflare and GitHub, never in the repository.
+
+## Cost
+
+Everything starts at $0. These are the free limits that matter:
+
+| Service | Free limit | When we pass it |
+|---|---|---|
+| Cloudflare Workers | 100,000 requests a day, 10 ms CPU each | $5 a month |
+| Neon Postgres | 1 GB and 100 compute hours a month | Pay per use, no minimum |
+
+- Email and password sign-in is left out at first because the password hashing took about 80 ms of CPU in our test, far above the free 10 ms. It becomes possible on the $5 plan.
+- Neon sleeps after 5 minutes without use. The first load after that takes a few hundred milliseconds longer.
+
+## Build order
+
+1. **Skeleton.** Google sign-in, one board, table view, and text, status, date and checkbox columns. Online, with tests and border checks in CI.
+2. **Everyday use.** Kanban and checklist views, number, link and tag columns, shopping and study templates, search and filters, phone layout.
+3. **Android APK.** Signed, attached to releases.
+4. **Together.** Invites, assignees, comments, live updates.
+5. **Later.** Calendar view, automations, files, reminders, offline editing, iOS.
+
+Tests: each block has its own, server modules run against an in-memory Postgres, and a few browser tests cover the main flows.
+
+## Sources
+
+- [Cloudflare Workers limits and pricing](https://developers.cloudflare.com/workers/platform/pricing/)
+- [Neon pricing](https://neon.com/pricing.md)
+- [Android developer verification](https://developer.android.com/developer-verification)
+- [Capacitor 9 requirements](https://capacitorjs.com/docs/updating/9-0)
+- [Better Auth with Capacitor](https://capgo.app/blog/how-to-use-better-auth-in-capacitor-apps/)

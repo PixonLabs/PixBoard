@@ -7,7 +7,7 @@ A free work-management app like monday.com.
 - `tests/` tests
 - `docs/` product and design notes
 
-The platform (web or mobile) is not decided yet. See [BACKLOG.md](BACKLOG.md).
+PixBoard will run as a website and an Android app. See the proposed [architecture](docs/architecture.md) and [BACKLOG.md](BACKLOG.md).
 
 ## Releases
 1. Set the new version (x.y.z) in `VERSION`.
