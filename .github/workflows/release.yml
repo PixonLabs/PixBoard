@@ -4,8 +4,8 @@ name: Release
 # the VERSION file. Runs whenever VERSION or this file changes on main (or by
 # hand). The workflow creates the git tag itself, so no manual tagging.
 #
-# The apps go to a public repository that holds only downloads, because an
-# installed app can't read this private one. See "Releases" in README.md.
+# The installed apps update themselves from these releases, so this repository
+# has to be public. See "Releases" in README.md.
 
 on:
   push:
@@ -32,12 +32,9 @@ jobs:
 
       - name: Secrets are set
         env:
-          DOWNLOADS_TOKEN: ${{ secrets.DOWNLOADS_TOKEN }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          for name in DOWNLOADS_TOKEN ANDROID_KEYSTORE_PASSWORD; do
-            [ -n "${!name}" ] || { echo "::error::The secret $name is missing. See \"Releases\" in README.md."; exit 1; }
-          done
+          [ -n "$ANDROID_KEYSTORE_PASSWORD" ] || { echo "::error::The secret ANDROID_KEYSTORE_PASSWORD is missing. See \"Releases\" in README.md."; exit 1; }
           [ "${#ANDROID_KEYSTORE_PASSWORD}" -ge 20 ] || { echo "::error::ANDROID_KEYSTORE_PASSWORD needs 20 characters or more."; exit 1; }
 
       - run: pnpm install --frozen-lockfile
@@ -87,37 +84,38 @@ jobs:
           cache: gradle
       - run: pnpm install --frozen-lockfile
       # Android accepts an update only when it is signed with the same key as the
-      # installed app. The first release makes the key and commits it here,
-      # locked with the password. It is never made again.
+      # installed app. The first release makes the key and keeps it in a draft
+      # release, which only people who can write to the repository can see. It is
+      # also locked with the password. It is never made again.
       - name: Signing key
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           set -euo pipefail
-          key=android/signing-key.p12
-          git fetch --depth 1 origin main
-          if git cat-file -e "FETCH_HEAD:$key" 2>/dev/null; then
-            git show "FETCH_HEAD:$key" > "$RUNNER_TEMP/pixboard.p12"
+          releases="repos/$GITHUB_REPOSITORY/releases"
+          key="$RUNNER_TEMP/signing-key.p12"
+          id=$(gh api --paginate "$releases?per_page=100" --jq '.[] | select(.draft) | .assets[] | select(.name == "signing-key.p12") | .id')
+          if [ -n "$id" ]; then
+            gh api -H "Accept: application/octet-stream" "$releases/assets/${id%%$'\n'*}" > "$key"
           else
+            shipped=$(gh api --paginate "$releases?per_page=100" --jq '.[] | .assets[] | select(.name == "PixBoard-android.apk") | .id')
+            [ -z "$shipped" ] || { echo "::error::The draft release with the signing key is gone. A new key could not update installed apps."; exit 1; }
             openssl req -x509 -newkey rsa:4096 -nodes -days 36500 -subj "/CN=PixBoard" \
               -keyout "$RUNNER_TEMP/key.pem" -out "$RUNNER_TEMP/cert.pem" 2>/dev/null
             openssl pkcs12 -export -name pixboard -inkey "$RUNNER_TEMP/key.pem" -in "$RUNNER_TEMP/cert.pem" \
-              -passout env:ANDROID_KEYSTORE_PASSWORD -out "$RUNNER_TEMP/pixboard.p12"
+              -passout env:ANDROID_KEYSTORE_PASSWORD -out "$key"
             rm "$RUNNER_TEMP/key.pem"
-            cp "$RUNNER_TEMP/pixboard.p12" "$key"
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add -f "$key"
-            git commit -m "Add the Android signing key, locked with its password"
-            git push origin HEAD:main
+            gh release create android-signing-key --draft --title "Android signing key (keep as a draft, never publish or delete)" \
+              --notes "Signs the Android app." "$key"
           fi
-          openssl pkcs12 -in "$RUNNER_TEMP/pixboard.p12" -passin env:ANDROID_KEYSTORE_PASSWORD -nokeys >/dev/null \
-            || { echo "::error::ANDROID_KEYSTORE_PASSWORD does not open $key."; exit 1; }
+          openssl pkcs12 -in "$key" -passin env:ANDROID_KEYSTORE_PASSWORD -nokeys >/dev/null \
+            || { echo "::error::ANDROID_KEYSTORE_PASSWORD does not open the signing key."; exit 1; }
 
       - name: Build the signed APK
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEYSTORE: ${{ runner.temp }}/pixboard.p12
+          ANDROID_KEYSTORE: ${{ runner.temp }}/signing-key.p12
         run: |
           pnpm android
           mkdir -p dist/release
@@ -144,7 +142,6 @@ jobs:
         id: ver
         run: |
           echo "version=$(tr -d '[:space:]' < VERSION)" >> "$GITHUB_OUTPUT"
-          echo "downloads=$(jq -r '.owner + "/" + .repo' src/shared/downloads.json)" >> "$GITHUB_OUTPUT"
 
       - name: Create version tag
         env:
@@ -159,30 +156,17 @@ jobs:
             git push origin "refs/tags/$VERSION"
           fi
 
+      # Hidden as a draft until every file is up, so no app ever finds half a release.
       - name: Publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.ver.outputs.version }}
         run: |
-          if gh release view "$VERSION" >/dev/null 2>&1; then
-            echo "Release $VERSION already exists"
-          else
-            gh release create "$VERSION" --target "$GITHUB_SHA" \
-              --title "PixBoard ${VERSION}" --notes "$(python3 scripts/release-notes.py "$VERSION")"
-          fi
-
-      # Hidden as a draft until every file is up, so no app ever finds half a release.
-      - name: Publish the downloads
-        env:
-          GH_TOKEN: ${{ secrets.DOWNLOADS_TOKEN }}
-          GH_REPO: ${{ steps.ver.outputs.downloads }}
-          VERSION: ${{ steps.ver.outputs.version }}
-        run: |
           if [ "$(gh release view "$VERSION" --json isDraft --jq .isDraft 2>/dev/null)" = "false" ]; then
-            echo "Downloads for $VERSION are already published"
+            echo "Release $VERSION already exists"
             exit 0
           fi
-          gh release view "$VERSION" >/dev/null 2>&1 || gh release create "$VERSION" --draft \
+          gh release view "$VERSION" >/dev/null 2>&1 || gh release create "$VERSION" --draft --target "$GITHUB_SHA" \
             --title "PixBoard ${VERSION}" --notes "$(python3 scripts/release-notes.py "$VERSION")"
           gh release upload "$VERSION" apps/* --clobber
           gh release edit "$VERSION" --draft=false --latest

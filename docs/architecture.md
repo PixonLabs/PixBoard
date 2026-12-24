@@ -168,7 +168,7 @@ The test data is repetitive, so real boards will compress less. We cap a board a
 
 **For now the apps have no server online.** The whole server runs inside the app, in a background thread, and saves to the app's own storage. `src/server/main.device.ts` starts it, next to `main.local.ts` and `main.cloudflare.ts`. The screens send the same requests either way, so moving to the online version means changing where `src/web/platform/server.ts` sends them. Boards made on a device will then need a one-time upload.
 
-**Updates.** Settings has one button, "Update version". It asks the public downloads repository for the latest release and downloads it.
+**Updates.** Settings has one button, "Update version". It asks GitHub for this repository's latest release and downloads it.
 
 - Linux and Windows replace the app and restart it. The download is checked against the checksum in the release.
 - Android downloads the APK, checks it the same way, and opens Android's own installer. Android accepts it only if it is signed with the same key.
@@ -184,7 +184,7 @@ The test data is repetitive, so real boards will compress less. We cap a board a
 
 **APKs are getting harder to share.** Google is starting to require verified developers for apps installed outside the Play Store. It began on September 30, 2026 in Brazil, Indonesia, Singapore and Thailand, and goes worldwide in 2027. A free hobbyist account covers up to 50 devices with no ID or fee, which is enough to start. Beyond that we need a verified account.
 
-**The repository is private**, so an installed app can't read its releases. The apps are published in a second, public repository, `pixonlabs/pixboard-downloads`, which holds only downloads.
+**The repository is public**, so anyone can download the apps from a release, and the installed apps can update from it.
 
 ## Security
 

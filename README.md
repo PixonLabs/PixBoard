@@ -5,7 +5,7 @@ A free work-management app like monday.com.
 It runs as an app on Linux, Windows and Android. Each app keeps its boards on the device and works without a connection or an account. A shared online version and a website come later. See the [architecture](docs/architecture.md) and [BACKLOG.md](BACKLOG.md).
 
 ## Download
-From the [latest release](https://github.com/pixonlabs/pixboard-downloads/releases/latest):
+From the [latest release](https://github.com/pixonlabs/pixboard/releases/latest):
 
 - **Linux:** `PixBoard-linux.AppImage`. Allow it to run as a program, then open it.
 - **Windows:** `PixBoard-windows.exe`. It isn't signed yet, so Windows warns first: choose "More info", then "Run anyway".
@@ -53,16 +53,14 @@ Not set up yet. It needs a Cloudflare account, a Neon database and a Google sign
 6. Run `pnpm run deploy`.
 
 ## Releases
-The code is private, so the apps are published in a separate public repository, `pixonlabs/pixboard-downloads`. Releases need two things, set up once:
-- That repository: public, with a README.
-- Two Actions secrets here. `DOWNLOADS_TOKEN` is a fine-grained token for `pixonlabs/pixboard-downloads` only, with Contents read and write. `ANDROID_KEYSTORE_PASSWORD` is a random password of 20 characters or more.
+The installed apps update themselves from this repository's releases, so it has to be public. Releases need one Actions secret, set up once: `ANDROID_KEYSTORE_PASSWORD`, a random password of 20 characters or more.
 
-The first release makes the Android signing key and commits it as `android/signing-key.p12`, locked with that password. Keep both: without them, installed Android apps can never be updated. When the token expires, make a new one and replace the secret.
+The first release makes the Android signing key and keeps it in a draft release, locked with that password. Never publish or delete that draft, and keep the password: without them, installed Android apps can never be updated.
 
 1. Set the new version (x.y.z) in `VERSION`.
 2. Add a `### x.y.z` section below with what changed.
 3. Run `scripts/release-check.sh` and commit.
-4. Push to main. GitHub Actions builds the three apps, creates the tag and the GitHub release, and publishes the apps.
+4. Push to main. GitHub Actions builds the three apps, creates the tag and publishes the GitHub release with them.
 
 ## Changelog
 
