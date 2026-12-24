@@ -1,0 +1,85 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/rubik';
+
+/* Every color in the app. Change the look here. */
+:root {
+  --ground: #eff4f1;
+  --card: #ffffff;
+  --ink: #12302a;
+  --soft: #54685f;
+  --line: #d3ded8;
+  --pine: #12463a;
+  --todo: #cbd6d0;
+  --on-todo: #24362f;
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  --ground: #0f1c18;
+  --card: #182923;
+  --ink: #e9f2ee;
+  --soft: #9db3a9;
+  --line: #2c423a;
+  --pine: #0a2c24;
+  --todo: #435850;
+  --on-todo: #edf4f1;
+  color-scheme: dark;
+}
+@theme inline {
+  --color-ground: var(--ground);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-line: var(--line);
+  --color-pine: var(--pine);
+  --color-sun: #ffc145;
+  --color-on-sun: #3a2a00;
+  --color-todo: var(--todo);
+  --color-on-todo: var(--on-todo);
+  --color-doing: #ffc145;
+  --color-on-doing: #3a2a00;
+  --color-stuck: #c23a1d;
+  --color-on-stuck: #ffffff;
+  --color-done: #1b7f57;
+  --color-on-done: #ffffff;
+  --color-tag-0: #dcd3f7;
+  --color-on-tag-0: #3e2c78;
+  --color-tag-1: #cbe4f7;
+  --color-on-tag-1: #17456b;
+  --color-tag-2: #ffd9c7;
+  --color-on-tag-2: #7a3313;
+  --color-tag-3: #cdebd9;
+  --color-on-tag-3: #17533a;
+  --color-tag-4: #f9d0de;
+  --color-on-tag-4: #7a1f42;
+  --font-sans: 'Rubik Variable', system-ui, sans-serif;
+}
+@layer base {
+  body {
+    @apply bg-ground text-ink font-sans text-[15px] leading-snug antialiased;
+  }
+  button {
+    @apply cursor-pointer text-start;
+  }
+  button:disabled {
+    @apply cursor-default;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    @apply text-soft opacity-100;
+  }
+  :focus-visible,
+  .date-field:focus-within {
+    outline: 3px solid #2f7dd1;
+    outline-offset: 1px;
+  }
+}
+/* The whole date cell opens the calendar, and the text stays ours. */
+.date-field input {
+  @apply absolute inset-0 h-full w-full cursor-pointer opacity-0;
+}
+.date-field input::-webkit-calendar-picker-indicator {
+  @apply absolute inset-0 h-full w-full cursor-pointer;
+}
+dialog.sheet::backdrop {
+  background: rgb(6 24 19 / 0.55);
+}

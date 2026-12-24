@@ -1,0 +1,63 @@
+import type { Column, Item } from '../../shared/types'
+import { checkboxUI } from './checkbox/ui'
+import { dateUI } from './date/ui'
+import { numberUI } from './number/ui'
+import { cellText } from './registry'
+import { statusUI } from './status/ui'
+import { tagUI } from './tag/ui'
+import { textUI } from './text/ui'
+import type { ColumnUI } from './ui-contract'
+
+/** How each column type looks. The ids match the ones in registry.ts. */
+const columnUIs: Record<string, ColumnUI> = {
+  status: statusUI,
+  date: dateUI,
+  checkbox: checkboxUI,
+  number: numberUI,
+  tag: tagUI,
+  text: textUI,
+}
+export const hasColumnUI = (type: string) => type in columnUIs
+
+export interface CellActions {
+  setValue(itemId: string, columnId: string, value: unknown): void
+  setSettings(columnId: string, settings: unknown): void
+}
+
+/** One value, in a table row or in the item panel. */
+export function Cell({ item, column, actions, big }: { item: Item; column: Column; actions: CellActions; big?: boolean }) {
+  const value = item.values[column.id] ?? null
+  const ui = columnUIs[column.type]
+  // The column type was taken out of the app. Its values stay readable.
+  if (!ui) return <span className="block px-3 text-soft">{cellText(column, value)}</span>
+  const View = big ? ui.Editor : ui.Cell
+  return (
+    <View
+      value={value}
+      settings={column.settings}
+      label={`${column.name} for ${item.name}`}
+      onChange={(v) => actions.setValue(item.id, column.id, v)}
+      onSettings={(s) => actions.setSettings(column.id, s)}
+    />
+  )
+}
+
+/** The filled values of an item in short, for cards and lists. */
+export function Badges({ item, columns }: { item: Item; columns: Column[] }) {
+  const filled = columns.filter((c) => item.values[c.id] !== undefined && item.values[c.id] !== null && !columnUIs[c.type]?.shownBySquare)
+  const chips = filled.filter((c) => columnUIs[c.type]?.Badge)
+  const words = filled.filter((c) => !columnUIs[c.type]?.Badge)
+  return (
+    <>
+      {chips.map((c) => {
+        const Badge = columnUIs[c.type]!.Badge!
+        return <Badge key={c.id} value={item.values[c.id]} settings={c.settings} />
+      })}
+      {words.map((c) => (
+        <span key={c.id} dir="auto" className="max-w-full truncate text-sm text-soft">
+          {cellText(c, item.values[c.id])}
+        </span>
+      ))}
+    </>
+  )
+}

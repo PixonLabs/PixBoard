@@ -1,0 +1,98 @@
+import { expect, test } from '@playwright/test'
+import { reload, signInAsNewPerson } from './helpers'
+
+test.beforeEach(({ page }) => signInAsNewPerson(page))
+
+test('study plan: add, edit in place, kanban, and it is all still there after a reload', async ({ page }) => {
+  await page.getByRole('button', { name: /^Study plan/ }).click()
+  const add = page.getByLabel('Add an item to This week')
+  await add.fill('Integration by parts')
+  await add.press('Enter')
+  await add.fill('Lab report')
+  await add.press('Enter')
+
+  await page.getByRole('button', { name: 'Status for Lab report: To do' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Stuck' }).click()
+  await page.getByLabel('Due for Lab report').fill('2026-12-28')
+  await page.getByRole('button', { name: 'Subject for Lab report: empty' }).click()
+  await page.getByLabel('New option').fill('Physics')
+  await page.getByLabel('New option').press('Enter')
+  await page.getByLabel('Time for Lab report').fill('120')
+  await page.getByLabel('Time for Lab report').press('Enter')
+  await page.getByRole('button', { name: 'Integration by parts: To do. Change' }).click()
+  await page.getByLabel('Board name').fill('Exam season')
+  await page.getByLabel('Board name').press('Enter')
+
+  await reload(page)
+  await expect(page.getByLabel('Board name')).toHaveValue('Exam season')
+  await expect(page.getByRole('button', { name: 'Status for Lab report: Stuck' })).toBeVisible()
+  await expect(page.getByText('Mon 28 Dec')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Subject for Lab report: Physics' })).toBeVisible()
+  await expect(page.getByLabel('Time for Lab report')).toHaveValue('120')
+
+  await page.getByRole('button', { name: 'Kanban' }).click()
+  await expect(page.getByRole('region', { name: 'Working' }).getByRole('button', { name: 'Integration by parts' })).toBeVisible()
+  await page.getByRole('button', { name: /^Lab report/ }).dragTo(page.getByRole('region', { name: 'Done' }))
+  await expect(page.getByRole('region', { name: 'Done' }).getByRole('button', { name: /^Lab report/ })).toBeVisible()
+  await expect(page.getByText('1 of 2 done')).toBeVisible()
+  await reload(page)
+  await expect(page.getByRole('region', { name: 'Done' }).getByRole('button', { name: /^Lab report/ })).toBeVisible()
+})
+
+test('columns: remove one, undo, add another', async ({ page }) => {
+  await page.getByRole('button', { name: /^Study plan/ }).click()
+  await page.getByLabel('Add an item to This week').fill('Essay')
+  await page.getByLabel('Add an item to This week').press('Enter')
+  await page.getByLabel('Time for Essay').fill('45')
+  await page.getByLabel('Time for Essay').press('Enter')
+
+  await page.getByRole('button', { name: 'Columns' }).click()
+  await page.getByRole('button', { name: 'Remove Time' }).click()
+  await expect(page.getByRole('columnheader', { name: 'Time' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(page.getByLabel('Time for Essay')).toHaveValue('45')
+
+  await page.getByRole('button', { name: 'Remove Status' }).click()
+  await page.getByRole('button', { name: /^Checkbox/ }).click()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Kanban' }).click()
+  await page.getByRole('button', { name: 'Add a Status column' }).click()
+  await expect(page.getByRole('region', { name: 'To do' }).getByRole('button', { name: /^Essay/ })).toBeVisible()
+})
+
+test('item panel: notes, moving to another group, delete and undo', async ({ page }) => {
+  await page.getByRole('button', { name: /^Shopping list/ }).click()
+  await page.getByLabel('Add an item to Pantry').fill('חלב')
+  await page.getByLabel('Add an item to Pantry').press('Enter')
+  await page.getByRole('button', { name: 'חלב', exact: true }).click()
+  const panel = page.getByRole('complementary', { name: 'חלב' })
+  await panel.getByLabel('Notes').fill('Two cartons')
+  await panel.getByLabel('Group').selectOption('Dairy and eggs')
+  await panel.getByRole('button', { name: 'Close' }).click()
+  await reload(page)
+  await page.getByRole('region', { name: 'Dairy and eggs' }).getByRole('button', { name: 'חלב', exact: true }).click()
+  await expect(panel.getByLabel('Notes')).toHaveValue('Two cartons')
+  await panel.getByRole('button', { name: 'Delete item' }).click()
+  await expect(page.getByText('No items yet')).toBeVisible()
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(page.getByText('0 of 1 done')).toBeVisible()
+})
+
+test('a refused edit is undone and explained', async ({ page }) => {
+  await page.getByRole('button', { name: /^Study plan/ }).click()
+  await page.waitForLoadState('networkidle')
+  await page.route('**/api/v1/boards/*/items', (r) => r.fulfill({ status: 400, json: { error: 'A board holds up to 5000 items' } }))
+  await page.getByLabel('Add an item to This week').fill('One too many')
+  await page.getByLabel('Add an item to This week').press('Enter')
+  await expect(page.getByText('Not saved: A board holds up to 5000 items')).toBeVisible()
+  await expect(page.getByLabel('Item name')).toHaveCount(0)
+})
+
+test('deletes a board and brings it back', async ({ page }) => {
+  await page.getByRole('button', { name: /^Empty board/ }).click()
+  await page.getByRole('button', { name: 'Columns' }).click()
+  await page.getByRole('button', { name: 'Delete this board' }).click()
+  await expect(page.getByRole('heading', { name: 'Start your first board' })).toBeVisible()
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(page.getByRole('main').getByRole('button', { name: /^New board/ })).toBeVisible()
+})

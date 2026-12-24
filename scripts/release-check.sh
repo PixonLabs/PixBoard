@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run before every release. CI runs it too. Add the tests here once the stack is chosen.
+# Run before every release. CI runs it too.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -13,4 +13,5 @@ if ! [[ "$NOTES" =~ [^[:space:]] ]]; then
   echo "README.md has no '### $VERSION' section with release notes" >&2
   exit 1
 fi
+pnpm check
 echo "OK: $VERSION"

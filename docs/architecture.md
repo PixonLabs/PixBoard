@@ -1,6 +1,6 @@
 # PixBoard architecture
 
-Status: proposed, waiting for Naor's OK. Written 2026-12-24.
+Status: approved by Naor on 2026-12-24. Versions up to 0.2.0 follow it.
 
 ## The idea
 
@@ -72,11 +72,11 @@ There are three kinds of block, each with one contract.
 **1. Column type.** This is the most important one. Every type fills in the same form:
 
 ```ts
-interface ColumnType<Value, Settings> {
-  id: string                    // "status"
-  value: Schema<Value>          // what is valid
-  settings: Schema<Settings>    // e.g. the labels and their colors
-  empty: Value
+interface ColumnLogic<Value, Settings> {
+  id: string                                  // "status"
+  value(s: Settings): Schema<Value>           // what is valid
+  settings: Schema<Settings>                  // e.g. the options and their colors
+  progress?: { of, next }                     // colors the item's square
   compare(a: Value, b: Value, s: Settings): number   // sorting
   toText(v: Value, s: Settings): string              // search, export, type changes
   fromText(t: string, s: Settings): Value | null     // paste, import, type changes
@@ -87,13 +87,13 @@ The matching `ui.tsx` provides a `Cell` and an `Editor`. The two files are separ
 
 **2. View.** It receives a board and shows it. Each view declares what it needs, so kanban asks for a status column.
 
-**3. Server module.** Each one has `routes` (HTTP), `service` (rules), `repo` (the only place with SQL) and `index` (its public face).
+**3. Server module.** Each one can have `routes` (HTTP), `service` (rules), `repo` (the only place with SQL) and `index` (its public face).
 
 **The rules that keep it that way:**
 
 1. A block is imported only through its public file, never from the inside.
 2. Blocks never import each other. They are listed in one registry file.
-3. Modules react to each other through events. `items` announces "item changed", and live updates or automations listen.
+3. Modules will react to each other through events. The first one arrives with live updates: `items` announces "item changed", and others listen.
 4. Only `platform/` may name Cloudflare, Neon or Capacitor.
 5. CI fails if any of these borders is crossed (dependency-cruiser).
 
@@ -101,8 +101,8 @@ The matching `ui.tsx` provides a `Cell` and an `Editor`. The two files are separ
 
 | Change | What you touch |
 |---|---|
-| Add a column type | One new folder and one registry line |
-| Remove a column type | Delete both. Old values stay stored and show as read-only text |
+| Add a column type | One new folder and a line in each of the two registries |
+| Remove a column type | Delete them. Old values stay stored and show as read-only text |
 | Add a view | One new folder and one registry line |
 | Add a template | One data file |
 | Change hosting | `server/platform/` |
@@ -116,7 +116,6 @@ erDiagram
   WORKSPACE ||--o{ BOARD : has
   BOARD ||--o{ COLUMN : has
   BOARD ||--o{ GROUP : has
-  BOARD ||--o{ VIEW : has
   GROUP ||--o{ ITEM : has
 ```
 
@@ -126,6 +125,8 @@ An item's cell values live together on its row as JSON, keyed by column id:
 { "name": "Milk", "values": { "col_done": false, "col_qty": 2 } }
 ```
 
+- A board remembers which view it was last shown in.
+- Removing an item, a column or a board only hides it, so undo brings everything back.
 - Adding or removing a column never needs a database migration.
 - A whole board loads with one query for its items, instead of one lookup per cell.
 - Each edit writes a single cell, so two people editing different cells don't overwrite each other.
@@ -139,7 +140,7 @@ The trade-off is that the database can't easily report across many boards. If we
 
 - **Edits show immediately.** The screen updates first, then the server confirms. If the save fails, the edit is undone and the user is told.
 - **The board is loaded once.** Sorting, filtering and switching views happen on the device.
-- **Only visible rows are drawn**, so long boards scroll smoothly.
+- **Only visible rows will be drawn** on long boards. This is still to do (backlog 2.2c).
 - **Postgres builds the board's JSON itself**, and the server passes it through. Cloudflare's free plan allows only 10 ms of CPU per request, so this matters.
 
 A quick local test of this model, with 8 columns filled in. It has no network time in it, so it shows the shape and not final speeds:

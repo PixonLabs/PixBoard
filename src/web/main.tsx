@@ -1,0 +1,60 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { StrictMode, useEffect } from 'react'
+import { createRoot } from 'react-dom/client'
+import { Route, Switch } from 'wouter'
+import { ApiError } from './api'
+import { Home } from './app/home'
+import { Sidebar } from './app/sidebar'
+import { SignIn } from './app/sign-in'
+import { auth } from './auth'
+import { BoardPage } from './features/board/board-page'
+import { ToastProvider } from './ui/overlays'
+import './ui/theme.css'
+
+const client = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 2,
+      // Coming back to the tab must not bring old data over edits that are still being saved.
+      refetchOnWindowFocus: () => client.isMutating() === 0,
+    },
+  },
+})
+
+// Edits still on their way to the server would be lost.
+addEventListener('beforeunload', (e) => client.isMutating() > 0 && e.preventDefault())
+
+function App() {
+  const session = auth.useSession()
+  const userId = session.data?.user.id
+  // Someone else's boards must never flash on screen after signing out.
+  useEffect(() => {
+    if (!userId) client.clear()
+  }, [userId])
+  if (session.isPending) return null
+  if (!userId) return <SignIn />
+  return (
+    <div className="flex min-h-dvh">
+      <Sidebar />
+      <div className="min-w-0 flex-1">
+        <Switch>
+          <Route path="/b/:id">{(p) => <BoardPage key={p.id} id={p.id} />}</Route>
+          <Route>
+            <Home />
+          </Route>
+        </Switch>
+      </div>
+    </div>
+  )
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <QueryClientProvider client={client}>
+      <ToastProvider>
+        <App />
+      </ToastProvider>
+    </QueryClientProvider>
+  </StrictMode>,
+)

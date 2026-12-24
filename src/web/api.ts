@@ -1,0 +1,41 @@
+import type { BoardData, BoardSummary, AppConfig } from '../shared/types'
+import type { CreateBoard, CreateColumn, CreateGroup, CreateItem, UpdateBoard, UpdateColumn, UpdateItem } from '../shared/api'
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+async function call<T = void>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(`/api/v1${path}`, {
+    method,
+    headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  if (!res.ok) {
+    const { error } = (await res.json().catch(() => ({}))) as { error?: string }
+    throw new ApiError(res.status, error ?? 'The server did not answer')
+  }
+  return (res.status === 204 ? undefined : await res.json()) as T
+}
+
+/** Every request the app makes. */
+export const api = {
+  config: () => call<AppConfig>('GET', '/config'),
+  boards: () => call<BoardSummary[]>('GET', '/boards'),
+  createBoard: (body: CreateBoard) => call<BoardData>('POST', '/boards', body),
+  board: (id: string) => call<BoardData>('GET', `/boards/${id}`),
+  updateBoard: (id: string, body: UpdateBoard) => call('PATCH', `/boards/${id}`, body),
+  addColumn: (board: string, body: CreateColumn) => call('POST', `/boards/${board}/columns`, body),
+  updateColumn: (board: string, id: string, body: UpdateColumn) => call('PATCH', `/boards/${board}/columns/${id}`, body),
+  addGroup: (board: string, body: CreateGroup) => call('POST', `/boards/${board}/groups`, body),
+  renameGroup: (board: string, id: string, name: string) => call('PATCH', `/boards/${board}/groups/${id}`, { name }),
+  removeGroup: (board: string, id: string) => call('DELETE', `/boards/${board}/groups/${id}`, {}),
+  addItem: (board: string, body: CreateItem) => call('POST', `/boards/${board}/items`, body),
+  updateItem: (board: string, id: string, body: UpdateItem) => call('PATCH', `/boards/${board}/items/${id}`, body),
+  setValue: (board: string, item: string, column: string, value: unknown) => call('PUT', `/boards/${board}/items/${item}/values/${column}`, { value }),
+}
