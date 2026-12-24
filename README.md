@@ -2,9 +2,18 @@
 
 A free work-management app like monday.com.
 
-It runs as a website today. The Android app comes next. See the [architecture](docs/architecture.md) and [BACKLOG.md](BACKLOG.md).
+It runs as an app on Linux, Windows and Android. Each app keeps its boards on the device and works without a connection or an account. A shared online version and a website come later. See the [architecture](docs/architecture.md) and [BACKLOG.md](BACKLOG.md).
 
-## Run it on your computer
+## Download
+From the [latest release](https://github.com/pixonlabs/pixboard-downloads/releases/latest):
+
+- **Linux:** `PixBoard-linux.AppImage`. Allow it to run as a program, then open it.
+- **Windows:** `PixBoard-windows.exe`. It isn't signed yet, so Windows warns first: choose "More info", then "Run anyway".
+- **Android 8 or newer:** `PixBoard-android.apk`. Allow your browser to install apps when Android asks.
+
+To update, open Settings and press "Update version".
+
+## Run it from the code
 You need Node 22.19 or newer and pnpm. No accounts needed.
 
 ```
@@ -18,14 +27,20 @@ Open http://localhost:5173 and press "Continue on this computer". Your boards ar
 - `src/blocks/` column types, views and templates
 - `src/server/` the API
 - `src/web/` the screens
+- `src/desktop/` the Linux and Windows window
+- `android/` the Android app around the same screens
 - `src/shared/` types both sides use
 - `tests/`, `e2e/` tests
 - `drizzle/` database migrations
 
 ## Before you commit
-`pnpm check` runs the types, the borders between blocks, the tests and the build. `pnpm e2e` runs the browser tests after a build.
+`pnpm check` runs the types, the borders between blocks, the tests and the builds. `pnpm e2e` runs the browser tests after that.
 
 After changing `src/server/platform/schema.ts`, run `pnpm db:generate --name what_changed`.
+
+## Build the apps
+- `pnpm desktop` packs the app for the system you are on into `dist/release/`.
+- `pnpm android` makes an APK in `android/app/build/outputs/apk/release/`. It needs Node 24, Java 21 and the Android SDK (`ANDROID_HOME`). Without the release key it is signed with a test key, and can't update a released app.
 
 ## Hosting
 Not set up yet. It needs a Cloudflare account, a Neon database and a Google sign-in client.
@@ -38,12 +53,19 @@ Not set up yet. It needs a Cloudflare account, a Neon database and a Google sign
 6. Run `pnpm run deploy`.
 
 ## Releases
+The code is private, so the apps are published in a separate public repository, `pixonlabs/pixboard-downloads`. Before the first release with apps, run `scripts/setup-releases.sh` once. It makes that repository, the key that signs the Android app, and the three secrets the release needs. Keep the key and its password safe: without them, installed Android apps can never be updated.
+
 1. Set the new version (x.y.z) in `VERSION`.
 2. Add a `### x.y.z` section below with what changed.
 3. Run `scripts/release-check.sh` and commit.
-4. Push to main. GitHub Actions creates the tag and the GitHub release.
+4. Push to main. GitHub Actions builds the three apps, creates the tag and the GitHub release, and publishes the apps.
 
 ## Changelog
+
+### 0.3.0
+- PixBoard is now an app for Linux, Windows and Android.
+- Your boards are saved on your device. No account or connection needed.
+- Settings has "Update version", which downloads and installs the latest release.
 
 ### 0.2.0
 - The first version you can use, on your own computer.

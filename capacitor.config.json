@@ -1,0 +1,6 @@
+{
+  "appId": "com.pixonlabs.pixboard",
+  "appName": "PixBoard",
+  "webDir": "dist/device",
+  "backgroundColor": "#12463a"
+}

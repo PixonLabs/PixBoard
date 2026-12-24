@@ -3,6 +3,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { createApp } from './app'
+import { authModule } from './modules/auth/index'
 import { openLocalDb } from './platform/db.local'
 
 if (existsSync('.env')) process.loadEnvFile('.env')
@@ -10,14 +11,15 @@ const { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, PORT = '8787', DATA_DIR = '.data
 
 if (DATA_DIR !== 'memory') mkdirSync(DATA_DIR, { recursive: true })
 const { db, close } = await openLocalDb(DATA_DIR === 'memory' ? undefined : `${DATA_DIR}/db`)
-const app = createApp(db, {
+const auth = authModule(db, {
   baseURL: process.env.APP_URL ?? 'http://localhost:5173',
   secret: 'local-only-secret-never-used-on-a-real-server',
   localSignIn: true,
   google: GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET ? { clientId: GOOGLE_CLIENT_ID, clientSecret: GOOGLE_CLIENT_SECRET } : undefined,
 })
-app.use('*', serveStatic({ root: './dist' }))
-app.get('*', serveStatic({ path: './dist/index.html' }))
+const app = createApp(db, auth)
+app.use('*', serveStatic({ root: './dist/web' }))
+app.get('*', serveStatic({ path: './dist/web/index.html' }))
 
 // Only this computer can reach it, because local sign-in has no real password.
 const server = serve({ fetch: app.fetch, port: Number(PORT), hostname: '127.0.0.1' })

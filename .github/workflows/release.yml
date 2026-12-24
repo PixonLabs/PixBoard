@@ -1,8 +1,11 @@
 name: Release
 
-# Tags the version and publishes a GitHub Release named after the VERSION file.
-# Runs whenever VERSION changes on main (or by hand). The workflow creates the
-# git tag itself, so no manual tagging.
+# Builds the apps, tags the version and publishes a GitHub Release named after
+# the VERSION file. Runs whenever VERSION changes on main (or by hand). The
+# workflow creates the git tag itself, so no manual tagging.
+#
+# The apps go to a public repository that holds only downloads, because an
+# installed app can't read this private one. See "Releases" in README.md.
 
 on:
   push:
@@ -11,28 +14,108 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency: release
 
 jobs:
-  release:
+  check:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Secrets are set
+        env:
+          DOWNLOADS_TOKEN: ${{ secrets.DOWNLOADS_TOKEN }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          for name in DOWNLOADS_TOKEN ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD; do
+            [ -n "${!name}" ] || { echo "::error::The secret $name is missing. Run scripts/setup-releases.sh once."; exit 1; }
+          done
+
+      - run: pnpm install --frozen-lockfile
+      - name: Release check
+        run: scripts/release-check.sh
+
+  desktop:
+    needs: check
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.os }}
+          if-no-files-found: error
+          path: |
+            dist/release/PixBoard-*
+            dist/release/latest*.yml
 
-      - name: Release check
-        run: scripts/release-check.sh
+  android:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: pnpm install --frozen-lockfile
+      - name: Build the signed APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEYSTORE: ${{ runner.temp }}/pixboard.p12
+        run: |
+          printf %s "$KEYSTORE_BASE64" | base64 -d > "$ANDROID_KEYSTORE"
+          pnpm android
+          mkdir -p dist/release
+          cp android/app/build/outputs/apk/release/app-release.apk dist/release/PixBoard-android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          if-no-files-found: error
+          path: dist/release/PixBoard-android.apk
+
+  release:
+    needs: [desktop, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: apps
+          merge-multiple: true
 
       - name: Read version
         id: ver
-        run: echo "version=$(tr -d '[:space:]' < VERSION)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "version=$(tr -d '[:space:]' < VERSION)" >> "$GITHUB_OUTPUT"
+          echo "downloads=$(jq -r '.owner + "/" + .repo' src/shared/downloads.json)" >> "$GITHUB_OUTPUT"
 
       - name: Create version tag
         env:
@@ -58,3 +141,19 @@ jobs:
             gh release create "$VERSION" --target "$GITHUB_SHA" \
               --title "PixBoard ${VERSION}" --notes "$(python3 scripts/release-notes.py "$VERSION")"
           fi
+
+      # Hidden as a draft until every file is up, so no app ever finds half a release.
+      - name: Publish the downloads
+        env:
+          GH_TOKEN: ${{ secrets.DOWNLOADS_TOKEN }}
+          GH_REPO: ${{ steps.ver.outputs.downloads }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          if [ "$(gh release view "$VERSION" --json isDraft --jq .isDraft 2>/dev/null)" = "false" ]; then
+            echo "Downloads for $VERSION are already published"
+            exit 0
+          fi
+          gh release view "$VERSION" >/dev/null 2>&1 || gh release create "$VERSION" --draft \
+            --title "PixBoard ${VERSION}" --notes "$(python3 scripts/release-notes.py "$VERSION")"
+          gh release upload "$VERSION" apps/* --clobber
+          gh release edit "$VERSION" --draft=false --latest

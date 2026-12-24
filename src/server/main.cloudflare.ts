@@ -1,5 +1,6 @@
 // Runs PixBoard on Cloudflare Workers, with Postgres behind Hyperdrive.
 import { createApp } from './app'
+import { authModule } from './modules/auth/index'
 import { openPostgres } from './platform/db.postgres'
 
 interface Bindings {
@@ -15,11 +16,12 @@ export default {
     // Workers can't share a database connection between requests. Hyperdrive keeps the real ones open.
     const { db, close } = openPostgres(env.HYPERDRIVE.connectionString)
     try {
-      const app = createApp(db, {
+      const auth = authModule(db, {
         baseURL: env.APP_URL,
         secret: env.AUTH_SECRET,
         google: { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET },
       })
+      const app = createApp(db, auth)
       return await app.fetch(request, env, ctx)
     } finally {
       ctx.waitUntil(close())

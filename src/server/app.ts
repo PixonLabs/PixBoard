@@ -2,25 +2,23 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { csrf } from 'hono/csrf'
 import { HTTPException } from 'hono/http-exception'
-import type { AppConfig } from '../shared/types'
-import { authModule, type AuthSettings } from './modules/auth/index'
 import { boardsModule } from './modules/boards/index'
 import { itemsModule } from './modules/items/index'
 import { workspacesModule } from './modules/workspaces/index'
 import type { Db } from './platform/db'
-import type { Env } from './platform/http'
+import type { Auth, Env } from './platform/http'
 
-/** Puts the modules together. The same app runs locally, in tests and on Cloudflare. */
-export function createApp(db: Db, settings: AuthSettings) {
-  const auth = authModule(db, settings)
+/** Puts the modules together. The same app runs locally, in tests, on Cloudflare and inside the installed apps. */
+export function createApp(db: Db, auth: Auth) {
   const boards = boardsModule(db, workspacesModule(db))
   const items = itemsModule(db, boards.service)
 
   const app = new Hono<Env>()
   app.use('/api/*', bodyLimit({ maxSize: 100 * 1024 }))
-  app.on(['GET', 'POST'], '/api/auth/*', (c) => auth.handler(c.req.raw))
+  const { handler } = auth
+  if (handler) app.on(['GET', 'POST'], '/api/auth/*', (c) => handler(c.req.raw))
 
-  app.get('/api/v1/config', (c) => c.json<AppConfig>({ google: Boolean(settings.google), localSignIn: Boolean(settings.localSignIn) }))
+  app.get('/api/v1/config', (c) => c.json(auth.signIn))
   app.use('/api/v1/boards/*', csrf(), auth.requireUser)
   app.use('/api/v1/boards/:boardId/*', boards.access)
   app.route('/api/v1/boards', boards.routes)

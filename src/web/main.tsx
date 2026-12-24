@@ -5,15 +5,23 @@ import { Route, Switch } from 'wouter'
 import { ApiError } from './api'
 import { Home } from './app/home'
 import { Sidebar } from './app/sidebar'
+import { Settings } from './app/settings'
 import { SignIn } from './app/sign-in'
-import { auth } from './auth'
+import { useUser } from './auth'
 import { BoardPage } from './features/board/board-page'
+import { fitAndroid } from './platform/android'
+import { onDevice } from './platform/server'
 import { ToastProvider } from './ui/overlays'
 import './ui/theme.css'
 
+// The installed apps answer from the device, so they must not wait for a connection.
+const networkMode = onDevice ? 'always' : 'online'
+
 const client = new QueryClient({
   defaultOptions: {
+    mutations: { networkMode },
     queries: {
+      networkMode,
       staleTime: 30_000,
       retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 2,
       // Coming back to the tab must not bring old data over edits that are still being saved.
@@ -25,14 +33,15 @@ const client = new QueryClient({
 // Edits still on their way to the server would be lost.
 addEventListener('beforeunload', (e) => client.isMutating() > 0 && e.preventDefault())
 
+fitAndroid()
+
 function App() {
-  const session = auth.useSession()
-  const userId = session.data?.user.id
+  const { userId, isPending } = useUser()
   // Someone else's boards must never flash on screen after signing out.
   useEffect(() => {
     if (!userId) client.clear()
   }, [userId])
-  if (session.isPending) return null
+  if (isPending) return null
   if (!userId) return <SignIn />
   return (
     <div className="flex min-h-dvh">
@@ -40,6 +49,9 @@ function App() {
       <div className="min-w-0 flex-1">
         <Switch>
           <Route path="/b/:id">{(p) => <BoardPage key={p.id} id={p.id} />}</Route>
+          <Route path="/settings">
+            <Settings />
+          </Route>
           <Route>
             <Home />
           </Route>

@@ -1,5 +1,6 @@
 import type { BoardData, BoardSummary, AppConfig } from '../shared/types'
 import type { CreateBoard, CreateColumn, CreateGroup, CreateItem, UpdateBoard, UpdateColumn, UpdateItem } from '../shared/api'
+import { send } from './platform/server'
 
 export class ApiError extends Error {
   constructor(
@@ -11,11 +12,7 @@ export class ApiError extends Error {
 }
 
 async function call<T = void>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch(`/api/v1${path}`, {
-    method,
-    headers: body === undefined ? undefined : { 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
+  const res = await send(method, `/api/v1${path}`, body === undefined ? undefined : JSON.stringify(body))
   if (!res.ok) {
     const { error } = (await res.json().catch(() => ({}))) as { error?: string }
     throw new ApiError(res.status, error ?? 'The server did not answer')

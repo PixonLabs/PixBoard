@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useRoute } from 'wouter'
 import { api } from '../api'
 import { auth } from '../auth'
-import { Boards, Leave, Mark, Moon } from '../ui/icons'
+import { onDevice } from '../platform/server'
+import { Boards, Gear, Leave, Mark, Moon } from '../ui/icons'
 import { Squares } from '../ui/squares'
 import { statesOf } from './states'
 import { useTheme } from './theme'
@@ -10,6 +11,7 @@ import { useTheme } from './theme'
 export function Sidebar() {
   const boards = useQuery({ queryKey: ['boards'], queryFn: api.boards })
   const [onBoard, params] = useRoute('/b/:id')
+  const [onSettings] = useRoute('/settings')
   const [theme, flipTheme] = useTheme()
   const row = 'flex items-center gap-3 rounded-md px-2.5'
   return (
@@ -19,7 +21,7 @@ export function Sidebar() {
         <span className="text-[21px] font-bold tracking-tight">PixBoard</span>
       </div>
       <div className="flex flex-col gap-1">
-        <Link href="/" className={`${row} h-11 flex-none font-medium ${onBoard ? '' : 'bg-white/16'}`}>
+        <Link href="/" className={`${row} h-11 flex-none font-medium ${onBoard || onSettings ? '' : 'bg-white/16'}`}>
           <Boards />
           All boards
         </Link>
@@ -37,10 +39,16 @@ export function Sidebar() {
           <Moon />
           {theme === 'dark' ? 'Light mode' : 'Dark mode'}
         </button>
-        <button type="button" onClick={() => void auth.signOut()} className={`${row} h-11`}>
-          <Leave />
-          Sign out
-        </button>
+        <Link href="/settings" className={`${row} h-11 ${onSettings ? 'bg-white/16' : ''}`}>
+          <Gear />
+          Settings
+        </Link>
+        {!onDevice && (
+          <button type="button" onClick={() => void auth.signOut()} className={`${row} h-11`}>
+            <Leave />
+            Sign out
+          </button>
+        )}
       </div>
     </nav>
   )

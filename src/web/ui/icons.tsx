@@ -14,6 +14,7 @@ export const Back = icon('M15 5l-7 7 7 7')
 export const Columns = icon('M4 5h16v14H4zM10 5v14M15 5v14')
 export const Boards = icon('M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z')
 export const Search = icon('M11 5a6 6 0 100 12 6 6 0 000-12zM16 16l4 4')
+export const Gear = icon('M4 7h9M17 7h3M4 17h3M11 17h9M13 4v6h4V4zM7 14v6h4v-6z')
 export const Moon = icon('M19 14.500A8 8 0 019.500 5 7.500 7.500 0 1019 14.500z')
 export const Leave = icon('M14 5h5v14h-5M4 12h10M10 8l4 4-4 4')
 

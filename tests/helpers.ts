@@ -1,4 +1,5 @@
 import { createApp } from '../src/server/app'
+import { authModule } from '../src/server/modules/auth/index'
 import { openLocalDb } from '../src/server/platform/db.local'
 
 const origin = 'http://localhost:5173'
@@ -6,7 +7,7 @@ export const newId = () => crypto.randomUUID()
 
 export async function startApp() {
   const { db, close } = await openLocalDb()
-  const app = createApp(db, { baseURL: origin, secret: 'a-test-secret-that-is-long-enough-1234', localSignIn: true })
+  const app = createApp(db, authModule(db, { baseURL: origin, secret: 'a-test-secret-that-is-long-enough-1234', localSignIn: true }))
 
   /** Signs a new person up and returns a way to call the API as them. */
   async function person(name: string) {

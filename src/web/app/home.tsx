@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useLocation } from 'wouter'
+import { Link, useLocation } from 'wouter'
 import { templates } from '../../blocks/templates/registry'
 import type { Progress } from '../../shared/types'
 import { api } from '../api'
 import { summarize } from '../features/board/changes'
-import { Leave, Mark, Moon } from '../ui/icons'
+import { Gear, Leave, Mark, Moon } from '../ui/icons'
 import { useToast } from '../ui/overlays'
 import { progressText, PROGRESS_FILL, Squares } from '../ui/squares'
 import { auth } from '../auth'
+import { onDevice } from '../platform/server'
 import { statesOf } from './states'
 import { useTheme } from './theme'
 
@@ -38,15 +39,20 @@ export function Home() {
   })
   return (
     <main className="flex max-w-[1120px] flex-col gap-5 px-10 pt-8 pb-14 max-md:gap-4 max-md:px-5 max-md:pt-[max(1.25rem,env(safe-area-inset-top))] max-md:text-base">
-      <div className="flex items-center gap-1 md:hidden">
+      <div className="-me-2.5 flex items-center md:hidden">
         <Mark className="text-ink" />
         <span className="flex-1 ps-2 text-[28px] font-bold tracking-tight">PixBoard</span>
         <button type="button" onClick={flipTheme} aria-label={theme === 'dark' ? 'Light mode' : 'Dark mode'} className="grid size-11 place-items-center">
           <Moon />
         </button>
-        <button type="button" onClick={() => void auth.signOut()} aria-label="Sign out" className="-me-2.5 grid size-11 place-items-center">
-          <Leave />
-        </button>
+        <Link href="/settings" aria-label="Settings" className="grid size-11 place-items-center">
+          <Gear />
+        </Link>
+        {!onDevice && (
+          <button type="button" onClick={() => void auth.signOut()} aria-label="Sign out" className="grid size-11 place-items-center">
+            <Leave />
+          </button>
+        )}
       </div>
       <h1 className="text-[34px] leading-tight font-bold tracking-tight max-md:sr-only">All boards</h1>
       {boards.isPending && <p className="text-soft">Loading your boards…</p>}

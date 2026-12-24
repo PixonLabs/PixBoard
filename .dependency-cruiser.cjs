@@ -43,7 +43,7 @@ module.exports = {
     },
     {
       name: 'only-platform-names-the-host', severity: 'error',
-      from: { path: '^src', pathNot: '^src/(server/platform/|server/main\\.)' },
+      from: { path: '^src', pathNot: '^src/(server/platform/|server/main\\.|web/platform/)' },
       to: { path: 'node_modules/(postgres|@electric-sql|@hono/node-server|@capacitor)' },
     },
   ],

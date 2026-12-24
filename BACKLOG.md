@@ -6,5 +6,7 @@
   - [ ] 2.2a Put it online: Cloudflare, Neon and Google sign-in accounts, first deploy (steps in README, "Hosting")
   - [ ] 2.2b Drag to reorder items, groups and columns; sort and filter by column; edit and delete tag options; search on the phone
   - [ ] 2.2c Draw only the visible rows on long boards (1,000 items work well today)
-  - [ ] 2.3 Android APK, signed and attached to releases
+  - [x] 2.3 Apps for Linux, Windows and Android, with "Update version" in settings
+    - [ ] 2.3a Run `scripts/setup-releases.sh` once, then push 0.3.0 to publish the first downloads
+    - [ ] 2.3b Export and import boards, so they can move between devices before the online version
   - [ ] 2.4 Together: invites, assignees, comments, live updates

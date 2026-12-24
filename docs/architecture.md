@@ -1,6 +1,6 @@
 # PixBoard architecture
 
-Status: approved by Naor on 2026-12-24. Versions up to 0.2.0 follow it.
+Status: approved by Naor on 2026-12-24. Versions up to 0.3.0 follow it.
 
 ## The idea
 
@@ -18,8 +18,9 @@ Both run on the same code. Only the blocks they use differ.
 | Language | TypeScript everywhere | Web, Android and server share the same types and rules |
 | UI | React, Vite, Tailwind | Best supply of grid, drag and drop, and accessible parts |
 | Android | Capacitor, wrapping the same web build | One UI to build. It produces a normal APK, and iOS can come later |
+| Linux and Windows | Electron, wrapping the same web build | The same browser engine as Android, and it can update itself |
 | Server | Hono | Small and fast, and runs on Cloudflare, Node or a VPS unchanged |
-| Database | Postgres (Neon), through Drizzle | Standard Postgres, so it can move to any host |
+| Database | Postgres (Neon), through Drizzle | Standard Postgres, so it can move to any host. In the apps it is PGlite, the same Postgres running on the device |
 | Sign-in | Better Auth, Google only at first | Our users stay in our own database |
 | Hosting | Cloudflare Workers | Starts free, and the server never sleeps |
 
@@ -29,6 +30,7 @@ Both run on the same code. Only the blocks they use differ.
 |---|---|---|
 | Website | TypeScript (TSX), CSS | React, Vite, Tailwind |
 | Android app | The same TypeScript, plus a thin Java, XML and Gradle shell | Capacitor |
+| Linux and Windows apps | TypeScript | Electron, electron-builder |
 | Blocks and shared rules | TypeScript | Our own code |
 | Server | TypeScript | Hono, on Cloudflare Workers |
 | Sign-in | TypeScript | Better Auth |
@@ -59,7 +61,8 @@ src/
     app/               pages and navigation
     features/          board screen, item panel, sharing
     ui/                design system: buttons, menus, sheets, colors
-    platform/          browser or Android differences
+    platform/          website, desktop or Android differences
+  desktop/             the Linux and Windows window
 android/               Capacitor project
 ```
 
@@ -161,17 +164,27 @@ The test data is repetitive, so real boards will compress less. We cap a board a
 - **Colors come from one theme file**, with light and dark modes and room for right-to-left languages.
 - **Keyboard on desktop, thumb on mobile.** Arrow keys move through cells. Main actions sit at the bottom of the phone screen.
 
+## The apps
+
+**For now the apps have no server online.** The whole server runs inside the app, in a background thread, and saves to the app's own storage. `src/server/main.device.ts` starts it, next to `main.local.ts` and `main.cloudflare.ts`. The screens send the same requests either way, so moving to the online version means changing where `src/web/platform/server.ts` sends them. Boards made on a device will then need a one-time upload.
+
+**Updates.** Settings has one button, "Update version". It asks the public downloads repository for the latest release and downloads it.
+
+- Linux and Windows replace the app and restart it. The download is checked against the checksum in the release.
+- Android downloads the APK, checks it the same way, and opens Android's own installer. Android accepts it only if it is signed with the same key.
+
+**The Windows app isn't signed**, so Windows warns on the first install. A certificate costs money every year.
+
 ## The Android app
 
 - GitHub Actions builds a signed APK and attaches it to the GitHub release.
-- An old APK keeps calling the newest server, so the API only adds things and never breaks old ones. A minimum version check covers emergencies.
-- Google sign-in uses the native Android dialog, because Google blocks sign-in inside embedded web pages.
+- Once PixBoard is online, an old APK keeps calling the newest server, so the API only adds things and never breaks old ones. A minimum version check covers emergencies.
+- Google sign-in, once PixBoard is online, uses the native Android dialog, because Google blocks sign-in inside embedded web pages.
 - The app needs Android 8 or newer.
-- Without a connection, the last loaded boards are readable. Offline editing comes later.
 
 **APKs are getting harder to share.** Google is starting to require verified developers for apps installed outside the Play Store. It began on September 30, 2026 in Brazil, Indonesia, Singapore and Thailand, and goes worldwide in 2027. A free hobbyist account covers up to 50 devices with no ID or fee, which is enough to start. Beyond that we need a verified account.
 
-**The repository is private**, so only people with access to it can download the APK from a release. Before sharing the app, we need a public download place, such as the website.
+**The repository is private**, so an installed app can't read its releases. The apps are published in a second, public repository, `pixonlabs/pixboard-downloads`, which holds only downloads.
 
 ## Security
 
@@ -195,7 +208,7 @@ Everything starts at $0. These are the free limits that matter:
 
 1. **Skeleton.** Google sign-in, one board, table view, and text, status, date and checkbox columns. Online, with tests and border checks in CI.
 2. **Everyday use.** Kanban and checklist views, number, link and tag columns, shopping and study templates, search and filters, phone layout.
-3. **Android APK.** Signed, attached to releases.
+3. **Apps.** Linux, Windows and Android, working on the device and updating themselves.
 4. **Together.** Invites, assignees, comments, live updates.
 5. **Later.** Calendar view, automations, files, reminders, offline editing, iOS.
 

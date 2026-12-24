@@ -2,3 +2,4 @@
 - Never push to main until I say "push".
 - Don't add artifacts (extra output files such as backup bundles) unless asked.
 - Keep work branches local in the cloud workspace. On GitHub, push only main, after Naor says "push". Cause: every thread left a side branch on GitHub, and threads can't delete them.
+- Feature versions (0.x): basic testing only, Naor checks the features. Full testing only for a major release. Cause: spent a long time on a slow Android emulator.

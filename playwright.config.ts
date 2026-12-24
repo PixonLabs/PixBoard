@@ -9,7 +9,12 @@ export default defineConfig({
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testMatch: /desktop|sign-in/ },
     { name: 'phone', use: { ...devices['Pixel 7'] }, testMatch: /phone/ },
+    // The installed apps' screens, with the server in the browser itself.
+    { name: 'device', use: { ...devices['Pixel 7'], baseURL: 'http://localhost:8789' }, testMatch: /device/ },
   ],
-  // A fresh database in memory for every run. Needs `pnpm build` first.
-  webServer: { command: 'pnpm start', url: `${url}/api/v1/config`, env: { DATA_DIR: 'memory', PORT: '8788', APP_URL: url }, reuseExistingServer: false },
+  // A fresh database in memory for every run. Needs `pnpm build` and `pnpm build:device` first.
+  webServer: [
+    { command: 'pnpm start', url: `${url}/api/v1/config`, env: { DATA_DIR: 'memory', PORT: '8788', APP_URL: url }, reuseExistingServer: false },
+    { command: 'pnpm vite preview --mode device --port 8789 --strictPort', url: 'http://localhost:8789', reuseExistingServer: false },
+  ],
 })
