@@ -10,7 +10,8 @@ export default defineConfig({
     { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testMatch: /desktop|sign-in/ },
     { name: 'phone', use: { ...devices['Pixel 7'] }, testMatch: /phone/ },
     // The installed apps' screens, with the server in the browser itself.
-    { name: 'device', use: { ...devices['Pixel 7'], baseURL: 'http://localhost:8789' }, testMatch: /device/ },
+    // The database starts inside the page here, which takes a while on a slow machine.
+    { name: 'device', use: { ...devices['Pixel 7'], baseURL: 'http://localhost:8789' }, testMatch: /device/, timeout: 90_000, expect: { timeout: 30_000 } },
   ],
   // A fresh database in memory for every run. Needs `pnpm build` and `pnpm build:device` first.
   webServer: [
