@@ -23,6 +23,21 @@ Both run on the same code. Only the blocks they use differ.
 | Sign-in | Better Auth, Google only at first | Our users stay in our own database |
 | Hosting | Cloudflare Workers | Starts free, and the server never sleeps |
 
+### Languages by part
+
+| Part | Language | Built with |
+|---|---|---|
+| Website | TypeScript (TSX), CSS | React, Vite, Tailwind |
+| Android app | The same TypeScript, plus a thin Java, XML and Gradle shell | Capacitor |
+| Blocks and shared rules | TypeScript | Our own code |
+| Server | TypeScript | Hono, on Cloudflare Workers |
+| Sign-in | TypeScript | Better Auth |
+| Database | SQL, mostly written through TypeScript | Postgres on Neon, Drizzle |
+| Tests | TypeScript | Vitest, Playwright |
+| Build and release | YAML, Bash, a little Python | GitHub Actions |
+
+The website and the Android app send JSON over HTTPS to the server. Only the server talks to the database.
+
 **Why not React Native?** It would feel slightly more native, but a monday-style grid is much harder to build in it, and the website would suffer. If the Android app ever needs a fully native UI, the server and shared code stay as they are.
 
 **Why one server and not microservices?** Blocks need clean borders, not separate machines. One server with strict borders is faster, cheaper and easier to change.
