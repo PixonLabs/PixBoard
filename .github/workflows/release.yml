@@ -1,8 +1,8 @@
 name: Release
 
 # Builds the apps, tags the version and publishes a GitHub Release named after
-# the VERSION file. Runs whenever VERSION changes on main (or by hand). The
-# workflow creates the git tag itself, so no manual tagging.
+# the VERSION file. Runs whenever VERSION or this file changes on main (or by
+# hand). The workflow creates the git tag itself, so no manual tagging.
 #
 # The apps go to a public repository that holds only downloads, because an
 # installed app can't read this private one. See "Releases" in README.md.
@@ -10,7 +10,7 @@ name: Release
 on:
   push:
     branches: ["main"]
-    paths: ["VERSION"]
+    paths: ["VERSION", ".github/workflows/release.yml"]
   workflow_dispatch:
 
 permissions:
@@ -33,12 +33,12 @@ jobs:
       - name: Secrets are set
         env:
           DOWNLOADS_TOKEN: ${{ secrets.DOWNLOADS_TOKEN }}
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          for name in DOWNLOADS_TOKEN ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD; do
-            [ -n "${!name}" ] || { echo "::error::The secret $name is missing. Run scripts/setup-releases.sh once."; exit 1; }
+          for name in DOWNLOADS_TOKEN ANDROID_KEYSTORE_PASSWORD; do
+            [ -n "${!name}" ] || { echo "::error::The secret $name is missing. See \"Releases\" in README.md."; exit 1; }
           done
+          [ "${#ANDROID_KEYSTORE_PASSWORD}" -ge 20 ] || { echo "::error::ANDROID_KEYSTORE_PASSWORD needs 20 characters or more."; exit 1; }
 
       - run: pnpm install --frozen-lockfile
       - name: Release check
@@ -70,6 +70,9 @@ jobs:
   android:
     needs: check
     runs-on: ubuntu-latest
+    # To save the signing key the first time.
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -83,13 +86,39 @@ jobs:
           java-version: 21
           cache: gradle
       - run: pnpm install --frozen-lockfile
+      # Android accepts an update only when it is signed with the same key as the
+      # installed app. The first release makes the key and commits it here,
+      # locked with the password. It is never made again.
+      - name: Signing key
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          key=android/signing-key.p12
+          git fetch --depth 1 origin main
+          if git cat-file -e "FETCH_HEAD:$key" 2>/dev/null; then
+            git show "FETCH_HEAD:$key" > "$RUNNER_TEMP/pixboard.p12"
+          else
+            openssl req -x509 -newkey rsa:4096 -nodes -days 36500 -subj "/CN=PixBoard" \
+              -keyout "$RUNNER_TEMP/key.pem" -out "$RUNNER_TEMP/cert.pem" 2>/dev/null
+            openssl pkcs12 -export -name pixboard -inkey "$RUNNER_TEMP/key.pem" -in "$RUNNER_TEMP/cert.pem" \
+              -passout env:ANDROID_KEYSTORE_PASSWORD -out "$RUNNER_TEMP/pixboard.p12"
+            rm "$RUNNER_TEMP/key.pem"
+            cp "$RUNNER_TEMP/pixboard.p12" "$key"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -f "$key"
+            git commit -m "Add the Android signing key, locked with its password"
+            git push origin HEAD:main
+          fi
+          openssl pkcs12 -in "$RUNNER_TEMP/pixboard.p12" -passin env:ANDROID_KEYSTORE_PASSWORD -nokeys >/dev/null \
+            || { echo "::error::ANDROID_KEYSTORE_PASSWORD does not open $key."; exit 1; }
+
       - name: Build the signed APK
         env:
-          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEYSTORE: ${{ runner.temp }}/pixboard.p12
         run: |
-          printf %s "$KEYSTORE_BASE64" | base64 -d > "$ANDROID_KEYSTORE"
           pnpm android
           mkdir -p dist/release
           cp android/app/build/outputs/apk/release/app-release.apk dist/release/PixBoard-android.apk

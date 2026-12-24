@@ -53,7 +53,11 @@ Not set up yet. It needs a Cloudflare account, a Neon database and a Google sign
 6. Run `pnpm run deploy`.
 
 ## Releases
-The code is private, so the apps are published in a separate public repository, `pixonlabs/pixboard-downloads`. Before the first release with apps, run `scripts/setup-releases.sh` once. It makes that repository, the key that signs the Android app, and the three secrets the release needs. Keep the key and its password safe: without them, installed Android apps can never be updated.
+The code is private, so the apps are published in a separate public repository, `pixonlabs/pixboard-downloads`. Releases need two things, set up once:
+- That repository: public, with a README.
+- Two Actions secrets here. `DOWNLOADS_TOKEN` is a fine-grained token for `pixonlabs/pixboard-downloads` only, with Contents read and write. `ANDROID_KEYSTORE_PASSWORD` is a random password of 20 characters or more.
+
+The first release makes the Android signing key and commits it as `android/signing-key.p12`, locked with that password. Keep both: without them, installed Android apps can never be updated. When the token expires, make a new one and replace the secret.
 
 1. Set the new version (x.y.z) in `VERSION`.
 2. Add a `### x.y.z` section below with what changed.
