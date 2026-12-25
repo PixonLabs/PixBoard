@@ -1,7 +1,6 @@
 package com.pixonlabs.pixboard;
 
 import android.accounts.Account;
-import android.app.Activity;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.IntentSenderRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -14,6 +13,8 @@ import com.google.android.gms.auth.api.identity.AuthorizationRequest;
 import com.google.android.gms.auth.api.identity.AuthorizationResult;
 import com.google.android.gms.auth.api.identity.ClearTokenRequest;
 import com.google.android.gms.auth.api.identity.Identity;
+import com.google.android.gms.common.api.ApiException;
+import com.google.android.gms.common.api.CommonStatusCodes;
 import com.google.android.gms.common.api.Scope;
 import java.util.Collections;
 
@@ -35,20 +36,29 @@ public class GoogleAccount extends Plugin {
             PluginCall call = waiting;
             waiting = null;
             if (call == null) return;
-            if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
-                call.reject("Signing in was cancelled");
+            if (result.getData() == null) {
+                call.reject("Signing in was closed without an answer");
                 return;
             }
+            // A refusal by Google also comes back as "cancelled". Its reason is in the data, so read that and not the result code.
             try {
                 answer(call, Identity.getAuthorizationClient(getActivity()).getAuthorizationResultFromIntent(result.getData()).getAccessToken());
             } catch (Exception e) {
-                call.reject("Signing in failed: " + e.getMessage(), e);
+                fail(call, e);
             }
         });
     }
 
     private AuthorizationRequest.Builder request() {
         return AuthorizationRequest.builder().setRequestedScopes(Collections.singletonList(DRIVE));
+    }
+
+    /** Passes on Google's own code. The screens explain 10, which means Google doesn't know this app and its signing key. */
+    private void fail(PluginCall call, Exception e) {
+        if (e instanceof ApiException) {
+            int code = ((ApiException) e).getStatusCode();
+            call.reject("Google answered " + CommonStatusCodes.getStatusCodeString(code) + ", " + e.getMessage(), String.valueOf(code), e);
+        } else call.reject(e.getMessage(), e);
     }
 
     private void answer(PluginCall call, String token) {
@@ -68,7 +78,7 @@ public class GoogleAccount extends Plugin {
                 waiting = call;
                 dialog.launch(new IntentSenderRequest.Builder(result.getPendingIntent().getIntentSender()).build());
             })
-            .addOnFailureListener(e -> call.reject("Signing in failed: " + e.getMessage(), e));
+            .addOnFailureListener(e -> fail(call, e));
     }
 
     /** A token without asking the person, or null when Android would have to ask. */
@@ -82,7 +92,7 @@ public class GoogleAccount extends Plugin {
         Identity.getAuthorizationClient(getActivity())
             .clearToken(ClearTokenRequest.builder().setToken(refused).build())
             .addOnSuccessListener(done -> silent(call))
-            .addOnFailureListener(e -> call.reject(e.getMessage(), e));
+            .addOnFailureListener(e -> fail(call, e));
     }
 
     private void silent(PluginCall call) {
@@ -90,6 +100,6 @@ public class GoogleAccount extends Plugin {
         Identity.getAuthorizationClient(getActivity())
             .authorize(request().setAccount(account).build())
             .addOnSuccessListener(result -> answer(call, result.hasResolution() ? null : result.getAccessToken()))
-            .addOnFailureListener(e -> call.reject(e.getMessage(), e));
+            .addOnFailureListener(e -> fail(call, e));
     }
 }

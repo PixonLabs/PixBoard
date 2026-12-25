@@ -78,6 +78,9 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
+### Unreleased
+- When Google refuses a sign-in on Android, PixBoard says why.
+
 ### 0.6.0
 - Settings has "Developer options", with a debug mode that keeps a log of errors on this device.
 - A self-test checks boards, storage, Google sign-in and updates.
