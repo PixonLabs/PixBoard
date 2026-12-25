@@ -7,7 +7,10 @@ import type { BoardData } from '../../../shared/types'
 import { api, ApiError } from '../../api'
 import { markOpened } from '../../app/recent'
 import { AddLine, EditableText } from '../../ui/fields'
-import { Back, Columns, Plus, Search } from '../../ui/icons'
+import { ai } from '../../platform/ai'
+import { AppBadge } from '../../ui/app-badge'
+import { Back, Check, Columns, Plus, Search } from '../../ui/icons'
+import { AppView } from './app-view'
 import { Popover, useIsPhone, useToast } from '../../ui/overlays'
 import { progressText, Squares } from '../../ui/squares'
 import { ColumnsPanel } from './columns-panel'
@@ -51,7 +54,9 @@ function Board({ data, actions }: { data: BoardData; actions: AllBoardActions })
   const choices = isPhone ? views.filter((v) => v.phoneName).sort((a, b) => Number(b.id === 'checklist') - Number(a.id === 'checklist')) : views
   // A wide view on a phone shows as the list, and the board remembers the wide one.
   const view = choices.find((v) => v.id === data.board.view) ?? choices.find((v) => v.id === 'checklist') ?? choices[0]!
-  const missing = view.needs && !data.columns.some((c) => c.type === view.needs!.type) ? view.needs : null
+  const app = data.apps.find((a) => `app:${a.id}` === data.board.view)
+  const [picking, setPicking] = useState<HTMLElement | null>(null)
+  const missing = !app && view.needs && !data.columns.some((c) => c.type === view.needs!.type) ? view.needs : null
   const current = data.items.find((i) => i.id === openItem)
 
   const removeBoard = async () => {
@@ -79,18 +84,56 @@ function Board({ data, actions }: { data: BoardData; actions: AllBoardActions })
       <EditableText aria-label="Board name" maxLength={200} value={data.board.name} onSave={(t) => t.trim() && actions.renameBoard(t.trim())} className={`h-11 w-full font-bold ${className}`} />
     </h1>
   )
-  const tabs = choices.map((v) => (
+  const options = [...choices.map((v) => ({ id: v.id, name: isPhone ? v.phoneName! : v.name, on: !app && v === view })), ...data.apps.map((a) => ({ id: `app:${a.id}`, name: a.name, on: a === app }))]
+  const tabs = options.map((o) => (
     <button
-      key={v.id}
+      key={o.id}
       type="button"
-      aria-pressed={v === view}
-      onClick={() => actions.setView(v.id)}
-      className="rounded-full font-medium aria-pressed:bg-ink aria-pressed:text-card max-md:h-11 max-md:flex-1 max-md:text-center md:h-9 md:px-3.5"
+      aria-pressed={o.on}
+      onClick={() => actions.setView(o.id)}
+      className="max-w-48 truncate rounded-full font-medium aria-pressed:bg-ink aria-pressed:text-card max-md:h-11 max-md:flex-1 max-md:text-center md:h-9 md:px-3.5"
     >
-      {isPhone ? v.phoneName : v.name}
+      {o.name}
     </button>
   ))
-  const content = missing ? (
+  const appButton = ai && (
+    <button type="button" aria-label="New mini app" title="New mini app" onClick={() => go(`/build/${data.board.id}`)} className="grid size-11 flex-none place-items-center">
+      <AppBadge size={40} />
+    </button>
+  )
+  // With apps, a phone has no room for tabs: one button opens the list.
+  const switcher = data.apps.length ? (
+    <>
+      <button type="button" aria-label="View" aria-haspopup="dialog" onClick={(e) => setPicking(e.currentTarget)} className="glass flex h-12 min-w-0 flex-1 items-center justify-between px-5 font-medium">
+        <span className="truncate">{options.find((o) => o.on)?.name}</span>
+        <span aria-hidden>▾</span>
+      </button>
+      {picking && (
+        <Popover anchor={picking} onClose={() => setPicking(null)}>
+          {options.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              aria-pressed={o.on}
+              onClick={() => {
+                actions.setView(o.id)
+                setPicking(null)
+              }}
+              className="flex h-11 flex-none items-center gap-2 rounded-[5px] bg-ground px-3 font-medium"
+            >
+              <span className="w-5">{o.on && <Check size={16} />}</span>
+              <span className="truncate">{o.name}</span>
+            </button>
+          ))}
+        </Popover>
+      )}
+    </>
+  ) : (
+    <div className="glass flex flex-1 gap-1 p-1">{tabs}</div>
+  )
+  const content = app ? (
+    <AppView key={app.id} saved={app} data={data} actions={actions} onOpen={(id) => (setShowColumns(false), setOpenItem(id))} />
+  ) : missing ? (
     <div className="flex max-w-md flex-col items-start gap-3">
       <p className="text-[17px]">{missing.why}</p>
       <button type="button" onClick={() => actions.addColumn(missing.type)} className="h-11 rounded-md bg-ink px-4 font-semibold text-card">
@@ -136,9 +179,12 @@ function Board({ data, actions }: { data: BoardData; actions: AllBoardActions })
             <span className="flex-none text-[15px]">{progressText(states)}</span>
           </div>
         </header>
-        <div className="glass mx-2.5 mt-2.5 mb-1.5 flex flex-none gap-1 p-1">{tabs}</div>
+        <div className="mx-2.5 mt-2.5 mb-1.5 flex flex-none items-center gap-2">
+          {switcher}
+          {appButton}
+        </div>
         <main className="min-h-0 flex-1 overflow-auto px-2.5 pt-2.5 pb-6">{content}</main>
-        <AddBar data={data} onAdd={actions.addItem} />
+        {!app && <AddBar data={data} onAdd={actions.addItem} />}
         {panels}
       </div>
     )
@@ -154,10 +200,11 @@ function Board({ data, actions }: { data: BoardData; actions: AllBoardActions })
         <div role="group" aria-label="View" className="glass flex gap-1 p-1">
           {tabs}
         </div>
-        <label className="glass flex h-11 items-center gap-2 px-4 text-soft">
+        {appButton}
+        {!app && <label className="glass flex h-11 items-center gap-2 px-4 text-soft">
           <Search />
           <input type="search" dir="auto" aria-label="Search this board" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 w-44 rounded bg-transparent text-ink" />
-        </label>
+        </label>}
         <button type="button" onClick={openColumns} className="ms-auto flex h-11 items-center gap-2 rounded-full bg-accent px-4 font-semibold text-on-accent">
           <Columns />
           Columns

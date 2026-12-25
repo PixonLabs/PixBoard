@@ -1,10 +1,13 @@
 import type { Column, Item } from '../../shared/types'
 import { checkboxUI } from './checkbox/ui'
 import { dateUI } from './date/ui'
+import { linkUI } from './link/ui'
+import { moneyUI } from './money/ui'
 import { numberUI } from './number/ui'
 import { cellText } from './registry'
 import { statusUI } from './status/ui'
 import { tagUI } from './tag/ui'
+import { tagsUI } from './tags/ui'
 import { textUI } from './text/ui'
 import type { ColumnUI } from './ui-contract'
 
@@ -15,6 +18,9 @@ const columnUIs: Record<string, ColumnUI> = {
   checkbox: checkboxUI,
   number: numberUI,
   tag: tagUI,
+  tags: tagsUI,
+  money: moneyUI,
+  link: linkUI,
   text: textUI,
 }
 export const hasColumnUI = (type: string) => type in columnUIs

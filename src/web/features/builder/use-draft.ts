@@ -1,0 +1,98 @@
+// The draft of a mini app, and the copy of the board the preview plays on. Nothing here reaches a real board.
+import { useMemo, useState } from 'react'
+import { findColumnType, progressColumn } from '../../../blocks/columns/registry'
+import type { Message } from '../../../shared/ai'
+import type { MiniApp } from '../../../shared/mini-app'
+import { positionAfter } from '../../../shared/position'
+import type { BoardData, Column, Item } from '../../../shared/types'
+import * as to from '../board/changes'
+import type { AllBoardActions } from '../board/use-board'
+
+export interface Said extends Message {
+  /** The draft as it was before this answer, so it can be undone. */
+  before?: { app: MiniApp | null; columns: Column[]; samples: Item[] }
+}
+
+export interface Saved {
+  name: string
+  app: MiniApp | null
+  columns: Column[]
+  /** Items of the preview that are not on a real board yet. Only kept for a new board. */
+  items: Item[]
+  chat: Said[]
+  /** The ids the board and the app will get. */
+  boardId: string
+  appId: string
+}
+
+export const GROUP = 'preview-group'
+
+/** A draft stays on this device until it is kept or thrown away. */
+export function useDraft(key: string, start: () => Saved, board?: BoardData) {
+  const [saved, setSaved] = useState<Saved>(() => {
+    try {
+      const found = localStorage.getItem(key)
+      if (found) return JSON.parse(found) as Saved
+    } catch {}
+    return start()
+  })
+  // The real items, copied once, so trying things out changes nothing.
+  const [copy, setCopy] = useState(() => (board ? board.items : []))
+  const data: BoardData = {
+    board: { id: saved.boardId, name: saved.name, view: 'table' },
+    columns: saved.columns,
+    groups: board?.groups.length ? board.groups : [{ id: GROUP, name: 'Items', position: 'a0' }],
+    items: [...copy, ...saved.items],
+    apps: [],
+  }
+
+  const update = (change: (s: Saved) => Saved) =>
+    setSaved((s) => {
+      const next = change(s)
+      try {
+        localStorage.setItem(key, JSON.stringify(next))
+      } catch (error) {
+        console.error(error)
+      }
+      return next
+    })
+
+  const actions = useMemo<AllBoardActions>(() => {
+    // A change goes to whichever of the two lists holds the item.
+    const items = (change: (d: BoardData) => BoardData) => {
+      setCopy((list) => change({ ...data, items: list }).items)
+      update((s) => ({ ...s, items: change({ ...data, items: s.items }).items }))
+    }
+    const columns = (change: (d: BoardData) => BoardData) => update((s) => ({ ...s, columns: change({ ...data, columns: s.columns }).columns }))
+    const find = (id: string) => data.items.find((i) => i.id === id)
+    const setValue = (itemId: string, columnId: string, value: unknown) => items(to.setCell(itemId, columnId, value))
+    return {
+      setValue,
+      setSettings: (id, settings) => columns(to.editColumn(id, { settings })),
+      addItem(groupId, name, values = {}) {
+        const item: Item = { id: crypto.randomUUID(), groupId, name, notes: '', position: positionAfter(data.items), values }
+        update((s) => ({ ...s, items: [...s.items, item] }))
+        return item.id
+      },
+      renameItem: (id, name) => items(to.editItem(id, { name })),
+      saveNotes: (id, notes) => items(to.editItem(id, { notes })),
+      moveItem: (id, groupId) => items(to.editItem(id, { groupId })),
+      removeItem: (item) => items(to.dropItem(item.id)),
+      tapSquare(item) {
+        const column = progressColumn(data.columns)
+        if (column) setValue(item.id, column.id, findColumnType(column.type)!.progress!.next(find(item.id)?.values[column.id] ?? null, column.settings))
+      },
+      renameBoard: () => {},
+      setView: () => {},
+      renameColumn: (id, name) => columns(to.editColumn(id, { name })),
+      removeColumn: (column) => columns(to.dropColumn(column.id)),
+      addColumn: () => {},
+      addGroup: () => {},
+      renameGroup: () => {},
+      removeGroup: () => {},
+    }
+    // The actions read the draft as it is now, so they are made again when it changes.
+  }, [saved, copy])
+
+  return { saved, data, actions, update, forget: () => localStorage.removeItem(key) }
+}

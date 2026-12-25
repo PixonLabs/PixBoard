@@ -1,7 +1,9 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useLocation } from 'wouter'
 import { api } from '../api'
+import { ai } from '../platform/ai'
+import { AppBadge } from '../ui/app-badge'
 import { Gear, Leave, Mark, Moon, Plus } from '../ui/icons'
 import { progressText, Squares } from '../ui/squares'
 import { auth } from '../auth'
@@ -16,6 +18,7 @@ const RECENT = 6
 export function Home() {
   const boards = useQuery({ queryKey: ['boards'], queryFn: api.boards })
   const [, go] = useLocation()
+  const client = useQueryClient()
   const [all, setAll] = useState(false)
   const recent = byRecent(boards.data ?? [])
   const shown = all ? recent : recent.slice(0, RECENT)
@@ -68,6 +71,48 @@ export function Home() {
           </button>
         ))}
       </div>
+      {(() => {
+        const apps = recent.flatMap((b) => b.apps.map((a) => ({ ...a, board: b })))
+        return (
+          (ai || apps.length > 0) && (
+            <section aria-label="Mini apps" className="flex flex-col gap-3 pt-3">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-[24px] font-bold tracking-tight max-md:text-[20px]">Mini apps</h2>
+                {ai && (
+                  <Link href="/build/new" className="glass flex h-11 items-center gap-2 !rounded-full px-4 font-semibold">
+                    <Plus />
+                    New app
+                  </Link>
+                )}
+              </div>
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(min(320px,100%),1fr))] gap-3">
+                {apps.map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={async () => {
+                      await api.updateBoard(a.board.id, { view: `app:${a.id}` }).catch(console.error)
+                      client.removeQueries({ queryKey: ['board', a.board.id] })
+                      go(`/b/${a.board.id}`)
+                    }}
+                    className="glass flex items-center gap-3 p-4"
+                  >
+                    <AppBadge />
+                    <span className="flex min-w-0 flex-col">
+                      <span dir="auto" className="truncate font-semibold">
+                        {a.name}
+                      </span>
+                      <span dir="auto" className="truncate text-sm text-soft">
+                        On the board {a.board.name}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )
+        )
+      })()}
       {recent.length > RECENT && (
         <button type="button" onClick={() => setAll(!all)} className="h-11 self-start font-semibold underline">
           {all ? 'Show fewer' : `Show all ${recent.length} boards`}

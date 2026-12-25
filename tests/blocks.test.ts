@@ -15,6 +15,9 @@ describe('every column type', () => {
     number: [2, 10],
     tag: ['a', 'b', tags],
     text: ['apple', 'pear'],
+    money: [{ amount: 2, currency: 'ILS' }, { amount: 10, currency: 'ILS' }],
+    tags: [['a'], ['b'], tags],
+    link: ['https://a.example', 'https://b.example'],
   }
   it.each(columnTypes.map((t) => [t.id, t] as const))('%s keeps its contract', (id, type) => {
     const [low, high, given] = samples[id]!

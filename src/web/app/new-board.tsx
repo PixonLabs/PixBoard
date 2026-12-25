@@ -3,6 +3,7 @@ import { Link, useLocation } from 'wouter'
 import { templates } from '../../blocks/templates/registry'
 import type { BoardSummary, Progress } from '../../shared/types'
 import { api } from '../api'
+import { ai } from '../platform/ai'
 import { summarize } from '../features/board/changes'
 import { Back } from '../ui/icons'
 import { useToast } from '../ui/overlays'
@@ -41,6 +42,28 @@ export function NewBoard() {
         </Link>
         <h1 className="text-[34px] leading-tight font-bold tracking-tight max-md:text-[28px]">New board</h1>
       </div>
+      {ai && (
+        <form
+          className="glass flex flex-col gap-3 p-4"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const prompt = new FormData(e.currentTarget).get('prompt')
+            go('/build/new', { state: { prompt } })
+          }}
+        >
+          <label htmlFor="prompt" className="text-[19px] font-semibold">
+            Describe your app
+          </label>
+          <p className="text-soft">Write what you need. You see it right away and can change it as you talk.</p>
+          <div className="flex gap-2">
+            <input id="prompt" name="prompt" dir="auto" maxLength={2000} placeholder="A shopping list where I set priorities" className="h-12 min-w-0 flex-1 rounded-full bg-ink/8 px-4" />
+            <button type="submit" className="h-12 flex-none rounded-full bg-accent px-5 font-semibold text-on-accent">
+              Start
+            </button>
+          </div>
+        </form>
+      )}
+      {ai && <p className="text-soft">Or start from</p>}
       <div className="flex flex-col gap-3">
         {templates.map((t) => (
           <button key={t.id} type="button" disabled={create.isPending} onClick={() => create.mutate(t.id)} className="flex items-center gap-4 glass p-4">

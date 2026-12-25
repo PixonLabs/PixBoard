@@ -3,7 +3,7 @@ import { useMemo, useRef } from 'react'
 import { findColumnType, progressColumn } from '../../../blocks/columns/registry'
 import type { BoardActions } from '../../../blocks/views/contract'
 import { positionAfter } from '../../../shared/position'
-import type { BoardData, BoardSummary, Column, Item } from '../../../shared/types'
+import type { BoardData, BoardSummary, Column } from '../../../shared/types'
 import { api, ApiError } from '../../api'
 import { useToast } from '../../ui/overlays'
 import * as to from './changes'
@@ -15,7 +15,6 @@ export interface AllBoardActions extends BoardActions {
   removeColumn(column: Column): void
   saveNotes(itemId: string, notes: string): void
   moveItem(itemId: string, groupId: string): void
-  removeItem(item: Item): void
 }
 
 /** One board: its data, and every way to change it. Edits show at once and are sent in order. */
@@ -62,9 +61,11 @@ export function useBoard(boardId: string) {
       setValue,
       setSettings: (columnId, settings) => run(to.editColumn(columnId, { settings }), () => api.updateColumn(boardId, columnId, { settings })),
 
-      addItem(groupId, name) {
+      addItem(groupId, name, values = {}) {
         const item = { id: id(), groupId, name, position: positionAfter(now().items) }
         run(to.putItem({ ...item, notes: '', values: {} }), () => api.addItem(boardId, item))
+        for (const [columnId, value] of Object.entries(values)) setValue(item.id, columnId, value)
+        return item.id
       },
       renameItem: (itemId, name) => run(to.editItem(itemId, { name }), () => api.updateItem(boardId, itemId, { name })),
       saveNotes: (itemId, notes) => now().items.some((i) => i.id === itemId) && run(to.editItem(itemId, { notes }), () => api.updateItem(boardId, itemId, { notes })),
@@ -74,7 +75,7 @@ export function useBoard(boardId: string) {
       },
       tapSquare(item) {
         const column = progressColumn(now().columns)
-        if (column) setValue(item.id, column.id, findColumnType(column.type)!.progress!.next(item.values[column.id] ?? null))
+        if (column) setValue(item.id, column.id, findColumnType(column.type)!.progress!.next(item.values[column.id] ?? null, column.settings))
       },
       removeItem(item) {
         run(to.dropItem(item.id), () => api.updateItem(boardId, item.id, { removed: true }))

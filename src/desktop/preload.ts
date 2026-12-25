@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import type { AiNative } from '../shared/ai'
 import type { DesktopBridge, Google } from '../shared/desktop'
 
 // Put in by vite.desktop.config.ts.
@@ -10,10 +11,19 @@ const google: Google = {
   signOut: (email) => ipcRenderer.invoke('google:signOut', email),
 }
 
+const ai: AiNative = {
+  list: () => ipcRenderer.invoke('ai:list'),
+  save: (model, key) => ipcRenderer.invoke('ai:save', model, key),
+  remove: (id) => ipcRenderer.invoke('ai:remove', id),
+  order: (ids) => ipcRenderer.invoke('ai:order', ids),
+  post: (id, path, body) => ipcRenderer.invoke('ai:post', id, path, body),
+}
+
 contextBridge.exposeInMainWorld('pixboardDesktop', {
   check: () => ipcRenderer.invoke('update:check'),
   download: () => ipcRenderer.invoke('update:download'),
   install: () => ipcRenderer.invoke('update:install'),
   onProgress: (tell) => void ipcRenderer.on('update:progress', (_, percent: number) => tell(percent)),
   google: __GOOGLE_CLIENT_ID__ ? google : undefined,
+  ai,
 } satisfies DesktopBridge)

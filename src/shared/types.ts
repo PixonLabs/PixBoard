@@ -1,3 +1,5 @@
+import type { SavedApp } from './mini-app'
+
 /** Where an item stands. Every item shows as one square in this color. */
 export type Progress = 'todo' | 'doing' | 'stuck' | 'done'
 
@@ -30,6 +32,7 @@ export interface BoardData {
   columns: Column[]
   groups: Group[]
   items: Item[]
+  apps: SavedApp[]
 }
 
 /** One board in the list. `states` holds the raw value of the column that tracks progress. */
@@ -37,7 +40,9 @@ export interface BoardSummary {
   id: string
   name: string
   stateType: string | null
+  stateSettings: unknown
   states: unknown[]
+  apps: { id: string; name: string }[]
 }
 
 export interface AppConfig {

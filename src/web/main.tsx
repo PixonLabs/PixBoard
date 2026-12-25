@@ -13,6 +13,7 @@ import { useSync } from './app/sync'
 import { useUser } from './auth'
 import { watchErrors } from './debug/log'
 import { BoardPage } from './features/board/board-page'
+import { BuilderPage } from './features/builder/builder-page'
 import { fitAndroid } from './platform/android'
 import { onDevice } from './platform/server'
 import { ToastProvider, useToast } from './ui/overlays'
@@ -57,6 +58,10 @@ function App() {
       <div className="min-w-0 flex-1">
         <Switch>
           <Route path="/b/:id">{(p) => <BoardPage key={p.id} id={p.id} />}</Route>
+          <Route path="/build/new">
+            <BuilderPage />
+          </Route>
+          <Route path="/build/:boardId/:appId?">{(p) => <BuilderPage key={p.appId} boardId={p.boardId} appId={p.appId} />}</Route>
           <Route path="/new">
             <NewBoard />
           </Route>

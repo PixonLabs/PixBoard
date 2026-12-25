@@ -1,0 +1,48 @@
+import { z } from 'zod'
+
+// A mini app is data, never code. Unknown fields are refused, so the format can say only what is here.
+const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
+const label = z.string().trim().min(1).max(80)
+const columnIds = z.array(id).max(20)
+const measure = z.enum(['count', 'sum', 'average', 'min', 'max'])
+const values = z.record(id, z.union([z.string().max(2000), z.number(), z.boolean(), z.array(z.string().max(64)).max(20), z.strictObject({ amount: z.number(), currency: z.string().max(3) })]))
+const part = <T extends string, S extends z.ZodRawShape>(type: T, shape: S) => z.strictObject({ id, type: z.literal(type), ...shape })
+
+export const PART = z.discriminatedUnion('type', [
+  part('cards', { groupBy: id, fields: columnIds.optional(), total: z.strictObject({ measure, column: id.optional() }).optional() }),
+  part('list', { groupBy: id.optional(), fields: columnIds.optional() }),
+  part('table', { columns: columnIds }),
+  part('number', { label, measure, column: id.optional(), times: id.optional() }),
+  part('progress', {}),
+  part('text', { text: z.string().max(500), style: z.enum(['heading', 'note']).optional() }),
+  part('add', { label: label.optional(), values: values.optional() }),
+  part('search', {}),
+  part('switcher', { for: id, choices: columnIds.min(2) }),
+  part('button', {
+    label,
+    action: z.discriminatedUnion('do', [
+      z.strictObject({ do: z.literal('add'), values: values.optional() }),
+      z.strictObject({ do: z.literal('screen'), screen: id }),
+    ]),
+  }),
+  part('row', { parts: z.array(id).min(1).max(6) }),
+])
+
+export const miniApp = z.strictObject({
+  format: z.literal(1),
+  name: label,
+  screens: z.array(z.strictObject({ id, name: label, parts: z.array(id).max(20) })).min(1).max(6),
+  parts: z.array(PART).max(40),
+})
+
+export const APP_SIZE = 32 * 1024
+
+export type MiniApp = z.infer<typeof miniApp>
+export type Part = z.infer<typeof PART>
+export type PartOf<T extends Part['type']> = Extract<Part, { type: T }>
+export type Measure = z.infer<typeof measure>
+export interface SavedApp {
+  id: string
+  name: string
+  definition: unknown
+}

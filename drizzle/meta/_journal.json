@@ -15,6 +15,13 @@
       "when": 1798207755655,
       "tag": "0001_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798213420475,
+      "tag": "0002_mini_apps",
+      "breakpoints": true
     }
   ]
 }

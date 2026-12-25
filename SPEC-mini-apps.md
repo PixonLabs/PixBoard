@@ -120,7 +120,6 @@ A mini app is stored as data. One zod schema in `src/shared/mini-app.ts` describ
 {
   "format": 1,
   "name": "Priority Shopper",
-  "icon": "cart",
   "screens": [
     { "id": "board", "name": "Board", "parts": ["top", "lanes"] },
     { "id": "dates", "name": "Calendar", "parts": ["month"] }

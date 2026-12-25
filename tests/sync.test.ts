@@ -144,7 +144,7 @@ it('shows a removed group again when another device added an item to it', async 
 })
 
 it('refuses a newer format and anything it cannot read', async () => {
-  const newer = await a.send('POST', '/sync', JSON.stringify({ format: 2 }))
+  const newer = await a.send('POST', '/sync', JSON.stringify({ format: 3 }))
   expect(newer).toMatchObject({ status: 400, body: { error: 'These boards were saved by a newer PixBoard. Update this one first.' } })
   expect((await a.send('POST', '/sync', 'not json')).status).toBe(400)
   expect((await a.send('POST', '/sync', '{"format":1}')).status).toBe(400)
@@ -162,4 +162,14 @@ it('is not there on a hosted server', async () => {
   expect((await person('GET', '/sync')).status).toBe(404)
   expect((await person('POST', '/sync', {})).status).toBe(404)
   await hosted.close()
+})
+
+it('carries mini apps, and reads a file from before there were any', async () => {
+  const boardId = newId()
+  const app = { format: 1, name: 'Bar', screens: [{ id: 'main', name: 'Main', parts: ['p'] }], parts: [{ id: 'p', type: 'progress' }] }
+  const keep = { boardId, newBoard: 'Apps', app: { id: newId(), name: 'Bar', definition: app }, columns: [], removed: [], items: [] }
+  expect((await a.call('POST', '/apps', keep)).status).toBe(204)
+  expect(await merge(a, b)).toBe(true)
+  expect((await b.load(boardId)).apps.map((x) => x.name)).toEqual(['Bar'])
+  expect((await b.send('POST', '/sync', '{"format":1,"boards":[],"columns":[],"groups":[],"items":[]}')).body).toEqual({ changed: false })
 })

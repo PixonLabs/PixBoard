@@ -1,5 +1,5 @@
 import type { BoardData, BoardSummary, AppConfig } from '../shared/types'
-import type { CreateBoard, CreateColumn, CreateGroup, CreateItem, UpdateBoard, UpdateColumn, UpdateItem } from '../shared/api'
+import type { CreateBoard, CreateColumn, CreateGroup, CreateItem, KeepApp, UpdateApp, UpdateBoard, UpdateColumn, UpdateItem } from '../shared/api'
 import { note } from './debug/log'
 import { send } from './platform/server'
 
@@ -34,6 +34,8 @@ export const api = {
   boards: () => call<BoardSummary[]>('GET', '/boards'),
   createBoard: (body: CreateBoard) => call<BoardData>('POST', '/boards', body),
   board: (id: string) => call<BoardData>('GET', `/boards/${id}`),
+  keepApp: (body: KeepApp) => call('POST', '/apps', body),
+  updateApp: (id: string, body: UpdateApp) => call('PATCH', `/apps/${id}`, body),
   updateBoard: (id: string, body: UpdateBoard) => call('PATCH', `/boards/${id}`, body),
   addColumn: (board: string, body: CreateColumn) => call('POST', `/boards/${board}/columns`, body),
   updateColumn: (board: string, id: string, body: UpdateColumn) => call('PATCH', `/boards/${board}/columns/${id}`, body),

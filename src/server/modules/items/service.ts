@@ -1,4 +1,4 @@
-import { findColumnType } from '../../../blocks/columns/registry'
+import { cleanValue } from '../../../blocks/columns/registry'
 import { LIMITS, type CreateItem, type UpdateItem } from '../../../shared/api'
 import type { Db } from '../../platform/db'
 import { badRequest, notFound } from '../../platform/http'
@@ -26,9 +26,8 @@ export function itemsService(db: Db, boards: Boards) {
       if (!column) throw notFound('Column')
       let clean: unknown = null
       if (value !== null && value !== undefined) {
-        const parsed = findColumnType(column.type)?.value(column.settings).safeParse(value)
-        if (!parsed?.success) throw badRequest('This value does not fit the column')
-        clean = parsed.data
+        clean = cleanValue(column, value)
+        if (clean === undefined) throw badRequest('This value does not fit the column')
       }
       if (!(await repo.setValue(boardId, id, columnId, clean))) throw notFound('Item')
     },

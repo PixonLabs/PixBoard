@@ -14,8 +14,8 @@ module.exports = {
       to: { path: '^src/blocks/views/', pathNot: ['^src/blocks/views/$1/', '^src/blocks/views/contract\\.ts$'] },
     },
     {
-      name: 'views-use-the-column-registry', severity: 'error',
-      from: { path: '^src/blocks/views' }, to: { path: '^src/blocks/columns/[^/]+/' },
+      name: 'views-and-parts-use-the-column-registry', severity: 'error',
+      from: { path: '^src/blocks/(views|parts)' }, to: { path: '^src/blocks/columns/[^/]+/' },
     },
     {
       name: 'blocks-use-only-the-design-system', severity: 'error',
@@ -23,7 +23,7 @@ module.exports = {
     },
     {
       name: 'logic-has-no-ui', severity: 'error',
-      from: { path: '^src/blocks/columns/([^/]+/logic|registry|contract)\\.ts$' }, to: { path: '\\.tsx$|^src/web|node_modules/react' },
+      from: { path: '^src/blocks/(columns/([^/]+/logic|registry|contract)|parts/(check|data))\\.ts$' }, to: { path: '\\.tsx$|^src/web|node_modules/react' },
     },
     { name: 'server-has-no-ui', severity: 'error', from: { path: '^src/server' }, to: { path: '\\.tsx$|^src/web|node_modules/react' } },
     { name: 'web-never-imports-server', severity: 'error', from: { path: '^src/web' }, to: { path: '^src/server' } },

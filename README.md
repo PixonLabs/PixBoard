@@ -78,6 +78,11 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
+### Unreleased
+- Mini apps: describe an app in a chat, try it live, and press Keep. In the Linux, Windows and Android apps, with your own AI key (Google, Anthropic, OpenAI or a compatible service).
+- Apps show up on the main screen under "Mini apps" and next to the board's views.
+- New column types: Money, Link and Tags. A Tag column can now count as progress.
+
 ### 0.6.0
 - Settings has "Developer options", with a debug mode that keeps a log of errors on this device.
 - A self-test checks boards, storage, Google sign-in and updates.
