@@ -78,7 +78,8 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
-### Unreleased
+### 0.6.1
+- Sign in with Google now works on Linux and Windows.
 - When Google refuses a sign-in on Android, PixBoard says why.
 
 ### 0.6.0
