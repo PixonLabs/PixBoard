@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { Link } from 'wouter'
 import { onDevice } from '../platform/server'
 import { changesOf, history, updater, version, type Updater } from '../platform/updates'
+import { debugOn } from '../debug/log'
 import { Back } from '../ui/icons'
+import { useDeveloper } from './developer'
 import { Storage } from './storage'
 import { LOOKS, useClearness, useLook } from './theme'
 
@@ -145,6 +147,7 @@ function Appearance() {
 
 export function Settings() {
   const card = 'glass flex flex-col gap-4 p-[22px] max-md:p-[18px]'
+  const developer = useDeveloper()
   return (
     <main className="flex max-w-[640px] flex-col gap-5 px-10 pt-8 pb-14 max-md:gap-4 max-md:px-5 max-md:pt-[max(1.25rem,env(safe-area-inset-top))] max-md:text-base">
       <div className="flex items-center gap-1">
@@ -167,6 +170,12 @@ export function Settings() {
         </h2>
         <Version />
       </section>
+      {developer && (
+        <Link href="/developer" className={card}>
+          <h2 className="text-[19px] font-semibold">Developer options</h2>
+          <span className="text-soft">Self-test and debug log. Debug mode is {debugOn() ? 'on' : 'off'}.</span>
+        </Link>
+      )}
     </main>
   )
 }

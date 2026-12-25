@@ -136,3 +136,17 @@ test('keeps the boards in Google Drive, the same on two devices', async ({ brows
   await first.context().close()
   await second.context().close()
 })
+
+test('developer options record a debug log only in debug mode, and run a self-test', async ({ page }) => {
+  await page.goto('/settings')
+  await page.getByRole('link', { name: /^Developer options/ }).click()
+  await expect(page.getByText('Turn on debug mode to start recording.')).toBeVisible()
+  await page.getByRole('switch', { name: /^Debug mode/ }).check()
+  await page.evaluate(() => console.error(new Error('something broke')))
+  await page.getByRole('button', { name: 'Run self-test' }).click()
+  await expect(page.getByText(/OK {4}Boards: 0 load/)).toBeVisible()
+  await expect(page.getByText(/error something broke/)).toBeVisible()
+  await expect(page.getByText(/request GET \/boards 200/)).toBeVisible()
+  await page.getByRole('button', { name: 'Clear' }).click()
+  await expect(page.getByText('Nothing recorded yet.')).toBeVisible()
+})
