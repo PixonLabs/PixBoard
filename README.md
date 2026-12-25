@@ -78,6 +78,10 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
+### 0.6.0
+- Settings has "Developer options", with a debug mode that keeps a log of errors on this device.
+- A self-test checks boards, storage, Google sign-in and updates.
+
 ### 0.5.0
 - Sign in with Google in the apps.
 - Settings has "Where boards are saved": this device, or your Google Drive.
