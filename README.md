@@ -78,7 +78,7 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
-### Unreleased
+### 0.5.0
 - Sign in with Google in the apps.
 - Settings has "Where boards are saved": this device, or your Google Drive.
 - The main screen shows your recent boards, with a "New board" button that opens its own screen.
