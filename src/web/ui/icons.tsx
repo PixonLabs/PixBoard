@@ -18,14 +18,11 @@ export const Gear = icon('M4 7h9M17 7h3M4 17h3M11 17h9M13 4v6h4V4zM7 14v6h4v-6z'
 export const Moon = icon('M19 14.500A8 8 0 019.500 5 7.500 7.500 0 1019 14.500z')
 export const Leave = icon('M14 5h5v14h-5M4 12h10M10 8l4 4-4 4')
 
-/** The PixBoard mark: a P built from squares. */
-export function Mark({ className = 'text-sun' }: { className?: string }) {
-  const squares = ['1110', '1001', '1110', '1000', '1000'].flatMap((row, y) =>
-    [...row].flatMap((on, x) => (on === '1' ? [<rect key={`${x}-${y}`} x={x * 6} y={y * 6} width={5} height={5} />] : [])),
-  )
+/** The PixBoard mark: a solid P whose hole is one pixel. */
+export function Mark({ className = 'text-mark' }: { className?: string }) {
   return (
-    <svg aria-hidden width={24} height={30} fill="currentColor" className={`block flex-none ${className}`}>
-      {squares}
+    <svg aria-hidden width={24} height={28} viewBox="62 42 142 166" fill="currentColor" className={`block flex-none ${className}`}>
+      <path fillRule="evenodd" d="M62 66Q62 42 86 42H142C181 42 204 66 204 102S181 162 142 162H122V188Q122 208 102 208H82Q62 208 62 188ZM122 80h24q10 0 10 10v24q0 10-10 10h-24q-10 0-10-10V90q0-10 10-10Z" />
     </svg>
   )
 }

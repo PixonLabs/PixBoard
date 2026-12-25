@@ -45,7 +45,7 @@ function Kanban({ data, items, actions, onOpen }: ViewProps) {
                 draggable
                 onDragStart={(e) => e.dataTransfer.setData('text/plain', item.id)}
                 onClick={() => onOpen(item.id)}
-                className="flex flex-col gap-3 rounded-md border border-line bg-card p-3.5"
+                className="glass flex flex-col gap-3 !rounded-2xl p-3.5"
               >
                 <span dir="auto" className="max-w-full self-start font-medium wrap-anywhere">
                   {item.name}

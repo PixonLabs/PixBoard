@@ -66,7 +66,7 @@ export function Home() {
       )}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(320px,100%),1fr))] gap-4">
         {boards.data?.map((b) => (
-          <button key={b.id} type="button" onClick={() => go(`/b/${b.id}`)} className="flex flex-col justify-between gap-5 rounded-lg border border-line bg-card p-[22px] max-md:gap-4 max-md:p-[18px]">
+          <button key={b.id} type="button" onClick={() => go(`/b/${b.id}`)} className="flex flex-col justify-between gap-5 glass p-[22px] max-md:gap-4 max-md:p-[18px]">
             <span className="md:min-h-15">
               <Squares states={statesOf(b)} size={26} max={60} />
             </span>
@@ -82,7 +82,7 @@ export function Home() {
       <h2 className="mt-4 text-[21px] font-semibold max-md:text-[19px]">{boards.data?.length === 0 ? 'Start your first board' : 'Start a new board'}</h2>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(280px,100%),1fr))] gap-3">
         {templates.map((t) => (
-          <button key={t.id} type="button" disabled={create.isPending} onClick={() => create.mutate(t.id)} className="flex items-center gap-4 rounded-lg border border-line bg-card p-4">
+          <button key={t.id} type="button" disabled={create.isPending} onClick={() => create.mutate(t.id)} className="flex items-center gap-4 glass p-4">
             <Picture rows={t.picture} />
             <span className="flex flex-col gap-1">
               <span className="font-semibold">{t.name}</span>

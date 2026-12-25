@@ -1,13 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The mark from public/icon.svg, kept inside the middle that every launcher shows. -->
+<!-- The glass P from public/icon.svg, inside the middle that every launcher shows. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="54"
-    android:viewportHeight="54">
-    <group android:translateX="10.25" android:translateY="11">
-        <path
-            android:fillColor="@color/sun"
-            android:pathData="M8 5h4v4H8zM12.500 5h4v4h-4zM17 5h4v4h-4zM8 9.500h4v4H8zM21.500 9.500h4v4h-4zM8 14h4v4H8zM12.500 14h4v4h-4zM17 14h4v4h-4zM8 18.500h4v4H8zM8 23h4v4H8z" />
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:scaleX="0.34" android:scaleY="0.34" android:translateX="8.8" android:translateY="11.5">
+        <path android:fillType="evenOdd" android:strokeWidth="3" android:pathData="M62 66Q62 42 86 42H142C181 42 204 66 204 102S181 162 142 162H122V188Q122 208 102 208H82Q62 208 62 188ZM122 80h24q10 0 10 10v24q0 10-10 10h-24q-10 0-10-10V90q0-10 10-10Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="0" android:startY="42" android:endX="0" android:endY="208" android:startColor="#EBFFFFFF" android:centerColor="#8CFFFFFF" android:endColor="#B3FFFFFF" />
+            </aapt:attr>
+            <aapt:attr name="android:strokeColor">
+                <gradient android:type="linear" android:startX="62" android:startY="42" android:endX="204" android:endY="208" android:startColor="#FFFFFFFF" android:centerColor="#33FFFFFF" android:endColor="#CCFFFFFF" />
+            </aapt:attr>
+        </path>
     </group>
 </vector>

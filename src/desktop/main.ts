@@ -44,7 +44,7 @@ function openWindow() {
     height: 800,
     minWidth: 360,
     minHeight: 480,
-    backgroundColor: '#12463a',
+    backgroundColor: '#060713',
     autoHideMenuBar: true,
     icon: process.platform === 'linux' ? join(__dirname, '../device/icon.png') : undefined,
     webPreferences: { preload: join(__dirname, 'preload.cjs') },

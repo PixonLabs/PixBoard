@@ -1,27 +1,43 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/rubik';
 
-/* Every color in the app. Change the look here. */
+/* Liquid glass: every color in the app. Change the look here. */
 :root {
-  --ground: #eff4f1;
+  --ground: #e6ebfa;
   --card: #ffffff;
-  --ink: #12302a;
-  --soft: #54685f;
-  --line: #d3ded8;
-  --pine: #12463a;
-  --todo: #cbd6d0;
-  --on-todo: #24362f;
+  --ink: #0b1030;
+  --soft: #4b5378;
+  --line: rgb(11 16 48 / 0.12);
+  --todo: rgb(11 16 48 / 0.13);
+  --on-todo: #0b1030;
+  --mark: #007ea8;
+  --pane: #ffffff;
+  --rim: rgb(255 255 255 / 0.75);
+  --shine: rgb(255 255 255 / 0.95);
+  --shade: rgb(30 40 100 / 0.12);
+  --glow-1: rgb(0 212 255 / 0.55);
+  --glow-2: rgb(168 85 247 / 0.45);
+  --glow-3: rgb(236 72 153 / 0.4);
+  /* How see-through the glass is. Settings changes it. */
+  --clear: 60%;
   color-scheme: light;
 }
 :root[data-theme='dark'] {
-  --ground: #0f1c18;
-  --card: #182923;
-  --ink: #e9f2ee;
-  --soft: #9db3a9;
-  --line: #2c423a;
-  --pine: #0a2c24;
-  --todo: #435850;
-  --on-todo: #edf4f1;
+  --ground: #060713;
+  --card: #1b1d33;
+  --ink: #eef1ff;
+  --soft: #b4bce3;
+  --line: rgb(255 255 255 / 0.12);
+  --todo: rgb(255 255 255 / 0.18);
+  --on-todo: #eef1ff;
+  --mark: #00d4ff;
+  --pane: #4a4d6e;
+  --rim: rgb(255 255 255 / 0.16);
+  --shine: rgb(255 255 255 / 0.45);
+  --shade: rgb(0 0 0 / 0.35);
+  --glow-1: rgb(0 212 255 / 0.42);
+  --glow-2: rgb(168 85 247 / 0.4);
+  --glow-3: rgb(236 72 153 / 0.34);
   color-scheme: dark;
 }
 @theme inline {
@@ -30,9 +46,9 @@
   --color-ink: var(--ink);
   --color-soft: var(--soft);
   --color-line: var(--line);
-  --color-pine: var(--pine);
-  --color-sun: #ffc145;
-  --color-on-sun: #3a2a00;
+  --color-mark: var(--mark);
+  --color-accent: #00d4ff;
+  --color-on-accent: #04141c;
   --color-todo: var(--todo);
   --color-on-todo: var(--on-todo);
   --color-doing: #ffc145;
@@ -57,6 +73,19 @@
   body {
     @apply bg-ground text-ink font-sans text-[15px] leading-snug antialiased;
   }
+  /* The light behind the glass. Its own fixed layer, so phones don't repaint it on every scroll. */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(58vmax 58vmax at 8% 4%, var(--glow-1), transparent 70%),
+      radial-gradient(52vmax 52vmax at 100% 34%, var(--glow-2), transparent 70%),
+      radial-gradient(56vmax 56vmax at 22% 100%, var(--glow-3), transparent 70%),
+      var(--ground);
+  }
   button {
     @apply cursor-pointer text-start;
   }
@@ -73,6 +102,20 @@
     outline-offset: 1px;
   }
 }
+@layer components {
+  /* A pane of glass. No blur: only smooth light is behind it, so blurring would cost speed and show nothing. */
+  .glass {
+    border: 1px solid var(--rim);
+    border-top-color: var(--shine);
+    border-radius: 28px;
+    background:
+      linear-gradient(rgb(255 255 255 / 0.1), transparent 70%),
+      color-mix(in srgb, var(--pane), transparent var(--clear));
+    box-shadow:
+      0 14px 32px var(--shade),
+      inset 0 1px 1px var(--rim);
+  }
+}
 /* The whole date cell opens the calendar, and the text stays ours. */
 .date-field input {
   @apply absolute inset-0 h-full w-full cursor-pointer opacity-0;
@@ -81,5 +124,5 @@
   @apply absolute inset-0 h-full w-full cursor-pointer;
 }
 dialog.sheet::backdrop {
-  background: rgb(6 24 19 / 0.55);
+  background: rgb(6 7 19 / 0.55);
 }

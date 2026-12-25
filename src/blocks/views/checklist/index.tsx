@@ -15,7 +15,7 @@ function Checklist({ data, items, searching, actions, onOpen }: ViewProps) {
         if (searching && !rows.length) return null
         const states = rows.map((i) => itemProgress(data.columns, i))
         return (
-          <section key={group.id} aria-label={group.name} className="break-inside-avoid pb-6">
+          <section key={group.id} aria-label={group.name} className="glass mb-4 break-inside-avoid px-4 pt-3 pb-3">
             <GroupHead group={group} states={states} canRemove={!searching && !rows.length && data.groups.length > 1} actions={actions} />
             <ul>
               {rows.map((item, n) => (

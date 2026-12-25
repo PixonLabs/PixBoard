@@ -80,7 +80,7 @@ function Board({ data, actions }: { data: BoardData; actions: AllBoardActions })
       type="button"
       aria-pressed={v === view}
       onClick={() => actions.setView(v.id)}
-      className="rounded-[5px] font-medium aria-pressed:bg-ink aria-pressed:text-card max-md:h-11 max-md:flex-1 max-md:bg-card max-md:text-center md:h-9 md:px-3.5"
+      className="rounded-full font-medium aria-pressed:bg-ink aria-pressed:text-card max-md:h-11 max-md:flex-1 max-md:text-center md:h-9 md:px-3.5"
     >
       {isPhone ? v.phoneName : v.name}
     </button>
@@ -116,7 +116,7 @@ function Board({ data, actions }: { data: BoardData; actions: AllBoardActions })
   if (isPhone) {
     return (
       <div className="flex h-dvh flex-col text-base">
-        <header className="flex flex-none flex-col gap-2.5 bg-pine px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3.5 text-white">
+        <header className="glass mx-2.5 mt-[max(0.625rem,env(safe-area-inset-top))] flex flex-none flex-col gap-2.5 px-5 pt-2 pb-3.5">
           <div className="-mx-2.5 flex items-center gap-1">
             <button type="button" onClick={() => go('/')} aria-label="All boards" className="grid size-11 flex-none place-items-center">
               <Back size={22} />
@@ -127,12 +127,12 @@ function Board({ data, actions }: { data: BoardData; actions: AllBoardActions })
             </button>
           </div>
           <div className="flex items-center justify-between gap-3">
-            <Squares states={states} size={20} onPine max={36} />
+            <Squares states={states} size={20} max={36} />
             <span className="flex-none text-[15px]">{progressText(states)}</span>
           </div>
         </header>
-        <div className="flex flex-none gap-1 px-4 pt-2.5 pb-1.5">{tabs}</div>
-        <main className="min-h-0 flex-1 overflow-auto px-5 pt-2.5 pb-6">{content}</main>
+        <div className="glass mx-2.5 mt-2.5 mb-1.5 flex flex-none gap-1 p-1">{tabs}</div>
+        <main className="min-h-0 flex-1 overflow-auto px-2.5 pt-2.5 pb-6">{content}</main>
         <AddBar data={data} onAdd={actions.addItem} />
         {panels}
       </div>
@@ -146,14 +146,14 @@ function Board({ data, actions }: { data: BoardData; actions: AllBoardActions })
         <span className="text-soft">{progressText(states)}</span>
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <div role="group" aria-label="View" className="flex gap-1 rounded-lg border border-line bg-card p-1">
+        <div role="group" aria-label="View" className="glass flex gap-1 p-1">
           {tabs}
         </div>
-        <label className="flex h-11 items-center gap-2 rounded-lg border border-line bg-card px-3 text-soft">
+        <label className="glass flex h-11 items-center gap-2 px-4 text-soft">
           <Search />
           <input type="search" dir="auto" aria-label="Search this board" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 w-44 rounded bg-transparent text-ink" />
         </label>
-        <button type="button" onClick={openColumns} className="ms-auto flex h-11 items-center gap-2 rounded-lg bg-sun px-4 font-semibold text-on-sun">
+        <button type="button" onClick={openColumns} className="ms-auto flex h-11 items-center gap-2 rounded-full bg-accent px-4 font-semibold text-on-accent">
           <Columns />
           Columns
         </button>
@@ -173,7 +173,7 @@ function AddBar({ data, onAdd }: { data: BoardData; onAdd(groupId: string, name:
   if (!group) return null
   return (
     <form
-      className="flex flex-none flex-col border-t border-line bg-card px-4 pt-1 pb-[max(1rem,env(safe-area-inset-bottom))]"
+      className="glass mx-2.5 mb-[max(0.625rem,env(safe-area-inset-bottom))] flex flex-none flex-col px-3 pt-1 pb-3"
       onSubmit={(e) => {
         e.preventDefault()
         if (text.trim()) onAdd(group.id, text.trim())
@@ -203,8 +203,8 @@ function AddBar({ data, onAdd }: { data: BoardData; onAdd(groupId: string, name:
         </Popover>
       )}
       <div className={`flex gap-2 ${data.groups.length > 1 ? '' : 'pt-2'}`}>
-        <input dir="auto" enterKeyHint="done" maxLength={200} aria-label="New item" placeholder="New item" value={text} onChange={(e) => setText(e.target.value)} className="h-12 min-w-0 flex-1 rounded-lg bg-ground px-3.5" />
-        <button type="submit" aria-label="Add item" className="grid size-12 flex-none place-items-center rounded-lg bg-sun text-on-sun">
+        <input dir="auto" enterKeyHint="done" maxLength={200} aria-label="New item" placeholder="New item" value={text} onChange={(e) => setText(e.target.value)} className="h-12 min-w-0 flex-1 rounded-full bg-ink/8 px-4" />
+        <button type="submit" aria-label="Add item" className="grid size-12 flex-none place-items-center rounded-full bg-accent text-on-accent">
           <Plus />
         </button>
       </div>
