@@ -17,7 +17,8 @@ module.exports = {
   icon: 'public/icon.png',
   linux: { target: 'AppImage', category: 'Office', syncDesktopName: true, artifactName: 'PixBoard-linux.${ext}' },
   win: { target: 'nsis', artifactName: 'PixBoard-windows.${ext}' },
-  nsis: { oneClick: true, perMachine: false },
+  // No .blockmap file in the release. Windows updates download the whole installer.
+  nsis: { oneClick: true, perMachine: false, differentialPackage: false },
   // Runs on systems without the old libfuse2, such as Ubuntu 24.04.
   toolsets: { appimage: '1.0.3' },
 }
