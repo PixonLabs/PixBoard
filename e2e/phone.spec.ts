@@ -3,6 +3,7 @@ import { reload, signInAsNewPerson } from './helpers'
 
 test('shopping with one hand', async ({ page }) => {
   await signInAsNewPerson(page)
+  await page.getByRole('link', { name: 'New board' }).click()
   await page.getByRole('button', { name: /^Shopping list/ }).click()
   await page.getByLabel('New item').fill('Tomatoes')
   await page.getByRole('button', { name: 'Add item' }).click()

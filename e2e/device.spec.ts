@@ -5,6 +5,7 @@ test('the installed app needs no sign-in, works offline and keeps its boards', a
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Start your first board' })).toBeVisible()
   await context.setOffline(true)
+  await page.getByRole('link', { name: 'New board' }).click()
   await page.getByRole('button', { name: /^Shopping list/ }).click()
   await page.getByLabel('New item').fill('Tomatoes')
   await page.getByLabel('New item').press('Enter')
@@ -103,7 +104,7 @@ test('keeps the boards in Google Drive, the same on two devices', async ({ brows
   await expect(first.getByText('dana@example.com', { exact: true })).toBeVisible()
   await expect(first.getByText(saved)).toBeVisible()
 
-  await first.goto('/')
+  await first.goto('/new')
   await first.getByRole('button', { name: /^Shopping list/ }).click()
   await first.getByLabel('New item').fill('Tomatoes')
   await first.getByLabel('New item').press('Enter')

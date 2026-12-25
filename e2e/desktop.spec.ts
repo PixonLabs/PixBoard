@@ -4,6 +4,7 @@ import { reload, signInAsNewPerson } from './helpers'
 test.beforeEach(({ page }) => signInAsNewPerson(page))
 
 test('study plan: add, edit in place, kanban, and it is all still there after a reload', async ({ page }) => {
+  await page.getByRole('link', { name: 'New board' }).click()
   await page.getByRole('button', { name: /^Study plan/ }).click()
   const add = page.getByLabel('Add an item to This week')
   await add.fill('Integration by parts')
@@ -40,6 +41,7 @@ test('study plan: add, edit in place, kanban, and it is all still there after a 
 })
 
 test('columns: remove one, undo, add another', async ({ page }) => {
+  await page.getByRole('link', { name: 'New board' }).click()
   await page.getByRole('button', { name: /^Study plan/ }).click()
   await page.getByLabel('Add an item to This week').fill('Essay')
   await page.getByLabel('Add an item to This week').press('Enter')
@@ -61,6 +63,7 @@ test('columns: remove one, undo, add another', async ({ page }) => {
 })
 
 test('item panel: notes, moving to another group, delete and undo', async ({ page }) => {
+  await page.getByRole('link', { name: 'New board' }).click()
   await page.getByRole('button', { name: /^Shopping list/ }).click()
   await page.getByLabel('Add an item to Pantry').fill('חלב')
   await page.getByLabel('Add an item to Pantry').press('Enter')
@@ -79,6 +82,7 @@ test('item panel: notes, moving to another group, delete and undo', async ({ pag
 })
 
 test('a refused edit is undone and explained', async ({ page }) => {
+  await page.getByRole('link', { name: 'New board' }).click()
   await page.getByRole('button', { name: /^Study plan/ }).click()
   await page.waitForLoadState('networkidle')
   await page.route('**/api/v1/boards/*/items', (r) => r.fulfill({ status: 400, json: { error: 'A board holds up to 5000 items' } }))
@@ -89,10 +93,23 @@ test('a refused edit is undone and explained', async ({ page }) => {
 })
 
 test('deletes a board and brings it back', async ({ page }) => {
+  await page.getByRole('link', { name: 'New board' }).click()
   await page.getByRole('button', { name: /^Empty board/ }).click()
   await page.getByRole('button', { name: 'Columns' }).click()
   await page.getByRole('button', { name: 'Delete this board' }).click()
   await expect(page.getByRole('heading', { name: 'Start your first board' })).toBeVisible()
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect(page.getByRole('main').getByRole('button', { name: /^New board/ })).toBeVisible()
+})
+
+test('the chosen look stays after a reload, with its own settings', async ({ page }) => {
+  await signInAsNewPerson(page)
+  await page.goto('/settings')
+  await page.getByText('Refined', { exact: true }).click()
+  await expect(page.getByRole('slider')).toHaveCount(0)
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-look', 'refined')
+  await expect(page.getByRole('radio', { name: 'Refined' })).toBeChecked()
+  await page.getByText('Liquid glass', { exact: true }).click()
+  await expect(page.getByRole('slider')).toBeVisible()
 })

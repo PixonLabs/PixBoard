@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { Route, Switch } from 'wouter'
 import { ApiError } from './api'
 import { Home } from './app/home'
+import { NewBoard } from './app/new-board'
 import { Sidebar } from './app/sidebar'
 import { Settings } from './app/settings'
 import { SignIn } from './app/sign-in'
@@ -14,6 +15,7 @@ import { fitAndroid } from './platform/android'
 import { onDevice } from './platform/server'
 import { ToastProvider, useToast } from './ui/overlays'
 import './ui/theme.css'
+import './ui/looks.css'
 
 // The installed apps answer from the device, so they must not wait for a connection.
 const networkMode = onDevice ? 'always' : 'online'
@@ -52,6 +54,9 @@ function App() {
       <div className="min-w-0 flex-1">
         <Switch>
           <Route path="/b/:id">{(p) => <BoardPage key={p.id} id={p.id} />}</Route>
+          <Route path="/new">
+            <NewBoard />
+          </Route>
           <Route path="/settings">
             <Settings />
           </Route>
