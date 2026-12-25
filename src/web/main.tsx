@@ -3,6 +3,7 @@ import { StrictMode, useCallback, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Route, Switch } from 'wouter'
 import { ApiError } from './api'
+import { Developer } from './app/developer'
 import { Home } from './app/home'
 import { NewBoard } from './app/new-board'
 import { Sidebar } from './app/sidebar'
@@ -10,6 +11,7 @@ import { Settings } from './app/settings'
 import { SignIn } from './app/sign-in'
 import { useSync } from './app/sync'
 import { useUser } from './auth'
+import { watchErrors } from './debug/log'
 import { BoardPage } from './features/board/board-page'
 import { fitAndroid } from './platform/android'
 import { onDevice } from './platform/server'
@@ -36,6 +38,7 @@ const client = new QueryClient({
 // Edits still on their way to the server would be lost.
 addEventListener('beforeunload', (e) => client.isMutating() > 0 && e.preventDefault())
 
+watchErrors()
 fitAndroid()
 
 function App() {
@@ -59,6 +62,9 @@ function App() {
           </Route>
           <Route path="/settings">
             <Settings />
+          </Route>
+          <Route path="/developer">
+            <Developer />
           </Route>
           <Route>
             <Home />
