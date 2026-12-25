@@ -13,6 +13,9 @@ From the [latest release](https://github.com/pixonlabs/pixboard/releases/latest)
 
 To update, open Settings and press "Update version".
 
+## Look
+PixBoard uses a liquid glass design in light and dark. In Settings, "Panel transparency" sets how see-through the panels are, from 0% (solid grey) to 100% (clear). Colors and the glass itself are in `src/web/ui/theme.css`.
+
 ## Run it from the code
 You need Node 22.19 or newer and pnpm. No accounts needed.
 
@@ -63,6 +66,11 @@ The first release makes the Android signing key and keeps it in a draft release,
 4. Push to main. GitHub Actions builds the three apps, creates the tag and publishes the GitHub release with them.
 
 ## Changelog
+
+### Unreleased
+- New liquid glass design in light and dark.
+- New logo and app icons.
+- Settings has "Panel transparency".
 
 ### 0.3.0
 - PixBoard is now an app for Linux, Windows and Android.
