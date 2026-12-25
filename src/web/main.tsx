@@ -13,6 +13,7 @@ import { fitAndroid } from './platform/android'
 import { onDevice } from './platform/server'
 import { ToastProvider } from './ui/overlays'
 import './ui/theme.css'
+import './ui/looks.css'
 
 // The installed apps answer from the device, so they must not wait for a connection.
 const networkMode = onDevice ? 'always' : 'online'

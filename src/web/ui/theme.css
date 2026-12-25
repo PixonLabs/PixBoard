@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/rubik';
 
-/* Liquid glass: every color in the app. Change the look here. */
+/* Every color in the app. This is the liquid glass look, the default; looks.css changes it into the others. */
 :root {
   --ground: #e6ebfa;
   --card: #ffffff;
@@ -11,6 +11,13 @@
   --todo: rgb(11 16 48 / 0.13);
   --on-todo: #0b1030;
   --mark: #007ea8;
+  --accent: #00d4ff;
+  --on-accent: #04141c;
+  /* The logo: its tile, the P from top to bottom, and the edge under it. */
+  --tile: radial-gradient(at 10% 0, #00d4ff, transparent 75%), radial-gradient(at 100% 40%, #a855f7, transparent 70%), radial-gradient(at 20% 100%, #ec4899, transparent 70%), #060713;
+  --logo-top: rgb(255 255 255 / 0.95);
+  --logo-bottom: rgb(255 255 255 / 0.65);
+  --logo-lip: rgb(0 0 0 / 0.25);
   --pane: #ffffff;
   --rim: rgb(255 255 255 / 0.75);
   --shine: rgb(255 255 255 / 0.95);
@@ -47,8 +54,8 @@
   --color-soft: var(--soft);
   --color-line: var(--line);
   --color-mark: var(--mark);
-  --color-accent: #00d4ff;
-  --color-on-accent: #04141c;
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
   --color-todo: var(--todo);
   --color-on-todo: var(--on-todo);
   --color-doing: #ffc145;

@@ -40,7 +40,7 @@ export function Home() {
   return (
     <main className="flex max-w-[1120px] flex-col gap-5 px-10 pt-8 pb-14 max-md:gap-4 max-md:px-5 max-md:pt-[max(1.25rem,env(safe-area-inset-top))] max-md:text-base">
       <div className="-me-2.5 flex items-center md:hidden">
-        <Mark className="text-ink" />
+        <Mark />
         <span className="flex-1 ps-2 text-[28px] font-bold tracking-tight">PixBoard</span>
         <button type="button" onClick={flipTheme} aria-label={theme === 'dark' ? 'Light mode' : 'Dark mode'} className="grid size-11 place-items-center">
           <Moon />

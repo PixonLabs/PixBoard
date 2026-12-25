@@ -96,3 +96,15 @@ test('deletes a board and brings it back', async ({ page }) => {
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect(page.getByRole('main').getByRole('button', { name: /^New board/ })).toBeVisible()
 })
+
+test('the chosen look stays after a reload, with its own settings', async ({ page }) => {
+  await signInAsNewPerson(page)
+  await page.goto('/settings')
+  await page.getByText('Refined', { exact: true }).click()
+  await expect(page.getByRole('slider')).toHaveCount(0)
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-look', 'refined')
+  await expect(page.getByRole('radio', { name: 'Refined' })).toBeChecked()
+  await page.getByText('Liquid glass', { exact: true }).click()
+  await expect(page.getByRole('slider')).toBeVisible()
+})

@@ -3,7 +3,7 @@ import { Link } from 'wouter'
 import { onDevice } from '../platform/server'
 import { changesOf, history, updater, version, type Updater } from '../platform/updates'
 import { Back } from '../ui/icons'
-import { useClearness } from './theme'
+import { LOOKS, useClearness, useLook } from './theme'
 
 type Step =
   | { at: 'idle' | 'checking' | 'latest' }
@@ -122,6 +122,26 @@ function Glass() {
   )
 }
 
+/** Which look the app wears, and what that look lets you adjust. */
+function Appearance() {
+  const [look, setLook] = useLook()
+  return (
+    <>
+      <fieldset className="grid grid-cols-3 gap-2">
+        <legend className="sr-only">Look</legend>
+        {LOOKS.map(({ id, name, swatch }) => (
+          <label key={id} className="flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-line p-2 text-center has-checked:border-mark has-focus-visible:outline-3 has-focus-visible:outline-[#2f7dd1]">
+            <input type="radio" name="look" checked={look === id} onChange={() => setLook(id)} className="sr-only" />
+            <span aria-hidden className="h-12 w-full rounded-xl border border-line" style={{ background: swatch }} />
+            {name}
+          </label>
+        ))}
+      </fieldset>
+      {look === 'glass' && <Glass />}
+    </>
+  )
+}
+
 export function Settings() {
   const card = 'glass flex flex-col gap-4 p-[22px] max-md:p-[18px]'
   return (
@@ -136,7 +156,7 @@ export function Settings() {
         <h2 id="look" className="text-[19px] font-semibold">
           Appearance
         </h2>
-        <Glass />
+        <Appearance />
       </section>
       <section aria-labelledby="version" className={card}>
         <h2 id="version" className="flex items-baseline justify-between gap-3 text-[19px] font-semibold">

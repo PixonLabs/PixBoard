@@ -1,3 +1,5 @@
+import { useId } from 'react'
+
 const icon = (d: string, width = 2) =>
   function Icon({ size = 18 }: { size?: number }) {
     return (
@@ -18,11 +20,21 @@ export const Gear = icon('M4 7h9M17 7h3M4 17h3M11 17h9M13 4v6h4V4zM7 14v6h4v-6z'
 export const Moon = icon('M19 14.500A8 8 0 019.500 5 7.500 7.500 0 1019 14.500z')
 export const Leave = icon('M14 5h5v14h-5M4 12h10M10 8l4 4-4 4')
 
-/** The PixBoard mark: a solid P whose hole is one pixel. */
-export function Mark({ className = 'text-mark' }: { className?: string }) {
+const P = 'M62 66Q62 42 86 42H142C181 42 204 66 204 102S181 162 142 162H122V188Q122 208 102 208H82Q62 208 62 188ZM122 80h24q10 0 10 10v24q0 10-10 10h-24q-10 0-10-10V90q0-10 10-10Z'
+
+/** The PixBoard mark: a solid P whose hole is one pixel, dressed by the chosen look (see theme.css). */
+export function Mark() {
+  const id = useId()
   return (
-    <svg aria-hidden width={24} height={28} viewBox="62 42 142 166" fill="currentColor" className={`block flex-none ${className}`}>
-      <path fillRule="evenodd" d="M62 66Q62 42 86 42H142C181 42 204 66 204 102S181 162 142 162H122V188Q122 208 102 208H82Q62 208 62 188ZM122 80h24q10 0 10 10v24q0 10-10 10h-24q-10 0-10-10V90q0-10 10-10Z" />
-    </svg>
+    <span aria-hidden className="grid size-8 flex-none place-items-center rounded-[9px]" style={{ background: 'var(--tile)' }}>
+      <svg width={20} height={23} viewBox="62 42 142 176">
+        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" style={{ stopColor: 'var(--logo-top)' }} />
+          <stop offset="1" style={{ stopColor: 'var(--logo-bottom)' }} />
+        </linearGradient>
+        <path fillRule="evenodd" transform="translate(0 10)" style={{ fill: 'var(--logo-lip)' }} d={P} />
+        <path fillRule="evenodd" fill={`url(#${id})`} d={P} />
+      </svg>
+    </span>
   )
 }
