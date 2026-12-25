@@ -108,7 +108,9 @@ export async function signIn(): Promise<boolean> {
     return true
   } catch (error) {
     console.error(error)
-    if (mine === attempt) set({ signingIn: false, error: 'Google sign-in did not finish. Try again.' })
+    // 10 is Google's code for an app it doesn't know: no client for this package and signing key.
+    const unknown = (error as { code?: string }).code === '10'
+    if (mine === attempt) set({ signingIn: false, error: unknown ? "Google doesn't know this app. Its Google setup is missing or doesn't match." : 'Google sign-in did not finish. Try again.' })
     return false
   }
 }

@@ -11,7 +11,7 @@
     - [x] 2.3c Check for updates, then update; previous versions and their changes in Settings (0.4.0)
     - [ ] 2.3b Export and import boards, so they can move between devices before the online version
     - [x] 2.3d Google login in the apps, and boards saved on the device or in Google Drive
-    - [ ] 2.3e Google Cloud clients for the login (README, "Google sign-in")
+    - [x] 2.3e Google Cloud clients for the login (README, "Google sign-in")
     - [x] 2.3f Developer options with debug mode (log and self-test), for everyone until Google sign-in works (src/web/app/owner.ts)
   - [ ] 2.4 Together: invites, assignees, comments, live updates
 - [ ] 3. Mini apps: describe an app in a chat and see it live. See [SPEC-mini-apps.md](SPEC-mini-apps.md)

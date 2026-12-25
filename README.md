@@ -50,7 +50,7 @@ The installed apps need their own Google clients before anyone can sign in. Set 
 
 1. Create a project in the [Google Cloud console](https://console.cloud.google.com).
 2. Enable the Google Drive API.
-3. Set up the consent screen: External, with the one scope `https://www.googleapis.com/auth/drive.appdata`. Then press **Publish app**. While it is in "Testing", sign-ins end after 7 days and only listed people can use it.
+3. Set up the consent screen: External, with the one scope `https://www.googleapis.com/auth/drive.appdata`. On "Branding", give the home page `https://pixonlabs.github.io/pixboard/`, the privacy policy `https://pixonlabs.github.io/pixboard/privacy.html` and the authorized domain `pixonlabs.github.io`. Those two pages are in `docs/`, served by GitHub Pages (repository Settings, Pages: branch `main`, folder `/docs`). Then press **Publish app**. While it is in "Testing", sign-ins end after 7 days and only listed people can use it.
 4. Create an OAuth client of type "Desktop app", for Linux and Windows. Save its id and secret as the Actions secrets `GOOGLE_DESKTOP_CLIENT_ID` and `GOOGLE_DESKTOP_CLIENT_SECRET`. A release without them can't sign in on these two.
 5. Create an OAuth client of type "Android" with the package `com.pixonlabs.pixboard` and the SHA-1 `C1:6C:FB:5D:FB:0B:54:2B:2F:E9:F6:B5:5C:86:8B:B9:3C:74:0D:4D`, the public fingerprint of the release key. Nothing goes into the code.
 
@@ -78,10 +78,14 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
-### Unreleased
+### 0.7.0
 - Mini apps: describe an app in a chat, try it live, and press Keep. In the Linux, Windows and Android apps, with your own AI key (Google, Anthropic, OpenAI or a compatible service).
 - Apps show up on the main screen under "Mini apps" and next to the board's views.
 - New column types: Money, Link and Tags. A Tag column can now count as progress.
+
+### 0.6.1
+- Sign in with Google now works on Linux and Windows.
+- When Google refuses a sign-in on Android, PixBoard says why.
 
 ### 0.6.0
 - Settings has "Developer options", with a debug mode that keeps a log of errors on this device.
