@@ -50,7 +50,7 @@ The installed apps need their own Google clients before anyone can sign in. Set 
 
 1. Create a project in the [Google Cloud console](https://console.cloud.google.com).
 2. Enable the Google Drive API.
-3. Set up the consent screen: External, with the one scope `https://www.googleapis.com/auth/drive.appdata`. On "Branding", give the home page `https://pixonlabs.github.io/pixboard/`, the privacy policy `https://pixonlabs.github.io/pixboard/privacy.html` and the authorized domain `pixonlabs.github.io`. Those two pages are in `docs/`, served by GitHub Pages (repository Settings, Pages: branch `main`, folder `/docs`). Then press **Publish app**. While it is in "Testing", sign-ins end after 7 days and only listed people can use it.
+3. Set up the consent screen: External, with the one scope `https://www.googleapis.com/auth/drive.appdata`. On "Branding", give the home page `https://pixonlabs.github.io/PixBoard/`, the privacy policy `https://pixonlabs.github.io/PixBoard/privacy.html` and the authorized domain `pixonlabs.github.io`. Those two pages are in `docs/`, served by GitHub Pages (repository Settings, Pages: branch `main`, folder `/docs`). Then press **Publish app**. While it is in "Testing", sign-ins end after 7 days and only listed people can use it.
 4. Create an OAuth client of type "Desktop app", for Linux and Windows. Save its id and secret as the Actions secrets `GOOGLE_DESKTOP_CLIENT_ID` and `GOOGLE_DESKTOP_CLIENT_SECRET`. A release without them can't sign in on these two.
 5. Create an OAuth client of type "Android" with the package `com.pixonlabs.pixboard` and the SHA-1 `C1:6C:FB:5D:FB:0B:54:2B:2F:E9:F6:B5:5C:86:8B:B9:3C:74:0D:4D`, the public fingerprint of the release key. Nothing goes into the code.
 
