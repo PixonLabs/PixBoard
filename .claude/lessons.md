@@ -5,3 +5,4 @@
 - Feature versions (0.x): basic testing only, Naor checks the features. Full testing only for a major release. Cause: spent a long time on a slow Android emulator.
 - Any design change: show Naor screenshots of it. Cause: Naor had to ask to see them.
 - When a sign-in or system dialog fails, pass on its real error code, never a guess such as "cancelled". Cause: the Android Google sign-in hid Google's reason, so Naor's log could not explain the failure.
+- Don't attach .md files to the chat. Commit them with the code. Cause: the spec was attached twice as a separate file.
