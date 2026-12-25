@@ -14,7 +14,7 @@ export function SignIn() {
   }
   const button = 'h-12 rounded-lg px-5 font-semibold disabled:opacity-60'
   return (
-    <main className="flex min-h-dvh flex-col items-start justify-center gap-8 bg-pine px-6 text-white md:px-[12vw]">
+    <main className="flex min-h-dvh flex-col items-start justify-center gap-8 px-6 md:px-[12vw]">
       <div className="flex items-center gap-4">
         <span className="origin-left scale-150 pe-3">
           <Mark />
@@ -24,12 +24,12 @@ export function SignIn() {
       <p className="max-w-[32ch] text-xl">A board for anything, from a shopping list to your next exam.</p>
       <div className="flex flex-wrap gap-3">
         {config.data?.google && (
-          <button type="button" disabled={busy} onClick={start(() => auth.signIn.social({ provider: 'google', callbackURL: location.pathname }))} className={`${button} bg-sun text-on-sun`}>
+          <button type="button" disabled={busy} onClick={start(() => auth.signIn.social({ provider: 'google', callbackURL: location.pathname }))} className={`${button} bg-accent text-on-accent`}>
             Continue with Google
           </button>
         )}
         {config.data?.localSignIn && (
-          <button type="button" disabled={busy} onClick={start(signInLocally)} className={`${button} ${config.data.google ? 'bg-white/16' : 'bg-sun text-on-sun'}`}>
+          <button type="button" disabled={busy} onClick={start(signInLocally)} className={`${button} ${config.data.google ? 'glass' : 'bg-accent text-on-accent'}`}>
             Continue on this computer
           </button>
         )}

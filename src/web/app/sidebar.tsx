@@ -13,24 +13,24 @@ export function Sidebar() {
   const [onBoard, params] = useRoute('/b/:id')
   const [onSettings] = useRoute('/settings')
   const [theme, flipTheme] = useTheme()
-  const row = 'flex items-center gap-3 rounded-md px-2.5'
+  const row = 'flex items-center gap-3 rounded-2xl px-2.5'
   return (
-    <nav aria-label="Boards" className="sticky top-0 flex h-dvh w-59 flex-none flex-col gap-6 overflow-y-auto bg-pine px-3.5 py-6 text-white max-md:hidden">
+    <nav aria-label="Boards" className="glass sticky top-3 my-3 ms-3 flex h-[calc(100dvh-1.5rem)] w-59 flex-none flex-col gap-6 overflow-y-auto px-3.5 py-6 max-md:hidden">
       <div className="flex items-center gap-3 px-2.5">
         <Mark />
         <span className="text-[21px] font-bold tracking-tight">PixBoard</span>
       </div>
       <div className="flex flex-col gap-1">
-        <Link href="/" className={`${row} h-11 flex-none font-medium ${onBoard || onSettings ? '' : 'bg-white/16'}`}>
+        <Link href="/" className={`${row} h-11 flex-none font-medium ${onBoard || onSettings ? '' : 'bg-ink/10'}`}>
           <Boards />
           All boards
         </Link>
         {boards.data?.map((b) => (
-          <Link key={b.id} href={`/b/${b.id}`} aria-current={params?.id === b.id ? 'page' : undefined} className="flex flex-none flex-col gap-2 rounded-md px-2.5 py-3 aria-[current=page]:bg-white/16">
+          <Link key={b.id} href={`/b/${b.id}`} aria-current={params?.id === b.id ? 'page' : undefined} className="flex flex-none flex-col gap-2 rounded-2xl px-2.5 py-3 aria-[current=page]:bg-ink/10">
             <span dir="auto" className="truncate font-medium">
               {b.name}
             </span>
-            {b.states.length > 0 && <Squares states={statesOf(b)} size={9} onPine max={51} />}
+            {b.states.length > 0 && <Squares states={statesOf(b)} size={9} max={51} />}
           </Link>
         ))}
       </div>
@@ -39,7 +39,7 @@ export function Sidebar() {
           <Moon />
           {theme === 'dark' ? 'Light mode' : 'Dark mode'}
         </button>
-        <Link href="/settings" className={`${row} h-11 ${onSettings ? 'bg-white/16' : ''}`}>
+        <Link href="/settings" className={`${row} h-11 ${onSettings ? 'bg-ink/10' : ''}`}>
           <Gear />
           Settings
         </Link>

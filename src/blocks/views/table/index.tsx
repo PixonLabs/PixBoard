@@ -17,9 +17,9 @@ function Table({ data, items, searching, actions, onOpen }: ViewProps) {
         if (searching && !rows.length) return null
         const states = rows.map((i) => itemProgress(data.columns, i))
         return (
-          <section key={group.id} aria-label={group.name} className="flex flex-col gap-2.5">
+          <section key={group.id} aria-label={group.name} className="glass flex flex-col gap-2.5 px-3 pt-3 pb-1">
             <GroupHead group={group} states={states} canRemove={!searching && !rows.length && data.groups.length > 1} actions={actions} />
-            <div className="overflow-x-auto rounded-lg border border-line bg-card">
+            <div className="overflow-x-auto">
               <table className="w-full border-separate border-spacing-0">
                 <thead>
                   <tr className="text-sm text-soft">
@@ -35,7 +35,7 @@ function Table({ data, items, searching, actions, onOpen }: ViewProps) {
                 </thead>
                 <tbody>
                   {rows.map((item, n) => (
-                    <tr key={item.id} className="group hover:bg-ground">
+                    <tr key={item.id} className="group hover:bg-ink/5">
                       <th scope="row" className={`p-0 text-start font-normal ${line}`}>
                         <div className="flex min-w-64 items-center ps-0.5">
                           <SquareButton state={states[n]!} name={item.name} onTap={canTap ? () => actions.tapSquare(item) : undefined} />

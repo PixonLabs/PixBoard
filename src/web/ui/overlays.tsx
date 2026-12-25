@@ -40,7 +40,7 @@ export function Popover({ anchor, onClose, children }: { anchor: HTMLElement; on
     <div
       ref={box}
       role="dialog"
-      className="fixed z-50 flex max-h-80 w-56 flex-col gap-1.5 overflow-y-auto rounded-lg border border-line bg-card p-2 shadow-[0_12px_32px_rgb(10_44_36/0.22)]"
+      className="fixed z-50 flex max-h-80 w-56 flex-col gap-1.5 overflow-y-auto rounded-lg border border-line bg-card p-2 shadow-[0_12px_32px_rgb(0_0_0/0.22)]"
       style={at}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
@@ -108,7 +108,7 @@ export function Panel({ label, head, onClose, children }: { label: string; head:
       tabIndex={-1}
       aria-label={label}
       onKeyDown={(e) => e.key === 'Escape' && onClose()}
-      className="fixed inset-y-0 end-0 z-30 flex w-[400px] max-w-full flex-col gap-5 overflow-y-auto border-s border-line bg-card px-6 pt-5 pb-8 shadow-[-24px_0_48px_rgb(10_44_36/0.14)] focus-visible:outline-none"
+      className="fixed inset-y-0 end-0 z-30 flex w-[400px] max-w-full flex-col gap-5 overflow-y-auto border-s border-line bg-card px-6 pt-5 pb-8 shadow-[-24px_0_48px_rgb(0_0_0/0.14)] focus-visible:outline-none"
     >
       {inside}
     </aside>

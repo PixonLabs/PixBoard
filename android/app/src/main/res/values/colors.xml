@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="pine">#12463A</color>
-    <color name="sun">#FFC145</color>
+    <color name="night">#060713</color>
+    <color name="accent">#00D4FF</color>
 </resources>
