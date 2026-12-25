@@ -13,3 +13,8 @@
     - [x] 2.3d Google login in the apps, and boards saved on the device or in Google Drive
     - [ ] 2.3e Google Cloud clients for the login (README, "Google sign-in")
   - [ ] 2.4 Together: invites, assignees, comments, live updates
+- [ ] 3. Mini apps: describe an app in a chat and see it live. See [SPEC-mini-apps.md](SPEC-mini-apps.md)
+  - [ ] 3.1 Parts, and Priority Shopper ready-made
+  - [ ] 3.2 Builder: AI keys, chat, preview, Keep
+  - [ ] 3.3 Calendar, chart, filters, show/hide, trash
+  - [ ] 3.4 Import, export and currency rates
