@@ -4,6 +4,7 @@ test('the installed app needs no sign-in, works offline and keeps its boards', a
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Start your first board' })).toBeVisible()
   await context.setOffline(true)
+  await page.getByRole('link', { name: 'New board' }).click()
   await page.getByRole('button', { name: /^Shopping list/ }).click()
   await page.getByLabel('New item').fill('Tomatoes')
   await page.getByLabel('New item').press('Enter')

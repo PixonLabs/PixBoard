@@ -147,7 +147,7 @@ export function Settings() {
   return (
     <main className="flex max-w-[640px] flex-col gap-5 px-10 pt-8 pb-14 max-md:gap-4 max-md:px-5 max-md:pt-[max(1.25rem,env(safe-area-inset-top))] max-md:text-base">
       <div className="flex items-center gap-1">
-        <Link href="/" aria-label="All boards" className="-ms-2.5 grid size-11 place-items-center md:hidden">
+        <Link href="/" aria-label="Home" className="-ms-2.5 grid size-11 place-items-center md:hidden">
           <Back size={22} />
         </Link>
         <h1 className="text-[34px] leading-tight font-bold tracking-tight max-md:text-[28px]">Settings</h1>

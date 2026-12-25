@@ -1,0 +1,57 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Link, useLocation } from 'wouter'
+import { templates } from '../../blocks/templates/registry'
+import type { BoardSummary, Progress } from '../../shared/types'
+import { api } from '../api'
+import { summarize } from '../features/board/changes'
+import { Back } from '../ui/icons'
+import { useToast } from '../ui/overlays'
+import { PROGRESS_FILL } from '../ui/squares'
+
+const LETTERS: Record<string, Progress> = { t: 'todo', w: 'doing', s: 'stuck', d: 'done' }
+
+function Picture({ rows }: { rows: string[] }) {
+  return (
+    <span aria-hidden className="grid flex-none grid-cols-6 gap-px">
+      {rows.flatMap((row, y) => [...row].map((l, x) => <span key={`${x}-${y}`} className={`size-2.5 ${LETTERS[l] ? PROGRESS_FILL[LETTERS[l]] : ''}`} />))}
+    </span>
+  )
+}
+
+/** Picking what the new board starts with. */
+export function NewBoard() {
+  const client = useQueryClient()
+  const toast = useToast()
+  const [, go] = useLocation()
+  const create = useMutation({
+    mutationFn: (template: string) => api.createBoard({ id: crypto.randomUUID(), template }),
+    onSuccess: (data) => {
+      client.setQueryData(['board', data.board.id], data)
+      client.setQueryData<BoardSummary[]>(['boards'], (list) => list && [...list, summarize(data)])
+      // Going back from the new board leads home, not to this screen.
+      go(`/b/${data.board.id}`, { replace: true })
+    },
+    onError: () => toast({ text: 'The board was not created. Check your connection and try again.' }),
+  })
+  return (
+    <main className="flex max-w-[640px] flex-col gap-5 px-10 pt-8 pb-14 max-md:gap-4 max-md:px-5 max-md:pt-[max(1.25rem,env(safe-area-inset-top))] max-md:text-base">
+      <div className="flex items-center gap-1">
+        <Link href="/" aria-label="Home" className="-ms-2.5 grid size-11 place-items-center">
+          <Back size={22} />
+        </Link>
+        <h1 className="text-[34px] leading-tight font-bold tracking-tight max-md:text-[28px]">New board</h1>
+      </div>
+      <div className="flex flex-col gap-3">
+        {templates.map((t) => (
+          <button key={t.id} type="button" disabled={create.isPending} onClick={() => create.mutate(t.id)} className="flex items-center gap-4 glass p-4">
+            <Picture rows={t.picture} />
+            <span className="flex flex-col gap-1">
+              <span className="font-semibold">{t.name}</span>
+              <span className="text-sm text-soft">{t.hint}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </main>
+  )
+}

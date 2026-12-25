@@ -1,10 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useDeferredValue, useState } from 'react'
+import { useDeferredValue, useEffect, useState } from 'react'
 import { useLocation } from 'wouter'
 import { findColumnType, itemProgress } from '../../../blocks/columns/registry'
 import { views } from '../../../blocks/views/registry'
 import type { BoardData } from '../../../shared/types'
 import { api, ApiError } from '../../api'
+import { markOpened } from '../../app/recent'
 import { AddLine, EditableText } from '../../ui/fields'
 import { Back, Columns, Plus, Search } from '../../ui/icons'
 import { Popover, useIsPhone, useToast } from '../../ui/overlays'
@@ -15,6 +16,10 @@ import { useBoard, type AllBoardActions } from './use-board'
 
 export function BoardPage({ id }: { id: string }) {
   const { query, actions } = useBoard(id)
+  const found = Boolean(query.data)
+  useEffect(() => {
+    if (found) markOpened(id)
+  }, [id, found])
   if (query.data) return <Board data={query.data} actions={actions} />
   if (query.isPending) return <p className="p-10 text-soft">Opening the board…</p>
   const missing = query.error instanceof ApiError && query.error.status === 404
@@ -118,7 +123,7 @@ function Board({ data, actions }: { data: BoardData; actions: AllBoardActions })
       <div className="flex h-dvh flex-col text-base">
         <header className="glass mx-2.5 mt-[max(0.625rem,env(safe-area-inset-top))] flex flex-none flex-col gap-2.5 px-5 pt-2 pb-3.5">
           <div className="-mx-2.5 flex items-center gap-1">
-            <button type="button" onClick={() => go('/')} aria-label="All boards" className="grid size-11 flex-none place-items-center">
+            <button type="button" onClick={() => go('/')} aria-label="Home" className="grid size-11 flex-none place-items-center">
               <Back size={22} />
             </button>
             {name('text-[23px]')}

@@ -23,7 +23,7 @@ export function Sidebar() {
       <div className="flex flex-col gap-1">
         <Link href="/" className={`${row} h-11 flex-none font-medium ${onBoard || onSettings ? '' : 'bg-ink/10'}`}>
           <Boards />
-          All boards
+          Home
         </Link>
         {boards.data?.map((b) => (
           <Link key={b.id} href={`/b/${b.id}`} aria-current={params?.id === b.id ? 'page' : undefined} className="flex flex-none flex-col gap-2 rounded-2xl px-2.5 py-3 aria-[current=page]:bg-ink/10">

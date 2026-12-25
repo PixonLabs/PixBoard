@@ -68,6 +68,7 @@ The first release makes the Android signing key and keeps it in a draft release,
 ## Changelog
 
 ### Unreleased
+- The main screen shows your recent boards, with a "New board" button that opens its own screen.
 - Settings has a choice of look: Liquid glass, Midnight or Refined. The logo matches it.
 
 ### 0.4.0
