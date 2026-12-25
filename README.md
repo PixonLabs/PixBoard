@@ -2,7 +2,7 @@
 
 A free work-management app like monday.com.
 
-It runs as an app on Linux, Windows and Android. Each app keeps its boards on the device and works without a connection or an account. A shared online version and a website come later. See the [architecture](docs/architecture.md) and [BACKLOG.md](BACKLOG.md).
+It runs as an app on Linux, Windows and Android. Each app keeps its boards on the device and works without a connection or an account. Sign in with Google to also keep them in your own Google Drive, the same on every device where you choose that. A shared online version and a website come later. See the [architecture](docs/architecture.md) and [BACKLOG.md](BACKLOG.md).
 
 ## Download
 From the [latest release](https://github.com/pixonlabs/pixboard/releases/latest):
@@ -45,6 +45,17 @@ After changing `src/server/platform/schema.ts`, run `pnpm db:generate --name wha
 - `pnpm desktop` packs the app for the system you are on into `dist/release/`.
 - `pnpm android` makes an APK in `android/app/build/outputs/apk/release/`. It needs Node 24, Java 21 and the Android SDK (`ANDROID_HOME`). Without the release key it is signed with a test key, and can't update a released app.
 
+## Google sign-in
+The installed apps need their own Google clients before anyone can sign in. Set them up once:
+
+1. Create a project in the [Google Cloud console](https://console.cloud.google.com).
+2. Enable the Google Drive API.
+3. Set up the consent screen: External, with the one scope `https://www.googleapis.com/auth/drive.appdata`. Then press **Publish app**. While it is in "Testing", sign-ins end after 7 days and only listed people can use it.
+4. Create an OAuth client of type "Desktop app", for Linux and Windows. Save its id and secret as the Actions secrets `GOOGLE_DESKTOP_CLIENT_ID` and `GOOGLE_DESKTOP_CLIENT_SECRET`. A release without them can't sign in on these two.
+5. Create an OAuth client of type "Android" with the package `com.pixonlabs.pixboard` and the SHA-1 `C1:6C:FB:5D:FB:0B:54:2B:2F:E9:F6:B5:5C:86:8B:B9:3C:74:0D:4D`, the public fingerprint of the release key. Nothing goes into the code.
+
+To try it from the code, set the two variables when you run `pnpm desktop`. An APK signed with a test key can't sign in, unless that key has an Android client too.
+
 ## Hosting
 Not set up yet. It needs a Cloudflare account, a Neon database and a Google sign-in client.
 
@@ -56,7 +67,7 @@ Not set up yet. It needs a Cloudflare account, a Neon database and a Google sign
 6. Run `pnpm run deploy`.
 
 ## Releases
-The installed apps update themselves from this repository's releases, so it has to be public. Releases need one Actions secret, set up once: `ANDROID_KEYSTORE_PASSWORD`, a random password of 20 characters or more.
+The installed apps update themselves from this repository's releases, so it has to be public. Releases need one Actions secret, set up once: `ANDROID_KEYSTORE_PASSWORD`, a random password of 20 characters or more. For sign-in there are two more, see "Google sign-in".
 
 The first release makes the Android signing key and keeps it in a draft release, locked with that password. Never publish or delete that draft, and keep the password: without them, installed Android apps can never be updated.
 
@@ -66,6 +77,10 @@ The first release makes the Android signing key and keeps it in a draft release,
 4. Push to main. GitHub Actions builds the three apps, creates the tag and publishes the GitHub release with them.
 
 ## Changelog
+
+### Unreleased
+- Sign in with Google in the apps.
+- Settings has "Where boards are saved": this device, or your Google Drive.
 
 ### 0.4.0
 - Settings has "Check for updates", and offers the newer version with what it changes.

@@ -3,6 +3,7 @@ import { Link } from 'wouter'
 import { onDevice } from '../platform/server'
 import { changesOf, history, updater, version, type Updater } from '../platform/updates'
 import { Back } from '../ui/icons'
+import { Storage } from './storage'
 import { useClearness } from './theme'
 
 type Step =
@@ -138,6 +139,7 @@ export function Settings() {
         </h2>
         <Glass />
       </section>
+      {onDevice && <Storage card={card} />}
       <section aria-labelledby="version" className={card}>
         <h2 id="version" className="flex items-baseline justify-between gap-3 text-[19px] font-semibold">
           Version
@@ -145,14 +147,6 @@ export function Settings() {
         </h2>
         <Version />
       </section>
-      {onDevice && (
-        <section aria-labelledby="boards" className={card}>
-          <h2 id="boards" className="text-[19px] font-semibold">
-            Your boards
-          </h2>
-          <p className="text-soft">They are saved only on this device. Uninstalling PixBoard can delete them.</p>
-        </section>
-      )}
     </main>
   )
 }

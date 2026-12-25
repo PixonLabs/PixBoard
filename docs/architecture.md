@@ -175,11 +175,34 @@ The test data is repetitive, so real boards will compress less. We cap a board a
 
 **The Windows app isn't signed**, so Windows warns on the first install. A certificate costs money every year.
 
+## Google login and Google Drive in the apps
+
+Signing in is optional. It lets a person keep their boards in their own Google Drive, so there is still no server of ours and nothing to pay.
+
+**The device stays the working copy.** Every edit is saved on the device first, as before. With "Google Drive" chosen, a sync then runs: after edits, when the app opens or comes back to the front, and when the connection returns.
+
+**One sync** has three steps: read the file from Drive and merge it into the device, take a snapshot of the device, and write it to Drive if it differs.
+
+- The file is one compressed JSON snapshot in Drive's hidden app folder. PixBoard asks only for that folder (`drive.appdata`), so it can't see anything else in the person's Drive.
+- Boards, columns, groups and items each carry the time of their last change. **The newer row wins.** Removed rows stay as hidden rows, so a removal also reaches the other devices.
+- A changed row always gets a later time than it had, even on a device whose clock is behind.
+- Merging gives the same result in any order. If two devices write at the same moment, the next sync of each one repairs it.
+- The snapshot has a format number. An older app refuses a newer format, and never overwrites it.
+- The limit: two devices that edit different cells of the same item while offline keep only the later edit of that item.
+
+**Signing in** differs by system, behind one small interface in `src/web/platform/google.ts`:
+
+- Linux and Windows open the normal browser and listen on this computer for the answer (OAuth with PKCE). The lasting key stays in the window's main process, encrypted by the system. The screens get only short-lived ones.
+- Android uses Google's own dialog through Play services. Android keeps the key.
+- Signing out forgets the account on this device and goes back to "This device". It does not cancel PixBoard's access at Google, because that would sign out the other devices and could delete the folder in Drive.
+
+**To use another cloud**, replace `src/web/platform/drive.ts`, which only reads and writes one text.
+
 ## The Android app
 
 - GitHub Actions builds a signed APK and attaches it to the GitHub release.
 - Once PixBoard is online, an old APK keeps calling the newest server, so the API only adds things and never breaks old ones. A minimum version check covers emergencies.
-- Google sign-in, once PixBoard is online, uses the native Android dialog, because Google blocks sign-in inside embedded web pages.
+- Google sign-in uses the native Android dialog, because Google blocks sign-in inside embedded web pages.
 - The app needs Android 8 or newer.
 
 **APKs are getting harder to share.** Google is starting to require verified developers for apps installed outside the Play Store. It began on September 30, 2026 in Brazil, Indonesia, Singapore and Thailand, and goes worldwide in 2027. A free hobbyist account covers up to 50 devices with no ID or fee, which is enough to start. Beyond that we need a verified account.

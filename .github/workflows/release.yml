@@ -33,7 +33,10 @@ jobs:
       - name: Secrets are set
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.GOOGLE_DESKTOP_CLIENT_ID }}
+          GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
         run: |
+          [ -n "$GOOGLE_DESKTOP_CLIENT_ID" ] && [ -n "$GOOGLE_DESKTOP_CLIENT_SECRET" ] || echo "::warning::The secrets GOOGLE_DESKTOP_CLIENT_ID and GOOGLE_DESKTOP_CLIENT_SECRET are missing, so the Linux and Windows apps can't sign in to Google. See \"Google sign-in\" in README.md."
           [ -n "$ANDROID_KEYSTORE_PASSWORD" ] || { echo "::error::The secret ANDROID_KEYSTORE_PASSWORD is missing. See \"Releases\" in README.md."; exit 1; }
           [ "${#ANDROID_KEYSTORE_PASSWORD}" -ge 20 ] || { echo "::error::ANDROID_KEYSTORE_PASSWORD needs 20 characters or more."; exit 1; }
 
@@ -56,6 +59,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm desktop
+        env:
+          GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.GOOGLE_DESKTOP_CLIENT_ID }}
+          GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.os }}

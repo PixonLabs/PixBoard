@@ -4,7 +4,7 @@ import { createApp } from './app'
 import { deviceModule } from './modules/device/index'
 import { openDeviceDb } from './platform/db.device'
 
-const starting = openDeviceDb('pixboard').then(async (db) => createApp(db, await deviceModule(db)))
+const starting = openDeviceDb('pixboard').then(async (db) => createApp(db, await deviceModule(db), { sync: true }))
 
 addEventListener('message', async ({ data }: MessageEvent<DeviceRequest>) => {
   let reply: DeviceReply

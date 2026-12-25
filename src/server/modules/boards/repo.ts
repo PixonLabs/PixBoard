@@ -50,7 +50,9 @@ export const boardsRepo = (db: Db) => ({
               from columns c where c.board_id = b.id and c.removed_at is null), '[]'::json),
             'groups', coalesce((
               select json_agg(json_build_object('id', g.id, 'name', g.name, 'position', g.position) order by g.position collate "C", g.id)
-              from groups g where g.board_id = b.id), '[]'::json),
+              from groups g where g.board_id = b.id
+                -- A removed group comes back while it holds an item: after undo, or when another device added one.
+                and (g.removed_at is null or exists (select 1 from items i where i.group_id = g.id and i.removed_at is null))), '[]'::json),
             'items', coalesce((
               select json_agg(json_build_object('id', i.id, 'groupId', i.group_id, 'name', i.name, 'notes', i.notes,
                 'position', i.position, 'values', i.values) order by i.position collate "C", i.id)
@@ -103,7 +105,7 @@ export const boardsRepo = (db: Db) => ({
     return (await db.select({ id: groups.id }).from(groups).where(and(eq(groups.id, id), eq(groups.boardId, boardId)))).length > 0
   },
   async countGroups(boardId: string): Promise<number> {
-    const [row] = await db.select({ n: count() }).from(groups).where(eq(groups.boardId, boardId))
+    const [row] = await db.select({ n: count() }).from(groups).where(and(eq(groups.boardId, boardId), isNull(groups.removedAt)))
     return row!.n
   },
   async createGroup(boardId: string, group: { id: string; name: string; position: string }): Promise<boolean> {
@@ -112,13 +114,12 @@ export const boardsRepo = (db: Db) => ({
   async renameGroup(boardId: string, id: string, name: string): Promise<boolean> {
     return (await db.update(groups).set({ name }).where(and(eq(groups.id, id), eq(groups.boardId, boardId))).returning({ id: groups.id })).length > 0
   },
-  /** Only a group with nothing in it can go. Hidden (removed) items in it go with it. */
+  /** Only a group with nothing in it can go. It is hidden, so the removal reaches other devices too. */
   async removeEmptyGroup(boardId: string, id: string): Promise<boolean> {
     return db.transaction(async (tx) => {
       const [live] = await tx.select({ n: count() }).from(items).where(and(eq(items.groupId, id), eq(items.boardId, boardId), isNull(items.removedAt)))
       if (live!.n > 0) return false
-      await tx.delete(items).where(and(eq(items.groupId, id), eq(items.boardId, boardId)))
-      return (await tx.delete(groups).where(and(eq(groups.id, id), eq(groups.boardId, boardId))).returning({ id: groups.id })).length > 0
+      return (await tx.update(groups).set({ removedAt: new Date() }).where(and(eq(groups.id, id), eq(groups.boardId, boardId))).returning({ id: groups.id })).length > 0
     })
   },
 })

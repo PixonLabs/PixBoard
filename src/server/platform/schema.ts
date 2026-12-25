@@ -62,7 +62,7 @@ export const verification = pgTable(
   (t) => [index('verification_identifier_idx').on(t.identifier)],
 )
 
-// Workspaces and boards.
+// Workspaces and boards. A trigger moves updated_at forward on every change (see drizzle/), and sync keeps the newer row.
 export const workspaces = pgTable('workspaces', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
@@ -86,6 +86,7 @@ export const boards = pgTable(
     view: text('view').notNull(),
     createdAt: createdAt(),
     removedAt: removedAt(),
+    updatedAt: updatedAt(),
   },
   (t) => [index('boards_workspace_idx').on(t.workspaceId)],
 )
@@ -102,12 +103,20 @@ export const columns = pgTable(
     settings: jsonb('settings').notNull(),
     position: text('position').notNull(),
     removedAt: removedAt(),
+    updatedAt: updatedAt(),
   },
   (t) => [index('columns_board_idx').on(t.boardId)],
 )
 export const groups = pgTable(
   'groups',
-  { id: text('id').primaryKey(), boardId: boardId(), name: text('name').notNull(), position: text('position').notNull() },
+  {
+    id: text('id').primaryKey(),
+    boardId: boardId(),
+    name: text('name').notNull(),
+    position: text('position').notNull(),
+    removedAt: removedAt(),
+    updatedAt: updatedAt(),
+  },
   (t) => [index('groups_board_idx').on(t.boardId)],
 )
 export const items = pgTable(
@@ -122,6 +131,7 @@ export const items = pgTable(
     values: jsonb('values').notNull().default({}),
     createdAt: createdAt(),
     removedAt: removedAt(),
+    updatedAt: updatedAt(),
   },
   (t) => [index('items_board_idx').on(t.boardId), index('items_group_idx').on(t.groupId)],
 )

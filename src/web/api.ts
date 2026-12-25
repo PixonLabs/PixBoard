@@ -11,12 +11,17 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T = void>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await send(method, `/api/v1${path}`, body === undefined ? undefined : JSON.stringify(body))
+async function request(method: string, path: string, body?: string): Promise<Response> {
+  const res = await send(method, `/api/v1${path}`, body)
   if (!res.ok) {
     const { error } = (await res.json().catch(() => ({}))) as { error?: string }
     throw new ApiError(res.status, error ?? 'The server did not answer')
   }
+  return res
+}
+
+async function call<T = void>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await request(method, path, body === undefined ? undefined : JSON.stringify(body))
   return (res.status === 204 ? undefined : await res.json()) as T
 }
 
@@ -35,4 +40,7 @@ export const api = {
   addItem: (board: string, body: CreateItem) => call('POST', `/boards/${board}/items`, body),
   updateItem: (board: string, id: string, body: UpdateItem) => call('PATCH', `/boards/${board}/items/${id}`, body),
   setValue: (board: string, item: string, column: string, value: unknown) => call('PUT', `/boards/${board}/items/${item}/values/${column}`, { value }),
+  // Only the installed apps have these two. The snapshot stays text, so it compares and travels unchanged.
+  snapshot: async () => (await request('GET', '/sync')).text(),
+  merge: async (snapshot: string) => (await (await request('POST', '/sync', snapshot)).json()) as { changed: boolean },
 }

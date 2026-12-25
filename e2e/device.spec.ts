@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test'
+import { gunzipSync } from 'node:zlib'
+import { expect, test, type BrowserContext } from '@playwright/test'
 
 test('the installed app needs no sign-in, works offline and keeps its boards', async ({ page, context }) => {
   await page.goto('/')
@@ -52,4 +53,85 @@ test('checks for updates, offers the newer one, and says so when it can\'t', asy
   await expect(page.getByText('Downloading 99.0.0: 40%')).toBeVisible()
   await page.getByRole('button', { name: 'Install and restart' }).click()
   expect(await page.evaluate(() => 'installed' in window)).toBe(true)
+})
+
+/** One pretend Google Drive for several devices, and a desktop window that is already able to sign in. */
+function pretendDrive() {
+  const files: { id: string; body: Buffer }[] = []
+  const boards = () => (files[0]?.body.length ? gunzipSync(files[0].body).toString() : '')
+  async function connect(context: BrowserContext) {
+    await context.addInitScript(() => {
+      Object.assign(window, {
+        pixboardDesktop: {
+          onProgress: () => {},
+          google: { signIn: async () => 'a-token', token: async () => 'a-token', signOut: async () => {} },
+        },
+      })
+    })
+    await context.route('https://www.googleapis.com/**', async (route) => {
+      const request = route.request()
+      const { pathname, searchParams } = new URL(request.url())
+      const file = files.find((f) => pathname.endsWith(`/files/${f.id}`))
+      const answer = (json: unknown) => route.fulfill({ json, headers: { 'access-control-allow-origin': '*' } })
+      if (pathname === '/drive/v3/about') return answer({ user: { displayName: 'Dana', emailAddress: 'dana@example.com' } })
+      if (request.method() === 'PATCH') {
+        file!.body = request.postDataBuffer()!
+        return answer({})
+      }
+      if (request.method() === 'POST') {
+        const made = { id: `file-${files.length + 1}`, body: Buffer.alloc(0) }
+        files.push(made)
+        return answer({ id: made.id })
+      }
+      if (searchParams.get('alt') === 'media') return route.fulfill({ body: file!.body, headers: { 'access-control-allow-origin': '*' } })
+      return answer({ files: files.map(({ id }) => ({ id })) })
+    })
+    return context.newPage()
+  }
+  return { boards, connect }
+}
+
+test('keeps the boards in Google Drive, the same on two devices', async ({ browser }) => {
+  test.setTimeout(180_000)
+  const drive = pretendDrive()
+  const first = await drive.connect(await browser.newContext())
+  const second = await drive.connect(await browser.newContext())
+  const saved = /^Saved to Google Drive at/
+
+  await first.goto('/settings')
+  await first.getByRole('radio', { name: /^Google Drive/ }).click()
+  await expect(first.getByText('dana@example.com', { exact: true })).toBeVisible()
+  await expect(first.getByText(saved)).toBeVisible()
+
+  await first.goto('/')
+  await first.getByRole('button', { name: /^Shopping list/ }).click()
+  await first.getByLabel('New item').fill('Tomatoes')
+  await first.getByLabel('New item').press('Enter')
+  const board = new URL(first.url()).pathname
+  await expect.poll(drive.boards).toContain('Tomatoes')
+
+  await second.goto('/settings')
+  await second.getByRole('radio', { name: /^Google Drive/ }).click()
+  await expect(second.getByText(saved)).toBeVisible()
+  await second.goto(board)
+  await second.getByLabel('New item').fill('Cucumbers')
+  await expect(second.getByRole('button', { name: 'Tomatoes: To do. Change' })).toBeVisible()
+  await second.getByLabel('New item').press('Enter')
+  // An edit goes up by itself, a few seconds later.
+  await expect.poll(drive.boards).toContain('Cucumbers')
+  await second.goto('/settings')
+  await second.getByRole('button', { name: 'Sync now' }).click()
+  await expect(second.getByText(saved)).toBeVisible()
+
+  await first.goto('/settings')
+  await first.getByRole('button', { name: 'Sync now' }).click()
+  await expect(first.getByText(saved)).toBeVisible()
+  await first.goto(board)
+  await expect(first.getByRole('button', { name: 'Cucumbers: To do. Change' })).toBeVisible()
+
+  await first.goto('/settings')
+  await first.getByRole('button', { name: 'Sign out' }).click()
+  await expect(first.getByRole('radio', { name: /^This device/ })).toBeChecked()
+  await first.context().close()
+  await second.context().close()
 })

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { StrictMode, useEffect } from 'react'
+import { StrictMode, useCallback, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Route, Switch } from 'wouter'
 import { ApiError } from './api'
@@ -7,11 +7,12 @@ import { Home } from './app/home'
 import { Sidebar } from './app/sidebar'
 import { Settings } from './app/settings'
 import { SignIn } from './app/sign-in'
+import { useSync } from './app/sync'
 import { useUser } from './auth'
 import { BoardPage } from './features/board/board-page'
 import { fitAndroid } from './platform/android'
 import { onDevice } from './platform/server'
-import { ToastProvider } from './ui/overlays'
+import { ToastProvider, useToast } from './ui/overlays'
 import './ui/theme.css'
 
 // The installed apps answer from the device, so they must not wait for a connection.
@@ -37,6 +38,8 @@ fitAndroid()
 
 function App() {
   const { userId, isPending } = useUser()
+  const toast = useToast()
+  useSync(client, useCallback(() => toast({ text: 'Google needs you to sign in again.' }), [toast]))
   // Someone else's boards must never flash on screen after signing out.
   useEffect(() => {
     if (!userId) client.clear()

@@ -5,4 +5,16 @@ export interface DesktopBridge {
   download(): Promise<void>
   install(): Promise<void>
   onProgress(tell: (percent: number) => void): void
+  /** Missing when the app was built without a Google client id. */
+  google?: Google
+}
+
+/** Google sign-in on this device. */
+export interface Google {
+  /** Asks the person. Gives an access token. Rejects when they cancel. */
+  signIn(): Promise<string>
+  /** A working access token without asking, or null when they must sign in again. A token that Google refused is thrown away first. */
+  token(email: string, refused?: string): Promise<string | null>
+  /** Forgets the account on this device. */
+  signOut(email: string): Promise<void>
 }

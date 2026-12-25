@@ -1,8 +1,14 @@
 // The Linux and Windows app: one window around the same screens as the website.
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, ipcMain, net, protocol, session, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, net, protocol, safeStorage, session, shell } from 'electron'
 import { autoUpdater } from 'electron-updater'
+import { desktopGoogle } from './google'
+
+// Put in by vite.desktop.config.ts. Empty in a build without a Google client.
+declare const __GOOGLE_CLIENT_ID__: string
+declare const __GOOGLE_CLIENT_SECRET__: string
 
 const ORIGIN = 'app://pixboard'
 const SCREENS = join(__dirname, '../device')
@@ -12,8 +18,8 @@ const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
-  // GitHub tells what a newer version changes.
-  "connect-src 'self' data: https://api.github.com",
+  // GitHub tells what a newer version changes. Google holds the boards in the person's Drive.
+  "connect-src 'self' data: https://api.github.com https://www.googleapis.com",
   "object-src 'none'",
   "base-uri 'none'",
   "frame-ancestors 'none'",
@@ -76,6 +82,48 @@ function offerUpdates() {
   ipcMain.handle('update:install', () => autoUpdater.quitAndInstall(true, true))
 }
 
+/** The lasting key on disk, encrypted by the system. Where the system can't encrypt, it lasts only until the app closes. */
+function keyStore() {
+  const file = join(app.getPath('userData'), 'google-key')
+  let kept: string | null = null
+  return {
+    async read() {
+      if (!(await safeStorage.isAsyncEncryptionAvailable())) return kept
+      try {
+        return (await safeStorage.decryptStringAsync(await readFile(file))).result
+      } catch {
+        return null
+      }
+    },
+    async write(key: string) {
+      kept = key
+      if (await safeStorage.isAsyncEncryptionAvailable()) await writeFile(file, await safeStorage.encryptStringAsync(key), { mode: 0o600 })
+    },
+    async clear() {
+      kept = null
+      await rm(file, { force: true })
+    },
+  }
+}
+
+function offerGoogle() {
+  if (!__GOOGLE_CLIENT_ID__) return
+  const google = desktopGoogle({
+    clientId: __GOOGLE_CLIENT_ID__,
+    clientSecret: __GOOGLE_CLIENT_SECRET__,
+    openBrowser: (url) => shell.openExternal(url),
+    fetch: (input, init) => net.fetch(input as string, init),
+    store: keyStore(),
+  })
+  ipcMain.handle('google:signIn', async () => {
+    const token = await google.signIn()
+    win?.focus()
+    return token
+  })
+  ipcMain.handle('google:token', (_, email: string, refused?: string) => google.token(email, refused))
+  ipcMain.handle('google:signOut', (_, email: string) => google.signOut(email))
+}
+
 // Two copies would fight over the same boards.
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
@@ -88,6 +136,7 @@ else {
     session.defaultSession.setPermissionRequestHandler((_, permission, answer) => answer(permission === 'persistent-storage'))
     serveScreens()
     offerUpdates()
+    offerGoogle()
     openWindow()
   })
 }
