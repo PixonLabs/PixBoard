@@ -12,7 +12,8 @@ const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
-  "connect-src 'self' data:",
+  // GitHub tells what a newer version changes.
+  "connect-src 'self' data: https://api.github.com",
   "object-src 'none'",
   "base-uri 'none'",
   "frame-ancestors 'none'",

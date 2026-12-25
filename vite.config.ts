@@ -2,11 +2,15 @@ import { readFileSync } from 'node:fs'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { parseChangelog } from './src/shared/changelog.ts'
 
 // `--mode device` builds the screens for the installed apps, with the server inside. The website never carries it.
 export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss()],
-  define: { __VERSION__: JSON.stringify(readFileSync('VERSION', 'utf8').trim()) },
+  define: {
+    __VERSION__: JSON.stringify(readFileSync('VERSION', 'utf8').trim()),
+    __CHANGELOG__: JSON.stringify(parseChangelog(readFileSync('README.md', 'utf8'))),
+  },
   build: { outDir: mode === 'device' ? 'dist/device' : 'dist/web' },
   resolve: { alias: mode === 'device' ? [{ find: './server.http', replacement: './server.device' }] : [] },
   worker: { format: 'es' },

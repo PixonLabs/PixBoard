@@ -11,7 +11,7 @@ From the [latest release](https://github.com/pixonlabs/pixboard/releases/latest)
 - **Windows:** `PixBoard-windows.exe`. It isn't signed yet, so Windows warns first: choose "More info", then "Run anyway".
 - **Android 8 or newer:** `PixBoard-android.apk`. Allow your browser to install apps when Android asks.
 
-To update, open Settings and press "Update version".
+To update, open Settings and press "Check for updates".
 
 ## Look
 PixBoard uses a liquid glass design in light and dark. In Settings, "Panel transparency" sets how see-through the panels are, from 0% (solid grey) to 100% (clear). Colors and the glass itself are in `src/web/ui/theme.css`.
@@ -67,7 +67,9 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
-### Unreleased
+### 0.4.0
+- Settings has "Check for updates", and offers the newer version with what it changes.
+- A "Previous versions" tab shows what changed in each version.
 - New liquid glass design in light and dark.
 - New logo and app icons.
 - Settings has "Panel transparency".

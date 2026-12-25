@@ -21,7 +21,8 @@ test('the installed app needs no sign-in, works offline and keeps its boards', a
   await expect(page.getByRole('heading', { name: /^Version \d+\.\d+\.\d+$/ })).toBeVisible()
 })
 
-test('"Update version" finds, downloads and installs, and says so when it can\'t', async ({ page }) => {
+test('checks for updates, offers the newer one, and says so when it can\'t', async ({ page }) => {
+  await page.route('https://api.github.com/**', (r) => r.fulfill({ json: { body: '- A brand new thing.' }, headers: { 'access-control-allow-origin': '*' } }))
   // Stands in for the desktop window. The first check fails, as it does without a connection.
   await page.addInitScript(() => {
     let checks = 0
@@ -39,9 +40,15 @@ test('"Update version" finds, downloads and installs, and says so when it can\'t
     })
   })
   await page.goto('/settings')
-  await page.getByRole('button', { name: 'Update version' }).click()
+  await page.getByRole('button', { name: 'Check for updates' }).click()
   await expect(page.getByText('PixBoard could not check for the update.')).toBeVisible()
-  await page.getByRole('button', { name: 'Update version' }).click()
+  await page.getByRole('button', { name: 'Check for updates' }).click()
+  await expect(page.getByText('Version 99.0.0 is available.')).toBeVisible()
+  await expect(page.getByText('A brand new thing.')).toBeVisible()
+  await page.getByRole('tab', { name: 'Previous versions' }).click()
+  await expect(page.getByRole('heading', { name: '0.3.0' })).toBeVisible()
+  await page.getByRole('tab', { name: 'Update', exact: true }).click()
+  await page.getByRole('button', { name: 'Update to 99.0.0' }).click()
   await expect(page.getByText('Downloading 99.0.0: 40%')).toBeVisible()
   await page.getByRole('button', { name: 'Install and restart' }).click()
   expect(await page.evaluate(() => 'installed' in window)).toBe(true)

@@ -1,9 +1,24 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
+import { changesIn } from '../../shared/changelog'
 import type { DesktopBridge } from '../../shared/desktop'
 import downloads from '../../shared/downloads.json'
 import { isNewer } from '../../shared/version'
 
 export const version = __VERSION__
+/** What changed in this version and the ones before it. Built in, so it shows without a connection. */
+export const history = __CHANGELOG__
+
+const releases = `https://api.github.com/repos/${downloads.owner}/${downloads.repo}/releases`
+
+/** What a newer version changes. Empty when GitHub can't say, which must not stop an update. */
+export async function changesOf(next: string): Promise<string[]> {
+  try {
+    const res = await fetch(`${releases}/tags/${next}`)
+    return res.ok ? changesIn(((await res.json()) as { body?: string }).body ?? '') : []
+  } catch {
+    return []
+  }
+}
 
 export interface Updater {
   /** The newer version, or null when this is the latest. */
@@ -43,7 +58,7 @@ function androidUpdater(): Updater {
   let found: { url: string; sha256: string } | undefined
   return {
     async check() {
-      const res = await fetch(`https://api.github.com/repos/${downloads.owner}/${downloads.repo}/releases/latest`, { cache: 'no-store' })
+      const res = await fetch(`${releases}/latest`, { cache: 'no-store' })
       if (!res.ok) throw new Error(`GitHub answered ${res.status}`)
       const release = (await res.json()) as Release
       if (!isNewer(release.tag_name, version)) return null

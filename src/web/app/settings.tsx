@@ -1,45 +1,109 @@
 import { useState } from 'react'
 import { Link } from 'wouter'
 import { onDevice } from '../platform/server'
-import { updater, version, type Updater } from '../platform/updates'
+import { changesOf, history, updater, version, type Updater } from '../platform/updates'
 import { Back } from '../ui/icons'
 import { useClearness } from './theme'
 
-type Step = { at: 'idle' | 'checking' | 'latest' } | { at: 'downloading' | 'ready'; next: string; percent: number } | { at: 'failed'; doing: string }
+type Step =
+  | { at: 'idle' | 'checking' | 'latest' }
+  | { at: 'available' | 'downloading' | 'ready'; next: string; changes: string[]; percent: number }
+  | { at: 'failed'; doing: string }
+
+function Changes({ list }: { list: string[] }) {
+  return (
+    <ul className="flex list-disc flex-col gap-1 ps-5 text-soft">
+      {list.map((change) => (
+        <li key={change}>{change}</li>
+      ))}
+    </ul>
+  )
+}
 
 function Update({ updater }: { updater: Updater }) {
   const [step, setStep] = useState<Step>({ at: 'idle' })
   const busy = step.at === 'checking' || step.at === 'downloading'
-  const install = () => updater.install().catch(() => setStep({ at: 'failed', doing: 'install' }))
-  const update = async () => {
-    let doing = 'check for'
+  const check = async () => {
     try {
       setStep({ at: 'checking' })
       const next = await updater.check()
-      if (!next) return setStep({ at: 'latest' })
-      doing = 'download'
-      setStep({ at: 'downloading', next, percent: 0 })
-      await updater.download((percent) => setStep({ at: 'downloading', next, percent }))
-      setStep({ at: 'ready', next, percent: 100 })
+      setStep(next ? { at: 'available', next, changes: await changesOf(next), percent: 0 } : { at: 'latest' })
     } catch (error) {
       console.error(error)
-      setStep({ at: 'failed', doing })
+      setStep({ at: 'failed', doing: 'check for' })
     }
   }
+  const download = async (found: { next: string; changes: string[] }) => {
+    try {
+      setStep({ ...found, at: 'downloading', percent: 0 })
+      await updater.download((percent) => setStep({ ...found, at: 'downloading', percent }))
+      setStep({ ...found, at: 'ready', percent: 100 })
+    } catch (error) {
+      console.error(error)
+      setStep({ at: 'failed', doing: 'download' })
+    }
+  }
+  const install = () => updater.install().catch(() => setStep({ at: 'failed', doing: 'install' }))
+  const press = step.at === 'available' ? () => download(step) : step.at === 'ready' ? install : check
   return (
     <>
       <p role="status" className="text-soft">
-        {step.at === 'idle' && 'Get the latest version of PixBoard. Your boards stay as they are.'}
+        {step.at === 'idle' && 'See if there is a newer PixBoard. Your boards stay as they are.'}
         {step.at === 'checking' && 'Checking for a new version…'}
         {step.at === 'latest' && 'You have the latest version.'}
+        {step.at === 'available' && `Version ${step.next} is available.`}
         {step.at === 'downloading' && `Downloading ${step.next}: ${Math.round(step.percent)}%`}
         {step.at === 'ready' && `Version ${step.next} is ready to install.`}
         {step.at === 'failed' && `PixBoard could not ${step.doing} the update. Check your connection and try again.`}
       </p>
+      {'changes' in step && step.changes.length > 0 && <Changes list={step.changes} />}
       {step.at === 'downloading' && <progress max={100} value={step.percent} aria-label="Download" className="h-2 w-full accent-done" />}
-      <button type="button" disabled={busy} onClick={step.at === 'ready' ? install : update} className="h-12 self-start rounded-lg bg-accent px-5 font-semibold text-on-accent disabled:opacity-60">
-        {step.at === 'ready' ? 'Install and restart' : 'Update version'}
+      <button type="button" disabled={busy} onClick={press} className="h-12 self-start rounded-lg bg-accent px-5 font-semibold text-on-accent disabled:opacity-60">
+        {step.at === 'available' ? `Update to ${step.next}` : step.at === 'ready' ? 'Install and restart' : 'Check for updates'}
       </button>
+    </>
+  )
+}
+
+function History() {
+  return (
+    <ol className="flex max-h-96 flex-col gap-4 overflow-y-auto">
+      {history.map((release) => (
+        <li key={release.version} className="flex flex-col gap-1.5">
+          <h3 className="font-semibold">
+            {release.version}
+            {release.version === version && <span className="ps-2 font-normal text-soft">This version</span>}
+          </h3>
+          <Changes list={release.changes} />
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+const TABS = ['Update', 'Previous versions'] as const
+
+/** The version, with a tab to update and a tab to read what changed. */
+function Version() {
+  const [tab, setTab] = useState<(typeof TABS)[number]>('Update')
+  // The website has nothing to update: it is always the latest.
+  if (!updater) return <History />
+  return (
+    <>
+      <div role="tablist" aria-label="Version" className="flex gap-5 border-b border-line">
+        {TABS.map((name) => (
+          <button key={name} type="button" role="tab" aria-selected={tab === name} onClick={() => setTab(name)} className="-mb-px h-11 border-b-2 border-transparent font-semibold text-soft aria-selected:border-mark aria-selected:text-ink">
+            {name}
+          </button>
+        ))}
+      </div>
+      {/* Both stay in place, so a download goes on while the other tab is open. */}
+      <div role="tabpanel" aria-label="Update" hidden={tab !== 'Update'} className="flex flex-col gap-4 [&[hidden]]:hidden">
+        <Update updater={updater} />
+      </div>
+      <div role="tabpanel" aria-label="Previous versions" hidden={tab !== 'Previous versions'}>
+        <History />
+      </div>
     </>
   )
 }
@@ -79,7 +143,7 @@ export function Settings() {
           Version
           <span className="font-normal text-soft">{version}</span>
         </h2>
-        {updater && <Update updater={updater} />}
+        <Version />
       </section>
       {onDevice && (
         <section aria-labelledby="boards" className={card}>
