@@ -8,6 +8,8 @@ export interface DesktopBridge {
   install(): Promise<void>
   onProgress(tell: (percent: number) => void): void
   /** Missing when the app was built without a Google client id. */
+  /** Colors the window's buttons for a dark or light screen. */
+  windowButtons(dark: boolean): void
   google?: Google
   ai?: AiNative
 }

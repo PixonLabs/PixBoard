@@ -6,6 +6,7 @@ import { app, BrowserWindow, ipcMain, net, protocol, safeStorage, session, shell
 import { autoUpdater } from 'electron-updater'
 import { desktopAi } from './ai'
 import { desktopGoogle } from './google'
+import { keepMenuEntry } from './menu-entry'
 
 // Put in by vite.desktop.config.ts. Empty in a build without a Google client.
 declare const __GOOGLE_CLIENT_ID__: string
@@ -27,6 +28,9 @@ const CSP = [
 ].join('; ')
 
 let win: BrowserWindow | undefined
+
+// No title bar of its own, only the window's buttons on top of the screens. Keep the height in step with --bar in theme.css.
+const windowButtons = (dark: boolean) => ({ color: '#00000000', symbolColor: dark ? '#eef1ff' : '#0b1030', height: 40 })
 
 // A real address, unlike file://, gives the boards a safe and lasting place to live.
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true } }])
@@ -54,6 +58,8 @@ function openWindow() {
     minHeight: 480,
     backgroundColor: '#060713',
     autoHideMenuBar: true,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: windowButtons(true),
     icon: process.platform === 'linux' ? join(__dirname, '../device/icon.png') : undefined,
     webPreferences: { preload: join(__dirname, 'preload.cjs') },
   })
@@ -163,6 +169,14 @@ else {
   void app.whenReady().then(() => {
     session.defaultSession.setPermissionRequestHandler((_, permission, answer) => answer(permission === 'persistent-storage'))
     serveScreens()
+    ipcMain.on('window:buttons', (_, dark: boolean) => win?.setTitleBarOverlay(windowButtons(dark)))
+    // Windows needs this to tie the window to its Start menu shortcut and icon.
+    app.setAppUserModelId('com.pixonlabs.pixboard')
+    if (process.platform === 'linux' && app.isPackaged) {
+      const data = process.env.XDG_DATA_HOME || join(app.getPath('home'), '.local/share')
+      // The app works without its menu entry, so a read-only home must not stop it.
+      void keepMenuEntry(process.env.APPIMAGE, join(SCREENS, 'icon.png'), data).catch(console.error)
+    }
     offerUpdates()
     offerGoogle()
     offerAi()

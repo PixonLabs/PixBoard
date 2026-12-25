@@ -211,7 +211,7 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
     </section>
   )
   return (
-    <main className="flex h-dvh flex-col gap-3 px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+    <main className="flex h-[var(--screen)] flex-col gap-3 px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-[max(0.625rem,env(safe-area-inset-bottom))]">
       <header className="flex items-center gap-2">
         <button type="button" onClick={() => go(board ? `/b/${board.board.id}` : '/')} aria-label="Back" className="grid size-11 flex-none place-items-center">
           <Back size={22} />

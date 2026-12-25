@@ -7,7 +7,7 @@ module.exports = {
   appId: 'com.pixonlabs.pixboard',
   productName: 'PixBoard',
   copyright: 'PixonLabs',
-  extraMetadata: { name: 'pixboard', main: 'dist/desktop/main.cjs', version: readFileSync('VERSION', 'utf8').trim() },
+  extraMetadata: { name: 'pixboard', homepage: 'https://pixonlabs.github.io/pixboard/', main: 'dist/desktop/main.cjs', version: readFileSync('VERSION', 'utf8').trim() },
   directories: { output: 'dist/release', buildResources: 'public' },
   // Everything is bundled already, so node_modules stays out.
   files: ['dist/desktop', 'dist/device', '!node_modules'],
@@ -15,7 +15,10 @@ module.exports = {
   npmRebuild: false,
   publish: { provider: 'github', owner, repo },
   icon: 'public/icon.png',
-  linux: { target: 'AppImage', category: 'Office', syncDesktopName: true, artifactName: 'PixBoard-linux.${ext}' },
+  // The .deb installs like any app. The AppImage stays for other systems and for updating older downloads.
+  // AppImage comes first: the .deb marks the shared folder as its own.
+  linux: { target: ['AppImage', 'deb'], category: 'Office', syncDesktopName: true, artifactName: 'PixBoard-linux.${ext}' },
+  deb: { maintainer: 'PixonLabs <pixonlabs@users.noreply.github.com>' },
   win: { target: 'nsis', artifactName: 'PixBoard-windows.${ext}' },
   // No .blockmap file in the release. Windows updates download the whole installer.
   nsis: { oneClick: true, perMachine: false, differentialPackage: false },

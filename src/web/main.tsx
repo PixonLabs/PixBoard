@@ -15,6 +15,7 @@ import { watchErrors } from './debug/log'
 import { BoardPage } from './features/board/board-page'
 import { BuilderPage } from './features/builder/builder-page'
 import { fitAndroid } from './platform/android'
+import { fitDesktop } from './platform/desktop'
 import { onDevice } from './platform/server'
 import { ToastProvider, useToast } from './ui/overlays'
 import './ui/theme.css'
@@ -41,6 +42,7 @@ addEventListener('beforeunload', (e) => client.isMutating() > 0 && e.preventDefa
 
 watchErrors()
 fitAndroid()
+fitDesktop()
 
 function App() {
   const { userId, isPending } = useUser()
@@ -53,7 +55,8 @@ function App() {
   if (isPending) return null
   if (!userId) return <SignIn />
   return (
-    <div className="flex min-h-dvh">
+    <div className="flex min-h-[var(--screen)]">
+      <div className="titlebar" />
       <Sidebar />
       <div className="min-w-0 flex-1">
         <Switch>

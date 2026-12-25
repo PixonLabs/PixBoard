@@ -163,7 +163,7 @@ function Board({ data, actions }: { data: BoardData; actions: AllBoardActions })
 
   if (isPhone) {
     return (
-      <div className="flex h-dvh flex-col text-base">
+      <div className="flex h-[var(--screen)] flex-col text-base">
         <header className="glass mx-2.5 mt-[max(0.625rem,env(safe-area-inset-top))] flex flex-none flex-col gap-2.5 px-5 pt-2 pb-3.5">
           <div className="-mx-2.5 flex items-center gap-1">
             <button type="button" onClick={() => go('/')} aria-label="Home" className="grid size-11 flex-none place-items-center">

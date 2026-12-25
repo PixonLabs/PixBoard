@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('pixboardDesktop', {
   download: () => ipcRenderer.invoke('update:download'),
   install: () => ipcRenderer.invoke('update:install'),
   onProgress: (tell) => void ipcRenderer.on('update:progress', (_, percent: number) => tell(percent)),
+  windowButtons: (dark) => ipcRenderer.send('window:buttons', dark),
   google: __GOOGLE_CLIENT_ID__ ? google : undefined,
   ai,
 } satisfies DesktopBridge)
