@@ -1,4 +1,4 @@
-import { fromResponse, toRequest, type AiNative, type Message } from './ai'
+import { fromResponse, toRequest, type AiNative, type Message, type SavedModel } from './ai'
 
 export class AiError extends Error {}
 
@@ -31,4 +31,26 @@ export async function ask(ai: AiNative, system: string, messages: Message[], swa
     resting.set(model.id, now() + REST)
   }
   throw new AiError(last)
+}
+
+/** One short question to one model. Always ends with a line to show, with the service's own reason when it has one. */
+export async function testModel(ai: AiNative, model: SavedModel, wait = 60_000): Promise<string> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error(`no answer after ${wait / 1000} seconds`)), wait)))
+  try {
+    const { path, body } = toRequest(model, 'Answer with one word.', [{ role: 'user', text: 'Say ok' }])
+    const res = await Promise.race([ai.post(model.id, path, body), late])
+    if (res.status >= 200 && res.status < 300) return 'It answers.'
+    let why = ''
+    try {
+      why = JSON.parse(res.text).error?.message ?? ''
+    } catch {
+      // Not JSON: the status has to do.
+    }
+    return `It refused (${res.status}). ${why.slice(0, 200)}`.trim()
+  } catch (error) {
+    return `Failed: ${error instanceof Error ? error.message : String(error)}`
+  } finally {
+    clearTimeout(timer)
+  }
 }

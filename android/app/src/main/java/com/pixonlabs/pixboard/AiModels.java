@@ -253,7 +253,7 @@ public class AiModels extends Plugin {
                 result.put("text", new String(text.toByteArray(), StandardCharsets.UTF_8));
                 call.resolve(result);
             } catch (Exception error) {
-                call.reject("The model did not answer");
+                call.reject("The model did not answer (" + error.getClass().getSimpleName() + ": " + error.getMessage() + ")");
             } finally {
                 if (http != null) http.disconnect();
             }

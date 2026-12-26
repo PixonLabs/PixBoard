@@ -24,7 +24,7 @@ export function Home() {
   const shown = all ? recent : recent.slice(0, RECENT)
   const [theme, flipTheme] = useTheme()
   return (
-    <main className="flex max-w-[1120px] flex-col gap-5 px-10 pt-[max(0.5rem,calc(2rem-var(--bar)))] pb-14 max-md:gap-4 max-md:px-5 max-md:pt-[max(1.25rem,env(safe-area-inset-top))] max-md:text-base">
+    <main className="mx-auto flex w-full max-w-[1120px] min-[1600px]:[zoom:1.25] flex-col gap-5 px-10 pt-[max(0.5rem,calc(2rem-var(--bar)))] pb-14 max-md:gap-4 max-md:px-5 max-md:pt-[max(1.25rem,env(safe-area-inset-top))] max-md:text-base">
       <div className="-me-2.5 flex items-center md:hidden">
         <Mark />
         <span className="flex-1 ps-2 text-[28px] font-bold tracking-tight">PixBoard</span>

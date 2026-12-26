@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { DEFAULT_URL, SERVICES, toRequest, type Provider, type SavedModel, type Service } from '../../shared/ai'
-import { restingFor } from '../../shared/ai-swap'
+import { DEFAULT_URL, SERVICES, type Provider, type SavedModel, type Service } from '../../shared/ai'
+import { restingFor, testModel } from '../../shared/ai-swap'
 import { ai } from '../platform/ai'
 import { Panel } from '../ui/overlays'
 import { useStorage } from './sync'
@@ -121,6 +121,8 @@ export function Models() {
   const [draft, setDraft] = useState<{ n: number; edit?: SavedModel; from?: Service }>({ n: 0 })
   const [guide, setGuide] = useState(false)
   const [status, setStatus] = useState('')
+  // Shown in the model's own card: a line above the list can be off a phone's screen.
+  const [tested, setTested] = useState<{ id: string; text: string }>()
   const [swap, setSwap] = useState(swapOn)
   // Keeps the "failed recently" minutes fresh while the screen is open.
   const [, tick] = useState(0)
@@ -142,13 +144,9 @@ export function Models() {
     change(ai!.order(ids), 'Order changed.')
   }
   const test = async (m: SavedModel) => {
-    setStatus(`Testing ${m.name}…`)
-    const { path, body } = toRequest(m, 'Answer with one word.', [{ role: 'user', text: 'Say ok' }])
-    const result = await ai!.post(m.id, path, body).then(
-      (r) => (r.status < 300 ? 'it answers.' : `it refused (${r.status}).`),
-      () => 'no answer.',
-    )
-    setStatus(`${m.name}: ${result}`)
+    setTested({ id: m.id, text: 'Testing… up to a minute.' })
+    const text = await testModel(ai!, m)
+    setTested({ id: m.id, text })
   }
   if (models.isPending) return <p className="text-soft">Loading…</p>
   return (
@@ -208,6 +206,11 @@ export function Models() {
                 Delete
               </button>
             </div>
+            {tested?.id === m.id && (
+              <p role="status" className="text-soft">
+                {tested.text}
+              </p>
+            )}
           </li>
         ))}
       </ul>

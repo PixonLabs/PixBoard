@@ -79,7 +79,8 @@ The first release makes the Android signing key and keeps it in a draft release,
 ## Changelog
 
 ### Unreleased
-- On a wide window the left bar is wider and Settings is centered. The scrollbar is slim and matches the look.
+- Testing an AI model shows the result under that model, with the service's reason, and gives up after a minute.
+- On a wide window the left bar is wider, and Home and Settings are centered and bigger. The scrollbar is slim and matches the look.
 - Editing an AI model shows dots for the saved key.
 - With Google Drive chosen, your AI models and their keys sync between your devices.
 

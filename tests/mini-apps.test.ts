@@ -6,7 +6,7 @@ import { progressColumn } from '../src/blocks/columns/registry'
 import type { BoardData, Column, Item } from '../src/shared/types'
 import { apply, systemPrompt } from '../src/web/features/builder/turn'
 import { mergeModels, NO_TIMES, syncModels, type ModelTimes } from '../src/shared/model-sync'
-import { ask } from '../src/shared/ai-swap'
+import { ask, testModel } from '../src/shared/ai-swap'
 import type { AiNative } from '../src/shared/ai'
 import { newId, startApp } from './helpers'
 
@@ -237,5 +237,17 @@ describe('models across devices', () => {
     const two = { format: 1 as const, models: [keyed('b'), keyed('a', 'new')], times: { at: { a: 3 }, removed: {}, order: 1 } }
     // The order of `one` is newer, and the edit of `two`.
     for (const merged of [mergeModels(one, two), mergeModels(two, one)]) expect(merged.models.map((m) => m.name)).toEqual(['new', 'b'])
+  })
+})
+
+describe('testing a model', () => {
+  const model = { id: '1', name: 'G', provider: 'google', model: 'm', url: 'https://x.test' } as const
+  const answering = (post: AiNative['post']) => ({ post }) as AiNative
+
+  it('always ends with a line, with the reason', async () => {
+    expect(await testModel(answering(async () => ({ status: 200, text: '{}' })), model)).toBe('It answers.')
+    expect(await testModel(answering(async () => ({ status: 404, text: '{"error":{"message":"no such model"}}' })), model)).toBe('It refused (404). no such model')
+    expect(await testModel(answering(async () => Promise.reject(new Error('timeout'))), model)).toBe('Failed: timeout')
+    expect(await testModel(answering(() => new Promise(() => {})), model, 10)).toBe('Failed: no answer after 0.01 seconds')
   })
 })
