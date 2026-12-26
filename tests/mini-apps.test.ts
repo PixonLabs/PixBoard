@@ -4,7 +4,7 @@ import { lanes, measure, narrow } from '../src/blocks/parts/data'
 import { desktopAi } from '../src/desktop/ai'
 import { progressColumn } from '../src/blocks/columns/registry'
 import type { BoardData, Column, Item } from '../src/shared/types'
-import { exchange, forModel, rewind } from '../src/web/features/builder/chat'
+import { exchange, forModel, rewind, transcript } from '../src/web/features/builder/chat'
 import type { Saved } from '../src/web/features/builder/use-draft'
 import { endRun, runOf, startRun } from '../src/web/features/builder/runs'
 import { apply, systemPrompt } from '../src/web/features/builder/turn'
@@ -369,5 +369,16 @@ describe('dragging', () => {
     const app = { format: 1, name: 'N', screens: [{ id: 's', name: 'S', parts: ['c'] }], parts: [{ id: 'c', type: 'cards', groupBy: 'st', drag: true }] }
     const { draft } = apply({ app: null, columns: [{ id: 'st', type: 'status', name: 'S', settings: {}, position: 'a0' }], samples: [] }, JSON.stringify({ say: 'ok', app }), 'g')
     expect(draft.app!.parts[0]).toMatchObject({ drag: true })
+  })
+})
+
+describe('exporting a chat', () => {
+  it('keeps the words, the steps and the app, and leaves out items and page code', () => {
+    const app = { format: 1 as const, name: 'Path', screens: [{ id: 's', name: 'S', parts: ['h'] }], parts: [{ id: 'h', type: 'html' as const, about: 'a map', code: '<secret-page>' }] }
+    const items = [{ id: 'i', groupId: 'g', name: 'My own item', notes: '', position: 'a0', values: {} }]
+    const text = transcript({ name: 'n', app, columns: [], items, boardId: 'b', appId: 'a', chat: [{ role: 'user', text: 'filter it', replyTo: 'done' }, { role: 'assistant', text: 'ok', took: 3, steps: [{ at: 1, text: 'Asking' }] }] }, { problem: 'It failed' })
+    for (const part of ['## You', '> done', 'filter it', '## AI', '- 1 s: Asking', 'It failed', '"about": "a map"']) expect(text).toContain(part)
+    expect(text).not.toContain('<secret-page>')
+    expect(text).not.toContain('My own item')
   })
 })

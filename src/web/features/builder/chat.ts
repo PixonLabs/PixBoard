@@ -1,6 +1,6 @@
 // What the chat actions do to a draft.
 import type { Message } from '../../../shared/ai'
-import type { Said, Saved } from './use-draft'
+import type { Said, Saved, Step } from './use-draft'
 
 /** The draft as it was before message `at`: it and everything after it go, with their changes. */
 export function rewind(s: Saved, at: number, onBoard: boolean): Saved {
@@ -20,3 +20,21 @@ export function exchange(chat: Said[], at: number): [from: number, to: number] {
 
 /** What the model reads: a reply carries the words it answers. */
 export const forModel = (chat: Said[]): Message[] => chat.map(({ role, text, replyTo }) => ({ role, text: replyTo ? `About "${replyTo.slice(0, 500)}": ${text}` : text }))
+
+/** The chat and the app it made, as a text to keep or send. No items and no keys. */
+export function transcript(s: Saved, now: { problem?: string; steps?: Step[] } = {}): string {
+  const steps = (list: Step[] = []) => list.map((x) => `- ${x.at} s: ${x.text}`)
+  const said = s.chat.flatMap((m) => [`## ${m.role === 'user' ? 'You' : 'AI'}`, ...(m.replyTo ? [`> ${m.replyTo.replaceAll('\n', '\n> ')}`] : []), m.text, ...(m.took === undefined ? [] : [`Took ${m.took} s`, ...steps(m.steps)]), ''])
+  const app = s.app && { ...s.app, parts: s.app.parts.map((p) => (p.type === 'html' ? { ...p, code: undefined } : p)) }
+  return [
+    `# ${s.app?.name ?? s.name}`,
+    '',
+    ...said,
+    ...(now.problem ? ['## Problem', now.problem, ...steps(now.steps), ''] : []),
+    '## The app',
+    '```json',
+    JSON.stringify({ columns: s.columns.map(({ id, type, name, settings }) => ({ id, type, name, settings })), app }, null, 2),
+    '```',
+    '',
+  ].join('\n')
+}

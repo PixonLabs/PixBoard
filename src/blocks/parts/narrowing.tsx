@@ -16,7 +16,8 @@ export function Filters({ spec, data, filters, setFilters }: PartProps<'filters'
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
       <button type="button" aria-haspopup="dialog" onClick={() => setOpen(true)} className={button}>
-        Filters
+        {/* One column: the button says which, so the person finds it. */}
+        {columns.length === 1 ? columns[0]!.column.name : 'Filters'}
       </button>
       {columns.flatMap(({ column, choices }) =>
         choices

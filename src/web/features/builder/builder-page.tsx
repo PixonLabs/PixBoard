@@ -8,10 +8,11 @@ import type { BoardData } from '../../../shared/types'
 import { api, ApiError } from '../../api'
 import { Models, swapOn, useModels } from '../../app/models'
 import { ai } from '../../platform/ai'
-import { Back, Close } from '../../ui/icons'
+import { exportText } from '../../platform/export-file'
+import { Back, Close, Share } from '../../ui/icons'
 import { useIsPhone, useToast } from '../../ui/overlays'
 import { ItemPanel } from '../board/item-panel'
-import { exchange, forModel, rewind } from './chat'
+import { exchange, forModel, rewind, transcript } from './chat'
 import { ChatMessages, Steps, type ChatActions } from './chat-messages'
 import { changesBetween, KeepSheet } from './keep-sheet'
 import { endRun, runOf, startRun, useRun, type Typed } from './runs'
@@ -281,6 +282,20 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
         <h1 dir="auto" className="min-w-0 flex-1 truncate text-[23px] font-bold">
           {saved.app?.name ?? 'New app'}
         </h1>
+        {saved.chat.length > 0 && (
+          <button
+            type="button"
+            aria-label="Export chat"
+            title="Export chat"
+            className="grid size-11 flex-none place-items-center text-soft"
+            onClick={() => {
+              const name = (saved.app?.name ?? saved.name).replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'app'
+              void exportText(`${name} chat.md`, transcript(saved, { problem, steps })).catch((error: Error) => toast({ text: `Could not export (${error.message}).` }))
+            }}
+          >
+            <Share size={20} />
+          </button>
+        )}
         {saved.chat.length > 0 && (
           <button
             type="button"

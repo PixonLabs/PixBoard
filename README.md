@@ -78,6 +78,10 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
+### Unreleased
+- Export a builder chat to a file, or share it on Android.
+- Filtering a mini app by the column its lanes show now hides the other lanes, and a filter on one column is named after it.
+
 ### 0.9.0
 - Linux and Windows: when PixBoard's parts can't make what you ask for, the app builder can write its own screen. It runs locked, with no internet, and can only work with its own board. On Android such a screen says it works on the computer.
 

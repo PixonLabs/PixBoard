@@ -66,7 +66,7 @@ export function MiniAppView({ app, data, actions, onOpen }: { app: MiniApp; data
           setQuery={setQuery}
           groupBy={view.groupBy}
           setGroupBy={(part, column) => change((v) => ({ ...v, groupBy: { ...v.groupBy, [part]: column } }))}
-          filters={filters}
+          filters={filtering ? filters : {}}
           setFilters={(next) => change((v) => ({ ...v, filters: { ...v.filters, [screen.id]: next } }))}
           hidden={view.hidden}
           setHidden={(part, keys) => change((v) => ({ ...v, hidden: { ...v.hidden, [part]: keys } }))}
