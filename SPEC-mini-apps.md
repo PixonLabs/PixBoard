@@ -12,7 +12,7 @@ The flow follows monday's vibe apps. The look is our own.
 
 | Decision | From |
 |---|---|
-| The AI arranges our own parts and writes no code | Owner's notes |
+| The AI arranges our own parts first. It writes HTML only for a screen they can't make, in a locked frame, on the computer first. See [Custom screens](#custom-screens) | Owner, 2026-12-26 |
 | Each person uses their own AI key, from any provider. No server of ours, no cost to us | Owner's notes |
 | It starts from a new board: chat, then live changes you can play with | Owner |
 | It also starts from an existing board, and every app can be reopened in the chat | Owner's screenshots |
@@ -22,7 +22,7 @@ The flow follows monday's vibe apps. The look is our own.
 | The preview never touches real items | This plan |
 | No example app ships in PixBoard. The Priority Shopper test stays out of the repository | Owner |
 
-The price of "no code": a wish that no part covers can't be built. The builder says so plainly, and we add the part in a release.
+Until custom screens are built, a wish that no part covers can't be made. The builder says so plainly, and we add the part in a release.
 
 ## User flow
 
@@ -169,9 +169,9 @@ A mini app is stored as data. One zod schema in `src/shared/mini-app.ts` describ
 
 ## Sandbox rules
 
-There is no code to lock in, so the sandbox is what the format can't say and what PixBoard refuses.
+For our parts there is no code to lock in, so the sandbox is what the format can't say and what PixBoard refuses. AI-written HTML gets its own rules under [Custom screens](#custom-screens).
 
-1. **No code.** No field holds a script, HTML, CSS, formula or pattern. All text is drawn as plain text.
+1. **No code,** except in the `html` part. No other field holds a script, HTML, CSS, formula or pattern. All text is drawn as plain text.
 2. **A closed list.** Unknown fields are refused, not ignored. Only parts in the registry exist.
 3. **One board.** The format has no place for a board id. The board comes from where the app lives.
 4. **No network.** Parts can't fetch, and images from the web are not supported. The app's network rules (CSP) stay as they are.
@@ -184,7 +184,54 @@ There is no code to lock in, so the sandbox is what the format can't say and wha
 11. **Keys stay out of the screens.** A screen can save a key, and reads them only to sync them to the person's own Drive. It asks the native side to "send this to saved model 3", and that side adds the key and the address.
 12. **Addresses.** Only `https`, except this computer itself on Linux and Windows for local models. A redirect is never followed with a key.
 
-If we ever let the AI write code, that needs its own design and approval: an isolated frame with no network, no keys, and only messages to talk to the board.
+## Custom screens
+
+Status: design, not built yet. One new part, `html`, holds a page the AI wrote. It sits on a screen like any other part, so one app can mix both.
+
+**When it is used.** The builder tries our parts first. When they can't do what was asked, it says so and offers a custom screen. The person chooses.
+
+**How the AI writes it.** Two requests, so the everyday one stays small enough for free models:
+1. The usual JSON answer, with an `html` part that has an id and a short description, but no code.
+2. A second request for that part only, answered as plain HTML. HTML inside JSON breaks easily in weaker models.
+
+The AI gets the column names, types and options, and the messages below. As today, it never gets the items. The page is one file with no outside libraries, so it works without a connection. Limit: 100 KB, counted apart from the 32 KB of the app.
+
+**The frame**
+- `<iframe sandbox="allow-scripts">`, never with `allow-same-origin`. It loads our own empty page, `mini.html`, and gets the code in a message.
+- `mini.html` has its own network rules: `default-src 'none'`, inline script and style only, images only as `data:`. The desktop app must send these for that file instead of the usual ones.
+- The rules of the app around it stay strict. They are what stops the frame from leaving to another address with board data in it.
+- `setWebRTCIPHandlingPolicy('disable_non_proxied_udp')` on the window. Network rules don't cover WebRTC.
+- PixBoard asks the frame for a sign of life. After 5 seconds of silence it removes the frame and offers to reload it.
+
+**The only way to the board: messages**
+
+| From the page | PixBoard does |
+|---|---|
+| `add`, `set`, `rename` | The same `BoardActions` as every view, after the column's own value check |
+| `trash` | Moves to the trash. More than one item asks first and says how many |
+| `open` | Opens the item sheet |
+
+PixBoard sends the page the board's columns, items without the trash, and the colors of the chosen look, again after each change. It accepts messages only from that frame, checks each with zod, refuses unknown ones, and limits how many can come per second. There is no message for keys, other boards, columns, links or deleting for good.
+
+**What was tried** (Electron 45.8.2 on Linux, 2026-12-26, a throwaway test)
+
+| Attempt from inside the frame | Result |
+|---|---|
+| Read the app's page or storage, fetch, socket, image, form, pop-up, moving the whole window | Nothing got out |
+| Leave to another address, refresh to it, open it in an inner frame, prefetch | Blocked by the network rules |
+| WebRTC | Got out by default. Stopped by the policy above |
+| Endless loop | The app kept working, and the frame could be removed |
+| Preconnect | Not known: the test could not trigger it even with the rules off |
+
+Windows was not tried. These attempts become committed tests with the build.
+
+**Android comes later.** There, the part shows "This screen works on your computer for now", and the board and other parts work as usual. Before it is turned on, check on a real phone:
+- The Android app has no network rules on its page today. It needs the strict ones first.
+- An endless loop may freeze the whole app. In a plain Chromium test, unlike in Electron, it did.
+- WebRTC needs another way to be stopped.
+- Capacitor 9.2.1 lets only the main page call native code, but an old WebView falls back to a way that every frame can reach. Custom screens must stay off there.
+
+**What it can't promise.** Custom screens can look different from PixBoard, have bugs, and be harder to use with a keyboard or right to left. The table view always opens.
 
 ## The builder
 
@@ -253,6 +300,8 @@ Each step ends with `pnpm check` and `pnpm e2e` passing, screenshots, and a loca
 | 2. Builder | AI models and keys, chat, preview, Keep | Examples 1, 2 and 3 pass, and a bad answer changes nothing |
 | 3. Find and tidy | `calendar`, `chart`, `filters`, `show-hide`, trash | Example 4 and the study planner pass |
 | 4. In and out | Import, export, currency rates | Example 5 passes |
+| 5. Custom screens, computer | The `html` part, its frame, messages and second request | The attempts above are committed tests and pass, and a request our parts can't do works with a real model |
+| 6. Custom screens, Android | The four checks above | They pass on a real phone |
 
 Step 1 alone gives people only the new column types, because nothing can make an app yet. The first release with mini apps comes after step 2, then one after each step.
 
