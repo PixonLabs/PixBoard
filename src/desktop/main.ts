@@ -6,7 +6,6 @@ import { app, BrowserWindow, ipcMain, net, protocol, safeStorage, session, shell
 import { autoUpdater } from 'electron-updater'
 import { desktopAi } from './ai'
 import { desktopGoogle } from './google'
-import { keepMenuEntry } from './menu-entry'
 
 // Put in by vite.desktop.config.ts. Empty in a build without a Google client.
 declare const __GOOGLE_CLIENT_ID__: string
@@ -174,8 +173,8 @@ else {
     app.setAppUserModelId('com.pixonlabs.pixboard')
     if (process.platform === 'linux' && app.isPackaged) {
       const data = process.env.XDG_DATA_HOME || join(app.getPath('home'), '.local/share')
-      // The app works without its menu entry, so a read-only home must not stop it.
-      void keepMenuEntry(process.env.APPIMAGE, join(SCREENS, 'icon.png'), data).catch(console.error)
+      // The 0.7.1 AppImage added its own menu entry, which would hide the installed app's.
+      void rm(join(data, 'applications/pixboard.desktop'), { force: true }).catch(console.error)
     }
     offerUpdates()
     offerGoogle()

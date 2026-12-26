@@ -8,7 +8,6 @@ It runs as an app on Linux, Windows and Android. Each app keeps its boards on th
 From the [latest release](https://github.com/pixonlabs/pixboard/releases/latest):
 
 - **Ubuntu, Debian and Mint:** `PixBoard-linux.deb`. Open it and press Install.
-- **Other Linux:** `PixBoard-linux.AppImage`. Allow it to run as a program, then open it. From then on it is in your app menu; keep the file where it is.
 - **Windows:** `PixBoard-windows.exe`. It isn't signed yet, so Windows warns first: choose "More info", then "Run anyway".
 - **Android 8 or newer:** `PixBoard-android.apk`. Allow your browser to install apps when Android asks.
 
