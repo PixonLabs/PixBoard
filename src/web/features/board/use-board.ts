@@ -3,7 +3,7 @@ import { useMemo, useRef } from 'react'
 import { findColumnType, progressColumn } from '../../../blocks/columns/registry'
 import type { BoardActions } from '../../../blocks/views/contract'
 import { positionAfter } from '../../../shared/position'
-import type { BoardData, BoardSummary, Column } from '../../../shared/types'
+import type { BoardData, BoardSummary } from '../../../shared/types'
 import { api, ApiError } from '../../api'
 import { useToast } from '../../ui/overlays'
 import * as to from './changes'
@@ -11,8 +11,6 @@ import * as to from './changes'
 export interface AllBoardActions extends BoardActions {
   renameBoard(name: string): void
   setView(view: string): void
-  renameColumn(id: string, name: string): void
-  removeColumn(column: Column): void
   saveNotes(itemId: string, notes: string): void
   moveItem(itemId: string, groupId: string): void
 }

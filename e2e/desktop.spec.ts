@@ -120,3 +120,50 @@ test('the chosen look stays after a reload, with its own settings', async ({ pag
   await page.getByText('Liquid glass', { exact: true }).click()
   await expect(page.getByRole('slider')).toBeVisible()
 })
+
+test('right click: rename and delete an item, a group and a board', async ({ page }) => {
+  await page.getByRole('link', { name: 'New board' }).click()
+  await page.getByRole('button', { name: /^Study plan/ }).click()
+  await page.getByLabel('Add an item to This week').fill('Essay')
+  await page.getByLabel('Add an item to This week').press('Enter')
+  const menu = page.getByRole('dialog')
+  const rename = async (to: string) => {
+    await menu.getByRole('button', { name: /^Rename/ }).click()
+    await menu.getByLabel('New name').fill(to)
+    await menu.getByLabel('New name').press('Enter')
+  }
+
+  await page.getByLabel('Item name').click({ button: 'right' })
+  await rename('Final essay')
+  await expect(page.getByLabel('Item name')).toHaveValue('Final essay')
+  // While typing in a name, the right click stays the system's.
+  await page.getByLabel('Item name').click()
+  await page.getByLabel('Item name').click({ button: 'right' })
+  await expect(menu).toHaveCount(0)
+
+  const thisWeek = page.getByRole('region', { name: 'This week' })
+  await thisWeek.getByRole('heading').click({ button: 'right' })
+  await expect(menu.getByRole('button', { name: 'Delete group (empty it first)' })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await page.getByRole('region', { name: 'Later' }).getByRole('columnheader', { name: 'Item' }).click({ button: 'right' })
+  await menu.getByRole('button', { name: 'Delete group' }).click()
+  await expect(page.getByRole('region', { name: 'Later' })).toHaveCount(0)
+
+  await page.getByLabel('Item name').click({ button: 'right' })
+  await menu.getByRole('button', { name: 'Delete item' }).click()
+  await expect(page.getByLabel('Item name')).toHaveCount(0)
+
+  const nav = page.getByRole('navigation', { name: 'Boards' })
+  await nav.getByRole('link', { name: /Study plan/ }).click({ button: 'right' })
+  await rename('Exams')
+  await expect(page.getByLabel('Board name')).toHaveValue('Exams')
+  await reload(page)
+  await expect(page.getByLabel('Board name')).toHaveValue('Exams')
+
+  await page.getByRole('button', { name: 'Board menu' }).click()
+  await menu.getByRole('button', { name: 'Delete board' }).click()
+  await menu.getByRole('button', { name: 'Press again to delete' }).click()
+  await expect(nav.getByRole('link', { name: /Exams/ })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(nav.getByRole('link', { name: /Exams/ })).toBeVisible()
+})

@@ -1,5 +1,12 @@
 import type { Group, Progress } from '../../shared/types'
 import { EditableText } from './fields'
+import type { MenuAction } from './menu'
+
+/** What you can do with a group. Only an empty one can go, and a board keeps at least one. */
+export const groupMenu = (group: Group, empty: boolean, last: boolean, actions: Props['actions']): MenuAction[] => [
+  { label: 'Rename', rename: { value: group.name, save: (name) => actions.renameGroup(group.id, name) } },
+  ...(last ? [] : [{ label: empty ? 'Delete group' : 'Delete group (empty it first)', disabled: !empty, run: () => actions.removeGroup(group.id) }]),
+]
 
 interface Props {
   group: Group
@@ -14,6 +21,7 @@ export function GroupHead({ group, states, canRemove, actions }: Props) {
     <div className="flex items-center gap-3">
       <h2 className="min-w-0">
         <EditableText
+          data-menu
           aria-label="Group name"
           maxLength={200}
           value={group.name}

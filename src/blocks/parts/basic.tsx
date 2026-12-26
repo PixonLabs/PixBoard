@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { itemMenu, useMenu } from '../../web/ui/menu'
 import { Panel } from '../../web/ui/overlays'
 import { TrashPanel } from './trash'
 import { Squares, progressText } from '../../web/ui/squares'
@@ -11,6 +12,7 @@ import { measure } from './data'
 import { Missing } from './missing'
 
 export function Table({ spec, data, items, actions, onOpen }: PartProps<'table'>) {
+  const menu = useMenu()
   const columns = spec.columns.flatMap((id) => data.columns.find((c) => c.id === id) ?? [])
   return (
     <div className="glass overflow-x-auto p-3">
@@ -27,7 +29,7 @@ export function Table({ spec, data, items, actions, onOpen }: PartProps<'table'>
         </thead>
         <tbody>
           {items.map((item) => (
-            <tr key={item.id} className="border-t border-line">
+            <tr key={item.id} onContextMenu={menu(() => itemMenu(item, actions, onOpen))} className="border-t border-line">
               <th className="p-0 text-start font-medium">
                 <button type="button" dir="auto" onClick={() => onOpen(item.id)} className="min-h-11 w-full min-w-32 px-3">
                   {item.name}

@@ -1,8 +1,9 @@
 import { itemProgress, progressColumn } from '../../columns/registry'
 import { Cell } from '../../columns/ui-registry'
 import { AddLine, EditableText } from '../../../web/ui/fields'
-import { GroupHead } from '../../../web/ui/group-head'
+import { GroupHead, groupMenu } from '../../../web/ui/group-head'
 import { Plus } from '../../../web/ui/icons'
+import { itemMenu, useMenu } from '../../../web/ui/menu'
 import { SquareButton } from '../../../web/ui/squares'
 import type { View, ViewProps } from '../contract'
 
@@ -10,6 +11,8 @@ const line = 'border-b border-line'
 
 function Table({ data, items, searching, actions, onOpen }: ViewProps) {
   const canTap = Boolean(progressColumn(data.columns))
+  const menu = useMenu()
+  const inGroup = (group: (typeof data.groups)[number]) => menu(() => groupMenu(group, !data.items.some((i) => i.groupId === group.id), data.groups.length === 1, actions))
   return (
     <div className="flex flex-col gap-7">
       {data.groups.map((group) => {
@@ -17,7 +20,7 @@ function Table({ data, items, searching, actions, onOpen }: ViewProps) {
         if (searching && !rows.length) return null
         const states = rows.map((i) => itemProgress(data.columns, i))
         return (
-          <section key={group.id} aria-label={group.name} className="glass flex flex-col gap-2.5 px-3 pt-3 pb-1">
+          <section key={group.id} aria-label={group.name} onContextMenu={inGroup(group)} className="glass flex flex-col gap-2.5 px-3 pt-3 pb-1">
             <GroupHead group={group} states={states} canRemove={!searching && !rows.length && data.groups.length > 1} actions={actions} />
             <div className="overflow-x-auto">
               <table className="w-full border-separate border-spacing-0">
@@ -27,7 +30,15 @@ function Table({ data, items, searching, actions, onOpen }: ViewProps) {
                       Item
                     </th>
                     {data.columns.map((c) => (
-                      <th key={c.id} scope="col" dir="auto" style={{ width: `${60 / data.columns.length}%` }} className={`px-3 text-left font-normal whitespace-nowrap ${line}`}>
+                      <th
+                        key={c.id}
+                        scope="col"
+                        dir="auto"
+                        onContextMenu={menu(() => [
+                          { label: 'Rename column', rename: { value: c.name, save: (name) => actions.renameColumn(c.id, name) } },
+                          { label: 'Remove column', run: () => actions.removeColumn(c) },
+                        ])}
+                        style={{ width: `${60 / data.columns.length}%` }} className={`px-3 text-left font-normal whitespace-nowrap ${line}`}>
                         {c.name}
                       </th>
                     ))}
@@ -35,11 +46,12 @@ function Table({ data, items, searching, actions, onOpen }: ViewProps) {
                 </thead>
                 <tbody>
                   {rows.map((item, n) => (
-                    <tr key={item.id} className="group hover:bg-ink/5">
+                    <tr key={item.id} onContextMenu={menu(() => itemMenu(item, actions, onOpen))} className="group hover:bg-ink/5">
                       <th scope="row" className={`p-0 text-start font-normal ${line}`}>
                         <div className="flex min-w-64 items-center ps-0.5">
                           <SquareButton state={states[n]!} name={item.name} onTap={canTap ? () => actions.tapSquare(item) : undefined} />
                           <EditableText
+                            data-menu
                             aria-label="Item name"
                             maxLength={200}
                             value={item.name}

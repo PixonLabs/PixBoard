@@ -4,12 +4,14 @@ import { itemProgress } from '../../columns/registry'
 import { Badges } from '../../columns/ui-registry'
 import { AddLine } from '../../../web/ui/fields'
 import { Plus } from '../../../web/ui/icons'
+import { itemMenu, useMenu } from '../../../web/ui/menu'
 import { PROGRESS_FILL, PROGRESS_NAMES } from '../../../web/ui/squares'
 import type { View, ViewProps } from '../contract'
 
 const LANES: Progress[] = ['todo', 'doing', 'stuck', 'done']
 
 function Kanban({ data, items, actions, onOpen }: ViewProps) {
+  const menu = useMenu()
   const [over, setOver] = useState<Progress | null>(null)
   const status = data.columns.find((c) => c.type === 'status')!
   // Same order as the other views: by group, then by place in the group.
@@ -47,6 +49,7 @@ function Kanban({ data, items, actions, onOpen }: ViewProps) {
                 draggable
                 onDragStart={(e) => e.dataTransfer.setData('text/plain', item.id)}
                 onClick={() => onOpen(item.id)}
+                onContextMenu={menu(() => itemMenu(item, actions, onOpen))}
                 className="glass flex flex-col gap-3 !rounded-2xl p-3.5"
               >
                 <span dir="auto" className="max-w-full self-start font-medium wrap-anywhere">

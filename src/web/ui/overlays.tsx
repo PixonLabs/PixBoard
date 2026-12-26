@@ -13,11 +13,11 @@ export const useIsPhone = () =>
   )
 
 /** A small menu under a cell. Closes on Escape, on a click outside and on scroll. */
-export function Popover({ anchor, onClose, children }: { anchor: HTMLElement; onClose(): void; children: ReactNode }) {
+export function Popover({ anchor, point, onClose, children }: { anchor: HTMLElement; point?: { x: number; y: number }; onClose(): void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState<{ left: number; top: number }>({ left: 0, top: 0 })
   useLayoutEffect(() => {
-    const a = anchor.getBoundingClientRect()
+    const a = point ? { left: point.x, top: point.y, bottom: point.y } : anchor.getBoundingClientRect()
     const b = box.current!.getBoundingClientRect()
     const below = a.bottom + 4
     setAt({
@@ -26,7 +26,7 @@ export function Popover({ anchor, onClose, children }: { anchor: HTMLElement; on
     })
     box.current!.querySelector<HTMLElement>('button, input')?.focus({ preventScroll: true })
     return () => anchor.focus({ preventScroll: true })
-  }, [anchor])
+  }, [anchor, point])
   useEffect(() => {
     const outside = (e: Event) => !box.current?.contains(e.target as Node) && onClose()
     document.addEventListener('pointerdown', outside)

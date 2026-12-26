@@ -17,6 +17,7 @@ import { BuilderPage } from './features/builder/builder-page'
 import { fitAndroid } from './platform/android'
 import { fitDesktop } from './platform/desktop'
 import { onDevice } from './platform/server'
+import { MenuProvider } from './ui/menu'
 import { ToastProvider, useToast } from './ui/overlays'
 import './ui/theme.css'
 import './ui/looks.css'
@@ -87,7 +88,9 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={client}>
       <ToastProvider>
-        <App />
+        <MenuProvider>
+          <App />
+        </MenuProvider>
       </ToastProvider>
     </QueryClientProvider>
   </StrictMode>,

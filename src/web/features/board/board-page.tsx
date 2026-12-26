@@ -1,17 +1,18 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { useDeferredValue, useEffect, useState } from 'react'
 import { useLocation } from 'wouter'
 import { findColumnType, itemProgress } from '../../../blocks/columns/registry'
 import { views } from '../../../blocks/views/registry'
 import type { BoardData } from '../../../shared/types'
-import { api, ApiError } from '../../api'
+import { ApiError } from '../../api'
+import { useBoardMenu } from '../../app/board-menu'
 import { markOpened } from '../../app/recent'
 import { AddLine, EditableText } from '../../ui/fields'
 import { ai } from '../../platform/ai'
 import { AppBadge } from '../../ui/app-badge'
-import { Back, Check, Columns, Plus, Search } from '../../ui/icons'
+import { Back, Check, Columns, More, Plus, Search } from '../../ui/icons'
 import { AppView } from './app-view'
-import { Popover, useIsPhone, useToast } from '../../ui/overlays'
+import { useMenu } from '../../ui/menu'
+import { Popover, useIsPhone } from '../../ui/overlays'
 import { progressText, Squares } from '../../ui/squares'
 import { ColumnsPanel } from './columns-panel'
 import { ItemPanel } from './item-panel'
@@ -40,8 +41,8 @@ export function BoardPage({ id }: { id: string }) {
 
 function Board({ data, actions }: { data: BoardData; actions: AllBoardActions }) {
   const isPhone = useIsPhone()
-  const client = useQueryClient()
-  const toast = useToast()
+  const menu = useMenu()
+  const boardMenu = useBoardMenu()
   const [, go] = useLocation()
   const [openItem, setOpenItem] = useState<string | null>(null)
   const [showColumns, setShowColumns] = useState(false)
@@ -59,29 +60,13 @@ function Board({ data, actions }: { data: BoardData; actions: AllBoardActions })
   const missing = !app && view.needs && !data.columns.some((c) => c.type === view.needs!.type) ? view.needs : null
   const current = data.items.find((i) => i.id === openItem)
 
-  const removeBoard = async () => {
-    const { id, name } = data.board
-    try {
-      await api.updateBoard(id, { removed: true })
-    } catch {
-      return toast({ text: 'The board was not deleted. Check your connection and try again.' })
-    }
-    go('/')
-    void client.invalidateQueries({ queryKey: ['boards'] })
-    client.removeQueries({ queryKey: ['board', id] })
-    toast({
-      text: `${name} deleted`,
-      undo: () =>
-        void api.updateBoard(id, { removed: false }).then(
-          () => client.invalidateQueries({ queryKey: ['boards'] }),
-          () => toast({ text: 'The board was not brought back. Check your connection and try again.' }),
-        ),
-    })
-  }
-
+  const boardActions = () => boardMenu.menu(data.board)
   const name = (className: string) => (
-    <h1 className="min-w-0 flex-1">
-      <EditableText aria-label="Board name" maxLength={200} value={data.board.name} onSave={(t) => t.trim() && actions.renameBoard(t.trim())} className={`h-11 w-full font-bold ${className}`} />
+    <h1 className="flex min-w-0 flex-1 items-center" onContextMenu={menu(boardActions)}>
+      <EditableText data-menu aria-label="Board name" maxLength={200} value={data.board.name} onSave={(t) => t.trim() && actions.renameBoard(t.trim())} className={`h-11 min-w-0 flex-1 font-bold ${className}`} />
+      <button type="button" onClick={menu(boardActions)} aria-label="Board menu" aria-haspopup="dialog" className="grid size-11 flex-none place-items-center text-soft">
+        <More />
+      </button>
     </h1>
   )
   const options = [...choices.map((v) => ({ id: v.id, name: isPhone ? v.phoneName! : v.name, on: !app && v === view })), ...data.apps.map((a) => ({ id: `app:${a.id}`, name: a.name, on: a === app }))]
@@ -156,7 +141,7 @@ function Board({ data, actions }: { data: BoardData; actions: AllBoardActions })
   const panels = (
     <>
       {current && <ItemPanel key={current.id} data={data} item={current} actions={actions} onClose={() => setOpenItem(null)} />}
-      {showColumns && <ColumnsPanel data={data} actions={actions} onClose={() => setShowColumns(false)} onRemoveBoard={() => void removeBoard()} />}
+      {showColumns && <ColumnsPanel data={data} actions={actions} onClose={() => setShowColumns(false)} onRemoveBoard={() => void boardMenu.remove(data.board)} />}
     </>
   )
   const openColumns = () => (setOpenItem(null), setShowColumns(true))

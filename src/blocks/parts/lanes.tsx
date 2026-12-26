@@ -1,5 +1,6 @@
 import type { Column, Item } from '../../shared/types'
 import { AddLine } from '../../web/ui/fields'
+import { itemMenu, useMenu } from '../../web/ui/menu'
 import { PROGRESS_FILL, SquareButton } from '../../web/ui/squares'
 import { TAG_FILL } from '../../web/ui/tag-colors'
 import { itemProgress, progressColumn } from '../columns/registry'
@@ -13,8 +14,9 @@ const fill = (color: Lane['color']) => (typeof color === 'number' ? TAG_FILL[col
 
 /** One item: its square, its name and the chosen fields. */
 export function Card({ item, fields, data, actions, onOpen, drag }: Screen & { item: Item; fields: Column[]; drag?: boolean }) {
+  const menu = useMenu()
   return (
-    <div data-item={drag ? item.id : undefined} className={`glass flex items-start gap-1 !rounded-2xl p-2 ${drag ? 'cursor-grab select-none [-webkit-touch-callout:none]' : ''}`}>
+    <div onContextMenu={menu(() => itemMenu(item, actions, onOpen))} data-item={drag ? item.id : undefined} className={`glass flex items-start gap-1 !rounded-2xl p-2 ${drag ? 'cursor-grab select-none [-webkit-touch-callout:none]' : ''}`}>
       {progressColumn(data.columns) && <SquareButton state={itemProgress(data.columns, item)} name={item.name} onTap={() => actions.tapSquare(item)} />}
       <button type="button" onClick={() => onOpen(item.id)} className="flex min-w-0 flex-1 flex-col gap-2 py-2.5 pe-1">
         <span dir="auto" className={`max-w-full font-medium wrap-anywhere ${itemProgress(data.columns, item) === 'done' ? 'text-soft line-through' : ''}`}>

@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import type { BoardData, Item } from '../../shared/types'
+import type { BoardData, Column, Item } from '../../shared/types'
 import type { CellActions } from '../columns/ui-registry'
 
 /** Everything a view can do to a board. The board screen provides these. */
@@ -18,6 +18,8 @@ export interface BoardActions extends CellActions {
   /** Moves the item along, by the column that tracks progress. */
   tapSquare(item: Item): void
   addColumn(type: string): void
+  renameColumn(id: string, name: string): void
+  removeColumn(column: Column): void
   addGroup(name: string): void
   renameGroup(groupId: string, name: string): void
   removeGroup(groupId: string): void

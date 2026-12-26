@@ -6,6 +6,7 @@
   - [ ] 2.2a Put it online: Cloudflare, Neon and Google sign-in accounts, first deploy (steps in README, "Hosting")
   - [ ] 2.2b Drag to reorder items, groups and columns; sort and filter by column; edit and delete tag options; search on the phone
   - [ ] 2.2c Draw only the visible rows on long boards (1,000 items work well today)
+  - [x] 2.2d Rename and delete boards from anywhere they show; right-click and hold menus
   - [x] 2.3 Apps for Linux, Windows and Android, with "Update version" in settings
     - [x] 2.3a First downloads published (0.3.0)
     - [x] 2.3c Check for updates, then update; previous versions and their changes in Settings (0.4.0)

@@ -36,6 +36,7 @@ export function useLaneDrag<T extends HTMLElement>(onDrop: (itemId: string, lane
       let ghost: HTMLElement | undefined
       let over: HTMLElement | null = null
       let scrolling: ReturnType<typeof setInterval> | undefined
+      let moved = false
 
       const follow = () => {
         if (!ghost) return
@@ -79,8 +80,9 @@ export function useLaneDrag<T extends HTMLElement>(onDrop: (itemId: string, lane
       const move = (m: PointerEvent) => {
         if (m.pointerId !== e.pointerId) return
         at = { x: m.clientX, y: m.clientY }
+        moved ||= Math.hypot(at.x - start.x, at.y - start.y) >= SLACK
         if (ghost) return follow()
-        if (Math.hypot(at.x - start.x, at.y - start.y) < SLACK) return
+        if (!moved) return
         // A finger that moves before the hold is scrolling.
         if (finger) stop()
         else lift()
@@ -95,7 +97,9 @@ export function useLaneDrag<T extends HTMLElement>(onDrop: (itemId: string, lane
         const swallow = (c: Event) => (c.stopPropagation(), c.preventDefault())
         window.addEventListener('click', swallow, { capture: true, once: true })
         setTimeout(() => window.removeEventListener('click', swallow, true))
-        if (lane) drop.current(card.dataset.item!, lane.dataset.lane!)
+        // Held and let go without moving: that asks for the menu.
+        if (!moved) card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: at.x, clientY: at.y }))
+        else if (lane) drop.current(card.dataset.item!, lane.dataset.lane!)
       }
       const escape = (k: KeyboardEvent) => k.key === 'Escape' && stop()
       const stop = () => {

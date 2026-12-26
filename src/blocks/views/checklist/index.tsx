@@ -1,13 +1,16 @@
 import { itemProgress, progressColumn } from '../../columns/registry'
 import { Badges } from '../../columns/ui-registry'
 import { AddLine } from '../../../web/ui/fields'
-import { GroupHead } from '../../../web/ui/group-head'
+import { GroupHead, groupMenu } from '../../../web/ui/group-head'
 import { Plus } from '../../../web/ui/icons'
+import { itemMenu, useMenu } from '../../../web/ui/menu'
 import { SquareButton } from '../../../web/ui/squares'
 import type { View, ViewProps } from '../contract'
 
 function Checklist({ data, items, searching, actions, onOpen }: ViewProps) {
   const canTap = Boolean(progressColumn(data.columns))
+  const menu = useMenu()
+  const inGroup = (group: (typeof data.groups)[number]) => menu(() => groupMenu(group, !data.items.some((i) => i.groupId === group.id), data.groups.length === 1, actions))
   return (
     <div className="max-w-[980px] gap-x-10 md:columns-[340px] md:[column-count:2]">
       {data.groups.map((group) => {
@@ -15,11 +18,11 @@ function Checklist({ data, items, searching, actions, onOpen }: ViewProps) {
         if (searching && !rows.length) return null
         const states = rows.map((i) => itemProgress(data.columns, i))
         return (
-          <section key={group.id} aria-label={group.name} className="glass mb-4 break-inside-avoid px-4 pt-3 pb-3">
+          <section key={group.id} aria-label={group.name} onContextMenu={inGroup(group)} className="glass mb-4 break-inside-avoid px-4 pt-3 pb-3">
             <GroupHead group={group} states={states} canRemove={!searching && !rows.length && data.groups.length > 1} actions={actions} />
             <ul>
               {rows.map((item, n) => (
-                <li key={item.id} className="-ms-1.5 flex min-h-13 items-center gap-1.5 border-b border-line max-md:min-h-15">
+                <li key={item.id} onContextMenu={menu(() => itemMenu(item, actions, onOpen))} className="-ms-1.5 flex min-h-13 items-center gap-1.5 border-b border-line max-md:min-h-15">
                   <SquareButton size={30} state={states[n]!} name={item.name} onTap={canTap ? () => actions.tapSquare(item) : undefined} />
                   <button
                     type="button"

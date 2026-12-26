@@ -78,6 +78,10 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
+### Unreleased
+- Right-click (hold on a phone) a board, group, item, column or mini app to rename or delete it.
+- Boards have a ⋮ menu with Rename and Delete.
+
 ### 0.10.0
 - Export a builder chat to a file, or share it on Android.
 - The app builder shows what each answer really changed, and gives the AI one more try when nothing did.
