@@ -12,7 +12,7 @@ import { exportText } from '../../platform/export-file'
 import { Back, Close, Share } from '../../ui/icons'
 import { useIsPhone, useToast } from '../../ui/overlays'
 import { ItemPanel } from '../board/item-panel'
-import { exchange, forModel, rewind, transcript } from './chat'
+import { exchange, forModel, reviewOf, rewind, transcript, userMessage } from './chat'
 import { ChatMessages, Steps, type ChatActions } from './chat-messages'
 import { changesBetween, KeepSheet } from './keep-sheet'
 import { endRun, runOf, startRun, useRun, type Typed } from './runs'
@@ -59,6 +59,8 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
   const [busy, setBusy] = useState(false)
   const [quote, setQuote] = useState<string>()
   const [editing, setEditing] = useState<number>()
+  /** The answer that is being reviewed as not right. */
+  const [reviewing, setReviewing] = useState<number>()
   const [, tick] = useState(0)
   useEffect(() => {
     if (!working) return
@@ -85,16 +87,19 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
   const input = useRef<HTMLInputElement>(null)
 
   /** `at` asks again from that message on, replacing it and what came after. */
-  const send = (said: string, { at, replyTo }: { at?: number; replyTo?: string } = {}) => {
-    if (!said.trim() || runOf(key)?.working) return
+  const send = (said: string, { at, replyTo, review }: { at?: number; replyTo?: string; review?: Said['review'] } = {}) => {
+    // Asking a review again, edited or not, keeps it a review.
+    const reviewed = review ?? (at === undefined ? undefined : saved.chat[at]!.review)
+    if ((!said.trim() && !reviewed) || runOf(key)?.working) return
     const base = at === undefined ? saved : rewind(saved, at, Boolean(board))
-    const chat: Said[] = [...base.chat, { role: 'user', text: said.trim(), replyTo }]
+    const chat: Said[] = [...base.chat, userMessage(said, replyTo, reviewed)]
     const typed = { text, editing, quote }
     // Saved also for a rewind, so the answer has a draft to go to.
     update((s) => (at === undefined ? { ...s, chat } : s))
     setText('')
     setQuote(undefined)
     setEditing(undefined)
+    setReviewing(undefined)
     const before = { app: base.app, columns: base.columns, samples: base.items.filter((i) => i.id.startsWith('sample-')) }
     const about = { name: base.name, groupId: data.groups[0]!.id, wantSamples: !board && !base.app, custom: customScreens(), onBoard: Boolean(board) }
     void startRun(key, { pending: at === undefined ? undefined : chat, typed }, async (step, took, done) => {
@@ -119,8 +124,32 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
     giveBack(typed)
   }
 
+  const rate = (at: number, rating?: Said['rating']) => update((s) => ({ ...s, chat: s.chat.map((m, i) => (i === at ? { ...m, rating } : m)) }))
+  const endReview = () => {
+    if (reviewing === undefined) return
+    rate(reviewing)
+    setReviewing(undefined)
+    setText('')
+  }
+
   const on: ChatActions = {
+    good: (at) => {
+      if (reviewing === at) endReview()
+      rate(at, saved.chat[at]!.rating === 'good' ? undefined : 'good')
+    },
+    bad: (at) => {
+      if (reviewing === at) return endReview()
+      rate(at, 'bad')
+      if (editing !== undefined) setText('')
+      setEditing(undefined)
+      setQuote(undefined)
+      setReviewing(at)
+      input.current?.focus()
+    },
     reply: (at) => {
+      if (editing !== undefined) setText('')
+      setEditing(undefined)
+      setReviewing(undefined)
       setQuote(saved.chat[at]!.text)
       input.current?.focus()
     },
@@ -132,8 +161,10 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
           (error: Error) => toast({ text: `Could not copy (${error.message}).` }),
         ),
     edit: (at) => {
+      const { review, text } = saved.chat[at]!
+      setReviewing(undefined)
       setEditing(at)
-      setText(saved.chat[at]!.text)
+      setText(review ? (review.wanted ?? '') : text)
       setQuote(saved.chat[at]!.replyTo)
       input.current?.focus()
     },
@@ -144,12 +175,18 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
       const gone = saved.chat.slice(from, to)
       update((s) => ({ ...s, chat: [...s.chat.slice(0, from), ...s.chat.slice(to)] }))
       setEditing(undefined)
+      setReviewing(undefined)
       endRun(key)
       toast({ text: 'Removed from the chat. The app stays as it is.', undo: () => update((s) => ({ ...s, chat: [...s.chat.slice(0, from), ...gone, ...s.chat.slice(from)] })) })
     },
     undo: (at) => {
       const [from] = exchange(saved.chat, at)
-      setText(saved.chat[from]?.text ?? '')
+      const mine = saved.chat[from]
+      // An undone review is a review again, not a message of its own words.
+      const reviewed = mine?.review ? saved.chat.slice(0, from).findLastIndex((m) => m.role === 'assistant' && m.text === mine.review!.answered) : -1
+      setText((mine?.review ? mine.review.wanted : mine?.text) ?? '')
+      setReviewing(reviewed < 0 ? undefined : reviewed)
+      if (reviewed >= 0) setQuote(undefined)
       setEditing(undefined)
       endRun(key)
       update((s) => rewind(s, from, Boolean(board)))
@@ -192,7 +229,8 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
   useEffect(() => {
     // Braces matter: newer Chrome's scrollTo returns a promise, which React would call as a cleanup.
     list.current?.scrollTo({ top: list.current.scrollHeight })
-  }, [shown.length, working, problem, steps.length, tab])
+    // Reviewing the last answer opens a line that would cover its buttons.
+  }, [shown.length, working, problem, steps.length, tab, reviewing === shown.length - 1])
   const noModel = models.data?.length === 0
   const chat = (
     <section aria-label="Chat" className="glass flex min-h-0 flex-1 flex-col p-3 md:w-[360px] md:flex-none">
@@ -220,15 +258,16 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
         </p>
         {steps.length > 0 && <Steps steps={steps} title={working ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}, steps (${steps.length})` : `Steps (${steps.length})`} />}
       </div>
-      {(editing !== undefined || quote) && (
+      {(editing !== undefined || reviewing !== undefined || quote) && (
         <div className="flex items-center gap-2 border-t border-line pt-1 text-sm text-soft">
           <p dir="auto" className="line-clamp-2 min-w-0 flex-1">
-            {editing !== undefined ? 'Editing. Sending replaces this and what came after.' : `Replying to: ${quote}`}
+            {editing !== undefined ? 'Editing. Sending replaces this and what came after.' : reviewing !== undefined ? 'Say what you wanted, or just press Check.' : `Replying to: ${quote}`}
           </p>
           <button
             type="button"
             aria-label="Cancel"
             onClick={() => {
+              endReview()
               if (editing !== undefined) setText('')
               setEditing(undefined)
               setQuote(undefined)
@@ -244,17 +283,17 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
           className="flex gap-2"
           onSubmit={(e) => {
             e.preventDefault()
-            send(text, { at: editing, replyTo: quote })
+            send(text, { at: editing, replyTo: quote, review: reviewing === undefined ? undefined : reviewOf(saved.chat, reviewing) })
           }}
         >
-          <input ref={input} dir="auto" aria-label="Message" placeholder={existing || saved.chat.length ? 'Ask for a change' : 'Describe your app'} value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} className="h-12 min-w-0 flex-1 rounded-full bg-ink/8 px-4" />
+          <input ref={input} dir="auto" aria-label="Message" placeholder={reviewing !== undefined ? 'What did you want?' : existing || saved.chat.length ? 'Ask for a change' : 'Describe your app'} value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} className="h-12 min-w-0 flex-1 rounded-full bg-ink/8 px-4" />
           {working ? (
             <button type="button" onClick={stop} className="h-12 flex-none rounded-full border border-line px-4 font-semibold">
               Stop
             </button>
           ) : (
             <button type="submit" className="h-12 flex-none rounded-full bg-accent px-4 font-semibold text-on-accent">
-              Send
+              {reviewing === undefined ? 'Send' : 'Check'}
             </button>
           )}
         </form>

@@ -4,7 +4,7 @@ import { lanes, measure, narrow } from '../src/blocks/parts/data'
 import { desktopAi } from '../src/desktop/ai'
 import { progressColumn } from '../src/blocks/columns/registry'
 import type { BoardData, Column, Item } from '../src/shared/types'
-import { exchange, forModel, rewind, transcript } from '../src/web/features/builder/chat'
+import { exchange, forModel, NOT_RIGHT, reviewOf, rewind, transcript, userMessage } from '../src/web/features/builder/chat'
 import type { Saved } from '../src/web/features/builder/use-draft'
 import { endRun, runOf, startRun } from '../src/web/features/builder/runs'
 import { changed } from '../src/web/features/builder/changed'
@@ -382,7 +382,7 @@ describe('what really changed', () => {
 
   it('names the differences, and never loses one', () => {
     const before = whole()
-    expect(changed(before, whole(parts.slice(1)))).toEqual(['removed a Filters button'])
+    expect(changed(before, whole(parts.slice(1)))).toEqual(['removed a "Path" filter'])
     expect(changed(before, apply(before, said({ columns: [{ do: 'options', column: 'tags' }] }), 'g').draft)).toEqual([])
     expect(changed(before, { ...before, app: { ...before.app!, parts: [...before.app!.parts].reverse() } })).toEqual([])
     const row = (inside: string[]) => whole([...parts, { id: 'r', type: 'row', parts: inside }])
@@ -416,7 +416,7 @@ describe('what really changed', () => {
   it('asks once more when changes were sent and nothing changed', async () => {
     expect(await run(same, same)).toMatchObject({ requests: 2, changed: [] })
     const better = await run(same, fixed)
-    expect(better.changed).toEqual(['removed a Filters button'])
+    expect(better.changed).toEqual(['removed a "Path" filter'])
     expect(better.draft.app!.parts).toHaveLength(1)
     expect(await run(same)).toMatchObject({ requests: 2, say: 'ok', changed: [] })
     expect(await run(said({}))).toMatchObject({ requests: 1, changed: [] })
@@ -427,6 +427,17 @@ describe('what really changed', () => {
     expect(chat([]).map((m) => m.text)).toEqual(['Done', '[PixBoard: your last answer changed nothing in the app]\nand?'])
     expect(chat(['removed a button'])[1]!.text).toBe('[PixBoard: your last answer changed: removed a button]\nand?')
     expect(chat()[1]!.text).toBe('and?')
+    const good = forModel([{ role: 'assistant', text: 'Done', changed: [], rating: 'good' }, { role: 'user', text: 'and?' }])
+    expect(good[1]!.text).toBe('[PixBoard: your last answer changed nothing in the app. The person marked it as right]\nand?')
+  })
+
+  it('tells the model what a review is about, once', () => {
+    const done = [{ role: 'user' as const, text: 'filter by path' }, { role: 'assistant' as const, text: 'Done', changed: [] }]
+    const review = (typed: string) => forModel([...done, userMessage(typed, undefined, reviewOf(done, 1))])[2]!.text
+    expect(review('a button')).toContain('They had asked: "filter by path"\nYou answered: "Done"\nPixBoard compared the app: that answer changed nothing in the app.\nThey wanted instead: "a button"')
+    expect(review('a button')).not.toContain('[PixBoard')
+    expect(review('')).not.toContain('They wanted')
+    expect(userMessage(NOT_RIGHT, undefined, reviewOf(done, 1))).toMatchObject({ text: NOT_RIGHT, review: { wanted: undefined } })
   })
 })
 
@@ -434,8 +445,8 @@ describe('exporting a chat', () => {
   it('keeps the words, the steps and the app, and leaves out items and page code', () => {
     const app = { format: 1 as const, name: 'Path', screens: [{ id: 's', name: 'S', parts: ['h'] }], parts: [{ id: 'h', type: 'html' as const, about: 'a map', code: '<secret-page>' }] }
     const items = [{ id: 'i', groupId: 'g', name: 'My own item', notes: '', position: 'a0', values: {} }]
-    const text = transcript({ name: 'n', app, columns: [], items, boardId: 'b', appId: 'a', chat: [{ role: 'user', text: 'filter it', replyTo: 'done' }, { role: 'assistant', text: 'ok', took: 3, steps: [{ at: 1, text: 'Asking' }] }] }, { problem: 'It failed' })
-    for (const part of ['## You', '> done', 'filter it', '## AI', '- 1 s: Asking', 'It failed', '"about": "a map"']) expect(text).toContain(part)
+    const text = transcript({ name: 'n', app, columns: [], items, boardId: 'b', appId: 'a', chat: [{ role: 'user', text: 'filter it', replyTo: 'done' }, { role: 'assistant', text: 'ok', changed: ['added the list'], rating: 'bad', took: 3, steps: [{ at: 1, text: 'Asking' }] }] }, { problem: 'It failed' })
+    for (const part of ['## You', '> done', 'filter it', '## AI', 'Changed: added the list', 'Rated: not right', '- 1 s: Asking', 'It failed', '"about": "a map"']) expect(text).toContain(part)
     expect(text).not.toContain('<secret-page>')
     expect(text).not.toContain('My own item')
   })

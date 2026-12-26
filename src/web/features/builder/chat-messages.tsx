@@ -1,4 +1,4 @@
-import { Copy, Edit, Reply, Retry, Trash } from '../../ui/icons'
+import { Copy, Edit, Reply, Retry, ThumbDown, ThumbUp, Trash } from '../../ui/icons'
 import type { Said, Step } from './use-draft'
 
 /** What the request did, folded away. */
@@ -32,14 +32,16 @@ export interface ChatActions {
   again(at: number): void
   remove(at: number): void
   undo(at: number): void
+  good(at: number): void
+  bad(at: number): void
 }
 
 /** The conversation, with what can be done to each message under it. */
 export function ChatMessages({ chat, working, on }: { chat: Said[]; working: boolean; on: ChatActions }) {
   const undoable = chat.map((m) => Boolean(m.before)).lastIndexOf(true)
   const lastUser = chat.map((m) => m.role).lastIndexOf('user')
-  const action = (label: string, Icon: typeof Copy, run: () => void) => (
-    <button type="button" aria-label={label} title={label} disabled={working} onClick={run} className="grid size-9 place-items-center rounded-full text-soft hover:bg-ink/8 hover:text-ink disabled:opacity-40">
+  const action = (label: string, Icon: typeof Copy, run: () => void, pressed?: boolean) => (
+    <button type="button" aria-label={label} title={label} aria-pressed={pressed} disabled={working} onClick={run} className="aria-pressed:bg-ink aria-pressed:text-card grid size-9 place-items-center rounded-full text-soft not-aria-pressed:hover:bg-ink/8 not-aria-pressed:hover:text-ink disabled:opacity-40">
       <Icon size={17} />
     </button>
   )
@@ -65,12 +67,14 @@ export function ChatMessages({ chat, working, on }: { chat: Said[]; working: boo
             <p className="mt-1 rounded-full bg-ink/8 px-3 py-1.5 text-sm">Nothing in the app changed</p>
           ))}
         {m.steps && <Steps steps={m.steps} title={`Took ${m.took} s. Steps`} />}
-        <div className="flex items-center">
+        <div className="flex flex-wrap items-center">
           {action('Reply', Reply, () => on.reply(i))}
           {action('Copy', Copy, () => on.copy(i))}
           {mine && action('Edit', Edit, () => on.edit(i))}
           {i === lastUser && mine && action('Send again', Retry, () => on.again(i))}
           {!mine && i === chat.length - 1 && action('New answer', Retry, () => on.again(i - 1))}
+          {!mine && action('Good answer', ThumbUp, () => on.good(i), m.rating === 'good')}
+          {!mine && action('Not right', ThumbDown, () => on.bad(i), m.rating === 'bad')}
           {action('Delete', Trash, () => on.remove(i))}
           {i === undoable && (
             <button type="button" disabled={working} onClick={() => on.undo(i)} className="h-11 px-2 font-semibold underline disabled:opacity-40">

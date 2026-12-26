@@ -22,6 +22,10 @@ export interface Said extends Message {
   took?: number
   /** What this answer really changed. Older saved chats do not have it. */
   changed?: string[]
+  /** What the person thought of this answer. */
+  rating?: 'good' | 'bad'
+  /** This message reviews an earlier answer as not right. */
+  review?: { asked: string; answered: string; changed?: string[]; wanted?: string }
   /** The draft as it was before this answer, so it can be undone. */
   before?: { app: MiniApp | null; columns: Column[]; samples: Item[] }
 }

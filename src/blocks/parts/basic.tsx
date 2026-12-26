@@ -100,7 +100,7 @@ export function Switcher({ spec, data, groupBy, setGroupBy, part }: PartProps<'s
   const target = part(spec.for)
   const now = groupBy[spec.for] ?? (target?.type === 'cards' || target?.type === 'list' ? target.groupBy : undefined)
   return (
-    <div role="group" aria-label="Group by" className="glass flex flex-none gap-1 overflow-x-auto p-1">
+    <div role="group" aria-label="Group by" className="glass flex flex-none items-center gap-1 overflow-x-auto p-1">
       {spec.choices.map((id) => {
         const column = data.columns.find((c) => c.id === id)
         return (

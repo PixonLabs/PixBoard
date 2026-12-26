@@ -18,21 +18,55 @@ export function exchange(chat: Said[], at: number): [from: number, to: number] {
   return [from, chat[from]?.role === 'user' && chat[from + 1]?.role === 'assistant' ? from + 2 : from + 1]
 }
 
+/** What a review message says when the person typed nothing. */
+export const NOT_RIGHT = 'Not right. Check it against what I asked.'
+
+/** What a review of the answer at `at` is about. */
+export function reviewOf(chat: Said[], at: number): NonNullable<Said['review']> {
+  const mine = chat[exchange(chat, at)[0]]
+  // A review's own words may be only NOT_RIGHT: what it was about says more.
+  const asked = mine?.role === 'user' ? (mine.review ? (mine.review.wanted ?? mine.review.asked) : mine.text) : ''
+  return { asked, answered: chat[at]!.text, changed: chat[at]!.changed }
+}
+
+/** The person's message. In a review the typed words are what they wanted, and may be none. */
+export function userMessage(typed: string, replyTo?: string, review?: Said['review']): Said {
+  const text = typed.trim()
+  if (!review) return { role: 'user', text, replyTo }
+  const wanted = text === NOT_RIGHT ? undefined : text || undefined
+  return { role: 'user', text: wanted ?? NOT_RIGHT, review: { ...review, wanted } }
+}
+
+const didWords = (did: string[]) => `changed${did.length ? `: ${did.join(', ')}` : ' nothing in the app'}`
+
+const reviewWords = ({ asked, answered, changed, wanted }: NonNullable<Said['review']>) =>
+  [
+    'The person reviewed your answer and says it is not right.',
+    `They had asked: "${asked.slice(0, 500)}"`,
+    `You answered: "${answered.slice(0, 500)}"`,
+    ...(changed ? [`PixBoard compared the app: that answer ${didWords(changed)}.`] : []),
+    ...(wanted ? [`They wanted instead: "${wanted}"`] : []),
+    'Compare what they asked for with the app in <board> as it is now, point by point. Fix what is missing or wrong in this same answer, and say in one or two sentences what was wrong. If the parts cannot do it, say so plainly and name the closest thing.',
+  ].join('\n')
+
 /** What the model reads: a reply carries the words it answers, and after an answer, what that one really did. */
 export const forModel = (chat: Said[]): Message[] =>
-  chat.map(({ role, text, replyTo }, i) => {
-    const said = replyTo ? `About "${replyTo.slice(0, 500)}": ${text}` : text
+  chat.map(({ role, text, replyTo, review }, i) => {
+    const said = review ? reviewWords(review) : replyTo ? `About "${replyTo.slice(0, 500)}": ${text}` : text
     // In the person's message, not the answer: weak models copy what their own answers look like.
     const last = chat[i - 1]
-    const did = role === 'user' && last?.role === 'assistant' ? last.changed : undefined
-    const note = did ? `[PixBoard: your last answer changed${did.length ? `: ${did.join(', ')}` : ' nothing in the app'}]\n` : ''
-    return { role, text: note + said }
+    // A review of that very answer says it all itself.
+    if (role !== 'user' || last?.role !== 'assistant' || review?.answered === last.text) return { role, text: said }
+    const right = last.rating === 'good'
+    const did = last.changed && `your last answer ${didWords(last.changed)}`
+    const note = did ? `${did}${right ? '. The person marked it as right' : ''}` : right ? 'the person marked your last answer as right' : ''
+    return { role, text: note ? `[PixBoard: ${note}]\n${said}` : said }
   })
 
 /** The chat and the app it made, as a text to keep or send. No items and no keys. */
 export function transcript(s: Saved, now: { problem?: string; steps?: Step[] } = {}): string {
   const steps = (list: Step[] = []) => list.map((x) => `- ${x.at} s: ${x.text}`)
-  const said = s.chat.flatMap((m) => [`## ${m.role === 'user' ? 'You' : 'AI'}`, ...(m.replyTo ? [`> ${m.replyTo.replaceAll('\n', '\n> ')}`] : []), m.text, ...(m.took === undefined ? [] : [`Took ${m.took} s`, ...steps(m.steps)]), ''])
+  const said = s.chat.flatMap((m) => [`## ${m.role === 'user' ? 'You' : 'AI'}`, ...(m.replyTo ? [`> ${m.replyTo.replaceAll('\n', '\n> ')}`] : []), m.text, ...(m.changed ? [`Changed: ${m.changed.join(', ') || 'nothing in the app'}`] : []), ...(m.rating ? [`Rated: ${m.rating === 'good' ? 'good' : 'not right'}`] : []), ...(m.took === undefined ? [] : [`Took ${m.took} s`, ...steps(m.steps)]), ''])
   const app = s.app && { ...s.app, parts: s.app.parts.map((p) => (p.type === 'html' ? { ...p, code: undefined } : p)) }
   return [
     `# ${s.app?.name ?? s.name}`,
