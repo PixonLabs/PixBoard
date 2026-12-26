@@ -78,7 +78,7 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
-### Unreleased
+### 0.14.0
 - Settings is a short menu, and each part opens its own screen.
 - Each saved AI model folds to its name and model, and tapping it shows its buttons.
 - Things can be inside other things: a lesson in a course in a path, or a task in a chapter. Ask the builder for it.
