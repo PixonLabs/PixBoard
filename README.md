@@ -78,6 +78,9 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
+### 0.7.2
+- Linux downloads are now the .deb only. If you use the AppImage, download the .deb once. Your boards stay.
+
 ### 0.7.1
 - Linux has an installer (.deb). The AppImage now adds itself to the app menu, with the PixBoard icon.
 - On Linux and Windows the title bar is part of the app.
