@@ -303,3 +303,30 @@ describe('what models get wrong', () => {
     expect(steps).toHaveLength(3)
   })
 })
+
+describe('the shapes models send', () => {
+  it('reads bare strings, plain option names, nulls and settings that do not fit', () => {
+    const app = { name: 'Path', screens: [{ id: 's', name: 'S', parts: ['c'] }], parts: [{ id: 'c', type: 'cards', groupBy: 'course', fields: null }] }
+    const columns = [
+      'title',
+      { do: 'add', as: 'course', type: 'tag', name: 'Course' },
+      { type: 'tag', name: 'Level', as: 'level', options: ['Easy', 'Hard'] },
+      { do: 'add', as: 'price', type: 'money', name: 'Price', settings: { currency: 'shekel' } },
+    ]
+    const samples = [{ name: 'Lesson 1', values: { course: 'Maths', level: 'hard', price: '120' } }, 'Lesson 2']
+    const { draft } = apply({ app: null, columns: [], samples: [] }, JSON.stringify({ app, columns, samples }), 'g')
+    const [course, level, price] = draft.columns
+    expect(draft.columns).toHaveLength(3)
+    expect(course!.settings).toMatchObject({ options: [{ id: 'Maths', name: 'Maths', color: 0 }] })
+    expect(draft.samples[0]!.values).toEqual({ [course!.id]: 'Maths', [level!.id]: 'Hard', [price!.id]: { amount: 120, currency: 'ILS' } })
+    expect(draft.samples[1]!.name).toBe('Lesson 2')
+  })
+
+  it('keeps an option id when the list comes back as plain names', () => {
+    const column = { id: 'c1', type: 'tag', name: 'Course', position: 'a0', settings: { options: [{ id: 'x1', name: 'Maths', color: 0 }] } }
+    const draft = { app: null, columns: [column], samples: [] }
+    const changed = (change: object) => apply(draft, JSON.stringify({ columns: [change] }), 'g').draft.columns[0]!.settings
+    expect(changed({ do: 'options', column: 'c1', options: ['Maths', 'Art'] })).toMatchObject({ options: [{ id: 'x1' }, { id: 'Art' }] })
+    expect(changed({ do: 'options', column: 'c1' })).toEqual(column.settings)
+  })
+})

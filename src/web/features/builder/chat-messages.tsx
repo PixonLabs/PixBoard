@@ -5,7 +5,7 @@ import type { Said, Step } from './use-draft'
 export function Steps({ steps, title }: { steps: Step[]; title: string }) {
   return (
     <details
-      className="w-full text-sm text-soft"
+      className="w-full text-sm text-soft tabular-nums"
       onToggle={(e) => {
         if (e.currentTarget.open) e.currentTarget.scrollIntoView({ block: 'nearest' })
       }}
@@ -39,7 +39,7 @@ export function ChatMessages({ chat, working, on }: { chat: Said[]; working: boo
   const undoable = chat.map((m) => Boolean(m.before)).lastIndexOf(true)
   const lastUser = chat.map((m) => m.role).lastIndexOf('user')
   const action = (label: string, Icon: typeof Copy, run: () => void) => (
-    <button type="button" aria-label={label} title={label} disabled={working} onClick={run} className="grid size-11 place-items-center rounded-full text-soft hover:bg-ink/8 hover:text-ink disabled:opacity-40 md:size-9">
+    <button type="button" aria-label={label} title={label} disabled={working} onClick={run} className="grid size-9 place-items-center rounded-full text-soft hover:bg-ink/8 hover:text-ink disabled:opacity-40">
       <Icon size={17} />
     </button>
   )

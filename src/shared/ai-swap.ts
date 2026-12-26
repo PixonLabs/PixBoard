@@ -42,7 +42,9 @@ export async function ask(ai: AiNative, system: string, messages: Message[], swa
       last = `${model.name} ${reason(res.status)}.`
     } catch (error) {
       console.error(error)
-      last = `${model.name} did not answer: ${error instanceof Error ? error.message : String(error)}`
+      const said = error instanceof Error ? error.message : String(error)
+      // Linux and Windows wrap the reason in their own words.
+      last = `${model.name} did not answer: ${said.replace(/^Error invoking remote method '[^']*': /, '')}`
     }
     step?.(last)
     resting.set(model.id, now() + REST)

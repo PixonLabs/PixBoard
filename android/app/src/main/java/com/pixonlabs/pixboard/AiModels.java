@@ -223,7 +223,7 @@ public class AiModels extends Plugin {
                 http.setInstanceFollowRedirects(false);
                 http.setRequestMethod("POST");
                 http.setConnectTimeout(20000);
-                http.setReadTimeout(180000);
+                http.setReadTimeout(300000);
                 http.setDoOutput(true);
                 http.setRequestProperty("content-type", "application/json");
                 String key = m.getString("key");

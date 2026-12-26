@@ -7,6 +7,7 @@ import { AiError, ask } from '../../../shared/ai-swap'
 import { miniApp, type MiniApp } from '../../../shared/mini-app'
 import { positionAfter } from '../../../shared/position'
 import type { Column, Item } from '../../../shared/types'
+import { tolerate } from './tolerate'
 
 const answer = z.object({
   say: z.string().max(2000),
@@ -32,7 +33,7 @@ Answer with one JSON object and nothing else:
 {"say": string, "app": App | null, "columns": Change[], "samples": Sample[]}
 - say: one to three plain sentences for the person, in their language.
 - app: the WHOLE app after the change. null when nothing in the parts can do what was asked; say what is missing and the closest thing.
-- columns: changes to the board's columns:
+- columns: changes to the board's columns, each one an object (never a bare string):
   {"do":"add","as":"new_price","type":"money","name":"Price","settings":{...}}  then use "new_price" as the column id in the app and samples.
   {"do":"options","column":id,"settings":{"options":[...]}}  the whole option list of a tag or tags column. Keep existing option ids.
   {"do":"rename","column":id,"name":string}  {"do":"remove","column":id}  (the person confirms these)
@@ -61,9 +62,19 @@ export interface Draft {
 const settingsFor = (type: string, settings: unknown) => {
   const found = findColumnType(type)
   if (!found) throw new Error(`There is no column type "${type}"`)
+  // Settings that do not fit are not worth another round: the column starts with its own.
   const parsed = found.settings.safeParse(settings ?? found.defaultSettings)
-  if (!parsed.success) throw new Error(`Those settings do not fit a ${type} column: ${parsed.error.issues[0]?.message}`)
-  return parsed.data
+  return parsed.success ? parsed.data : found.defaultSettings
+}
+
+type Named = { options?: { id: string; name: string }[] }
+
+/** An option that keeps its name keeps its id, so the items that have it do not lose it. */
+function keepIds(before: unknown, after: unknown) {
+  const old = (before as Named).options
+  const next = after as Named
+  if (!old || !next.options) return after
+  return { ...next, options: next.options.map((o) => ({ ...o, id: old.find((x) => x.id === o.id)?.id ?? old.find((x) => x.name === o.name)?.id ?? o.id })) }
 }
 
 /** The first {...} in the text. Some models wrap their JSON in words or a code fence. */
@@ -83,7 +94,7 @@ function renamed(node: unknown, ids: Map<string, string>, key = ''): unknown {
 /** What the draft becomes. Throws with a reason the model can act on. */
 export function apply(draft: Draft, text: string, groupId: string): { draft: Draft; say: string } {
   // New columns get real ids everywhere they are named.
-  const said = answer.parse(jsonIn(text))
+  const said = answer.parse(tolerate(jsonIn(text)))
   const ids = new Map<string, string>()
   for (const c of said.columns) {
     if (c.do !== 'add') continue
@@ -103,7 +114,12 @@ export function apply(draft: Draft, text: string, groupId: string): { draft: Dra
     if (at < 0) throw new Error(`There is no column "${c.column}"`)
     if (c.do === 'remove') columns.splice(at, 1)
     else if (c.do === 'rename') columns[at] = { ...columns[at]!, name: c.name }
-    else columns[at] = { ...columns[at]!, settings: settingsFor(columns[at]!.type, c.settings) }
+    else {
+      const { type, settings } = columns[at]!
+      const next = findColumnType(type)!.settings.safeParse(c.settings)
+      // Settings that do not fit change nothing.
+      if (next.success) columns[at] = { ...columns[at]!, settings: keepIds(settings, next.data) }
+    }
   }
 
   let app = draft.app
@@ -118,8 +134,12 @@ export function apply(draft: Draft, text: string, groupId: string): { draft: Dra
     const values: Record<string, unknown> = {}
     for (const [id, value] of Object.entries(s.values)) {
       const column = columns.find((c) => c.id === id)
-      const clean = column && findColumnType(column.type)?.value(column.settings).safeParse(value)
-      if (clean?.success) values[id] = clean.data
+      const type = column && findColumnType(column.type)
+      if (!type) continue
+      const clean = type.value(column.settings).safeParse(value)
+      // Else read it as typed text: an option by its name, a price as a plain number.
+      const read = clean.success ? clean.data : type.fromText(String(value), column.settings)
+      if (read !== null) values[id] = read
     }
     const item: Item = { id: `sample-${crypto.randomUUID()}`, groupId, name: s.name, notes: '', position, values }
     position = positionAfter([item])

@@ -234,11 +234,10 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
           )
         )}
         <ChatMessages chat={shown} working={working} on={on} />
-        <p role="status" className="text-soft empty:hidden">
+        <p role="status" className="text-sm text-soft empty:hidden">
           {working ? (steps.at(-1)?.text ?? 'Working…') : unanswered ? 'No answer came. Send it again, or edit it.' : problem}
         </p>
-        {working && <p className="text-2xl font-semibold tabular-nums">{`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`}</p>}
-        {steps.length > 0 && <Steps steps={steps} title={`Steps (${steps.length})`} />}
+        {steps.length > 0 && <Steps steps={steps} title={working ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}, steps (${steps.length})` : `Steps (${steps.length})`} />}
       </div>
       {(editing !== undefined || quote) && (
         <div className="flex items-center gap-2 border-t border-line pt-1 text-sm text-soft">

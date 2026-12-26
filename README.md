@@ -78,6 +78,11 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
+### Unreleased
+- The app builder accepts many more shapes of answer from AI models.
+- A smaller timer and tighter chat buttons.
+- A slow model gets 5 minutes to answer, not 3.
+
 ### 0.8.2
 - In the app builder's chat you can reply to, copy, edit and delete messages, send one again and ask for a new answer.
 - The chat shows a timer and the steps of each request, and says when a message got no answer.

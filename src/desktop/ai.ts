@@ -40,7 +40,7 @@ export function desktopAi({ fetch, store }: Settings): AiNative {
           : m.provider === 'google'
             ? { 'x-goog-api-key': m.key }
             : { authorization: `Bearer ${m.key}` }
-      const res = await fetch(m.url + path, { method: 'POST', headers: { 'content-type': 'application/json', ...auth }, body, redirect: 'error', signal: AbortSignal.timeout(180_000) })
+      const res = await fetch(m.url + path, { method: 'POST', headers: { 'content-type': 'application/json', ...auth }, body, redirect: 'error', signal: AbortSignal.timeout(300_000) })
       return { status: res.status, text: await res.text() }
     },
   }
