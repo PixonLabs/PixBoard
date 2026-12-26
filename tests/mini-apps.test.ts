@@ -288,6 +288,22 @@ describe('chat actions', () => {
 describe('what models get wrong', () => {
   const empty = { app: null, columns: [], samples: [] }
 
+  it('changes a column that is added a second time, and reads plain stage names as stages', () => {
+    const types = { options: [{ id: 'path', name: 'Path' }, { id: 'course', name: 'Course', inside: 'path' }] }
+    const add = (stages: string[]) => [
+      { do: 'add', as: 'h', type: 'level', name: 'Hierarchy', settings: types },
+      { do: 'add', as: 'p', type: 'tag', name: 'Progress', settings: { options: stages } },
+    ]
+    const app = { name: 'Path', screens: [{ id: 's', name: 'S', parts: ['c'] }], parts: [{ id: 'c', type: 'cards', groupBy: 'p', children: true }] }
+    const first = apply(empty, JSON.stringify({ app, columns: add(['To do', 'Working', 'Done']) }), 'g').draft
+    expect(progressColumn(first.columns)?.name).toBe('Progress')
+    const next = apply(first, JSON.stringify({ app, columns: add(['to do', 'working on', 'done']) }), 'g').draft
+    expect(next.columns.map((c) => c.id)).toEqual(first.columns.map((c) => c.id))
+    expect(next.app!.parts[0]).toMatchObject({ groupBy: first.columns[1]!.id })
+    // The ids stay, so no item loses its stage.
+    expect((next.columns[1]!.settings as { options: object[] }).options).toMatchObject([{ id: 'To do', name: 'to do', progress: 'todo' }, { id: 'Working', name: 'working on', progress: 'doing' }, { id: 'Done', name: 'done', progress: 'done' }])
+  })
+
   it('takes any name for a new column, and changes it only where a column is named', () => {
     const app = { format: 1, name: 'Path', screens: [{ id: 's', name: 'S', parts: ['status'] }], parts: [{ id: 'status', type: 'cards', groupBy: 'status' }] }
     const out = apply(empty, JSON.stringify({ say: 'ok', app, columns: [{ do: 'add', as: 'status', type: 'status', name: 'Progress' }], samples: [{ name: 'a', values: { status: 'done' } }] }), 'g')

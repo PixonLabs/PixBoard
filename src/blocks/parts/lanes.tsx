@@ -84,7 +84,8 @@ export function Cards(screen: PartProps<'cards'>) {
   const box = useDrop(screen, by)
   if (!by) return <Missing />
   const fields = chosen(screen, spec.id, spec.fields)
-  const total = spec.total && data.columns.find((c) => c.id === spec.total!.column)
+  // A count is already the number in the lane's title.
+  const total = spec.total && spec.total.measure !== 'count' ? data.columns.find((c) => c.id === spec.total!.column) : undefined
   return (
     <div ref={box} className="flex gap-3 overflow-x-auto p-1.5 pb-2">
       {visible(screen, spec.id, by, lanes(by, items, { all: data.items, only: spec.only })).map((lane) => (

@@ -9,3 +9,4 @@
 - Before giving Naor a web link I cannot open, take the exact URL from the deployment. Cause: gave the Pages link in lowercase, and Pages paths are case-sensitive.
 - A vague layout ask ("fill the gap"): show one mockup of the reading before building it. Cause: filled a wide Settings with extra columns; Naor wanted it centred and bigger.
 - Electron denies every browser permission main.ts does not list. A screen feature that needs one (clipboard) must be added there and tried in Electron. Cause: Copy failed only in the Linux and Windows apps.
+- Test the builder with a follow-up request too, not only the first. Cause: a second turn re-added columns and lost stages, and only the first answer was tested.

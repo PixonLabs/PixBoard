@@ -5,6 +5,8 @@ type Loose = Record<string, unknown>
 const isObject = (x: unknown): x is Loose => typeof x === 'object' && x !== null && !Array.isArray(x)
 const list = (x: unknown): unknown[] => (Array.isArray(x) ? x : [])
 const STAGES = ['todo', 'doing', 'stuck', 'done']
+const WORDS: Record<string, string> = { todo: 'todo', notstarted: 'todo', doing: 'doing', working: 'doing', workingon: 'doing', workingonit: 'doing', inprogress: 'doing', stuck: 'stuck', blocked: 'stuck', done: 'done', completed: 'done', finished: 'done' }
+const stageOf = (o: Loose) => [o.name, o.id].map((w) => WORDS[String(w).toLowerCase().replace(/[^a-z]/g, '')]).find(Boolean)
 
 /** Leaves out every null, which models write for "no value", and "$schema" keys copied from the format. */
 const noNulls = (x: unknown): unknown =>
@@ -34,6 +36,8 @@ function options(words: unknown[]) {
     const into = o.inside as string | undefined
     if (into && !found.has(into)) o.inside = list.find((x) => String(x.name).toLowerCase() === into.toLowerCase())?.id ?? into
   }
+  // "To do, Working, Done" sent without "progress" would track nothing: no squares, no "2 of 5 done".
+  if (!list.some((o) => o.progress) && list.every(stageOf) && list.some((o) => stageOf(o) === 'done')) for (const o of list) o.progress = stageOf(o)
   return { options: list }
 }
 
