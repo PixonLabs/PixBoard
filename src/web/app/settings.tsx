@@ -169,7 +169,7 @@ function Row({ to, title, children }: { to: string; title: string; children: Rea
     <Link href={to} className="glass flex min-h-[76px] items-center gap-3 px-[22px] py-3 max-md:px-[18px]">
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="text-[19px] font-semibold">{title}</span>
-        <span className="truncate text-soft">{children}</span>
+        <span className="text-soft wrap-anywhere">{children}</span>
       </span>
       <span aria-hidden className="rotate-180 text-soft rtl:rotate-0">
         <Back size={20} />
