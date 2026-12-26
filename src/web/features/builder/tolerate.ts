@@ -36,7 +36,23 @@ function unschema(data: Loose): Loose {
   return { ...data, app: app.properties, columns: data.columns ?? app.columns, samples: data.samples ?? app.samples }
 }
 
-export function tolerate(answer: unknown): unknown {
+/** A part sent as its JSON in a string, or, when it did not change, as its bare id. */
+function wholeParts(parts: unknown[], before: Loose[]) {
+  const sent = new Set(parts.filter(isObject).map((p) => p.id))
+  return parts.flatMap((p) => {
+    if (typeof p !== 'string') return [p]
+    try {
+      const read: unknown = JSON.parse(p)
+      if (isObject(read)) return [noNulls(read)]
+    } catch {
+      // Not JSON: an id.
+    }
+    // Named twice: the whole one is enough.
+    return sent.has(p) ? [] : [before.find((x) => x.id === p) ?? p]
+  })
+}
+
+export function tolerate(answer: unknown, before: Loose[] = []): unknown {
   if (!isObject(answer)) return answer
   const data = unschema(noNulls(answer) as Loose)
   const samples = list(data.samples)
@@ -58,6 +74,8 @@ export function tolerate(answer: unknown): unknown {
       return c
     })
     .filter((c) => c.do !== 'options' || c.settings !== undefined)
-  const app = isObject(data.app) ? { format: 1, ...data.app } : data.app
+  const app = isObject(data.app)
+    ? { format: 1, ...data.app, ...(Array.isArray(data.app.parts) && { parts: wholeParts(data.app.parts, before) }) }
+    : data.app
   return { ...data, say: data.say ?? '', app, columns, samples }
 }

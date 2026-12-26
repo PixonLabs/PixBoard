@@ -507,3 +507,19 @@ describe('ratings remembered between apps', () => {
     expect(systemPrompt('b', [], null)).not.toContain('<ratings>')
   })
 })
+
+describe('answers that name things loosely', () => {
+  const draft = { app: null, columns: [stage, column('c1', 'text', {}, 'Course')], samples: [] }
+  const said = (body: object) => apply(draft, JSON.stringify(body), 'g').draft
+  it('takes a column by its name, and options for a missing one as a new column', () => {
+    expect(said({ columns: [{ do: 'rename', column: 'course', name: 'Class' }] }).columns[1]!.name).toBe('Class')
+    const made = said({ app: app([{ id: 'l', type: 'cards', groupBy: 'level' }]), columns: [{ do: 'options', column: 'level', settings: { options: ['A', 'B'] } }] })
+    expect(made.columns[2]).toMatchObject({ type: 'tag', name: 'level' })
+    expect(made.app!.parts[0]).toMatchObject({ groupBy: made.columns[2]!.id })
+  })
+  it('takes an unchanged part by its id, or written as a string', () => {
+    const first = said({ app: app([{ id: 'l', type: 'cards', groupBy: 'Stage' }]) })
+    const next = apply(first, JSON.stringify({ app: { ...app([{ id: 'l', type: 'cards' }, { id: 's', type: 'search' }]), parts: ['l', JSON.stringify({ id: 's', type: 'search' })] } }), 'g').draft
+    expect(next.app!.parts).toMatchObject([{ id: 'l', groupBy: 'stage' }, { id: 's' }])
+  })
+})

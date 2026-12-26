@@ -34,7 +34,7 @@ An app is a screen for one job on top of one board. The items live in the board;
 Answer with one JSON object and nothing else:
 {"say": string, "app": App | null, "columns": Change[], "samples": Sample[]}
 - say: one to three plain sentences for the person, in their language.
-- app: the WHOLE app after the change. null when nothing in the parts can do what was asked; say what is missing and the closest thing.
+- app: the WHOLE app after the change, every part written out in full (never only its id, also when it did not change). null when nothing in the parts can do what was asked; say what is missing and the closest thing.
 - columns: changes to the board's columns, each one an object (never a bare string):
   {"do":"add","as":"new_price","type":"money","name":"Price","settings":{...}}  then use "new_price" as the column id in the app and samples.
   {"do":"options","column":id,"settings":{"options":[...]}}  the whole option list of a tag or tags column. Keep existing option ids.
@@ -123,24 +123,36 @@ const jsonIn = (text: string) => JSON.parse(text.slice(text.indexOf('{'), text.l
 // The fields of an answer that name a column.
 const REFS = new Set(['as', 'column', 'groupBy', 'date', 'colorBy', 'times', 'fields', 'columns', 'choices'])
 
+const idOf = (ids: Map<string, string>, word: string) => ids.get(word) ?? ids.get(word.toLowerCase()) ?? word
+
 /** Puts the real id wherever a new column is named. Models make up all kinds of names, so only those fields change. */
 function renamed(node: unknown, ids: Map<string, string>, key = ''): unknown {
-  if (typeof node === 'string') return REFS.has(key) ? (ids.get(node) ?? node) : node
+  if (typeof node === 'string') return REFS.has(key) ? idOf(ids, node) : node
   if (Array.isArray(node)) return node.map((x) => renamed(x, ids, key))
   if (!node || typeof node !== 'object') return node
-  return Object.fromEntries(Object.entries(node).map(([k, v]) => [key === 'values' ? (ids.get(k) ?? k) : k, renamed(v, ids, k)]))
+  return Object.fromEntries(Object.entries(node).map(([k, v]) => [key === 'values' ? idOf(ids, k) : k, renamed(v, ids, k)]))
 }
 
 /** What the draft becomes, and whether the answer sent app or column changes. Throws with a reason the model can act on. */
 export function apply(draft: Draft, text: string, groupId: string, custom = false): { draft: Draft; say: string; sent: boolean } {
   // New columns get real ids everywhere they are named.
-  const said = answer.parse(tolerate(jsonIn(text)))
-  const ids = new Map<string, string>()
+  const said = answer.parse(tolerate(jsonIn(text), draft.app?.parts))
+  // Models often name a column of the board by its name instead of its id.
+  const ids = new Map<string, string>(draft.columns.map((c) => [c.name.toLowerCase(), c.id]))
+  for (const c of draft.columns) ids.set(c.id, c.id)
+  const added = new Set<string>()
   for (const c of said.columns) {
     if (c.do !== 'add') continue
-    if (ids.has(c.as)) throw new Error(`Two new columns are both called "${c.as}"`)
+    if (added.has(c.as)) throw new Error(`Two new columns are both called "${c.as}"`)
+    added.add(c.as)
     ids.set(c.as, crypto.randomUUID())
   }
+  // Options for a column that is not there: the model means a new list column of that name.
+  said.columns = said.columns.map((c) => {
+    if (c.do !== 'options' || idOf(ids, c.column) !== c.column || draft.columns.some((x) => x.id === c.column) || added.has(c.column)) return c
+    ids.set(c.column, crypto.randomUUID())
+    return { do: 'add', as: c.column, type: 'tag', name: c.column.slice(0, 80), settings: c.settings }
+  })
   const data = answer.parse(renamed(said, ids))
 
   let columns = [...draft.columns]

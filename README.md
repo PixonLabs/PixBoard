@@ -78,6 +78,9 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
+### Unreleased
+- The builder copes with more of what models send: unchanged parts named by id, and columns named by their name.
+
 ### 0.12.0
 - The app builder remembers how you rated its answers and uses it in your next apps. Settings shows what it remembers, and you can forget it.
 - On Linux, the next update no longer fails with "pkexec must be setuid root" after PixBoard restarted itself to update. If you see that now, close PixBoard, open it again and update.
