@@ -78,6 +78,10 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
+### Unreleased
+- When the AI fails, the builder says what happened to every model, tries a busy one once more, and asks again for a shorter answer when one is cut off.
+- An answer with an extra "$schema" line is no longer refused.
+
 ### 0.12.1
 - The builder copes with more of what models send: unchanged parts named by id, and columns named by their name.
 

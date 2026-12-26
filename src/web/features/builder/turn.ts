@@ -78,7 +78,8 @@ function formatFor(custom: boolean) {
   const parts = schema.properties.parts.items
   parts.oneOf = parts.oneOf.filter((p) => custom || p.properties.type.const !== 'html')
   for (const p of parts.oneOf) delete p.properties.code
-  return JSON.stringify(schema)
+  // Models copy the schema's own marker into the app.
+  return JSON.stringify({ ...schema, $schema: undefined })
 }
 
 export function systemPrompt(boardName: string, columns: Column[], app: MiniApp | null, custom = false, lessons: string[] = []): string {

@@ -6,9 +6,9 @@ const isObject = (x: unknown): x is Loose => typeof x === 'object' && x !== null
 const list = (x: unknown): unknown[] => (Array.isArray(x) ? x : [])
 const STAGES = ['todo', 'doing', 'stuck', 'done']
 
-/** Leaves out every null: models write it for "no value". */
+/** Leaves out every null, which models write for "no value", and "$schema" keys copied from the format. */
 const noNulls = (x: unknown): unknown =>
-  Array.isArray(x) ? x.map(noNulls) : isObject(x) ? Object.fromEntries(Object.entries(x).flatMap(([k, v]) => (v === null ? [] : [[k, noNulls(v)]]))) : x
+  Array.isArray(x) ? x.map(noNulls) : isObject(x) ? Object.fromEntries(Object.entries(x).flatMap(([k, v]) => (v === null || k === '$schema' ? [] : [[k, noNulls(v)]]))) : x
 
 /** Tag options: as objects or plain names, under `settings` or beside it. Else the words in `used`. */
 function given(change: Loose) {

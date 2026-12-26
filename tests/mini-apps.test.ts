@@ -107,10 +107,10 @@ describe('AI keys and swap', () => {
   })
   it('falls back to the next model and rests the failed one', async () => {
     sent.length = 0
-    expect(await ask(ai as AiNative, 's', [{ role: 'user', text: 'hi' }], true)).toBe('ok')
-    expect(await ask(ai as AiNative, 's', [{ role: 'user', text: 'hi' }], true)).toBe('ok')
-    expect(sent.map((s) => new URL(s.url).host)).toEqual(['down.example', 'up.example', 'up.example'])
-    expect(sent[1]!.headers.authorization).toBe('Bearer secret-2')
+    expect(await ask(ai as AiNative, 's', [{ role: 'user', text: 'hi' }], true, { pause: 0 })).toBe('ok')
+    expect(await ask(ai as AiNative, 's', [{ role: 'user', text: 'hi' }], true, { pause: 0 })).toBe('ok')
+    expect(sent.map((s) => new URL(s.url).host)).toEqual(['down.example', 'down.example', 'up.example', 'up.example'])
+    expect(sent[2]!.headers.authorization).toBe('Bearer secret-2')
   })
 })
 
@@ -303,7 +303,8 @@ describe('what models get wrong', () => {
     await expect(ask(ai, 's', [{ role: 'user', text: 'hi' }], false, { json: true, step: (t) => steps.push(t) })).rejects.toThrow('cut off')
     expect(bodies[0]).toContain('"thinkingLevel":"low"')
     expect(bodies[1]).not.toContain('generationConfig')
-    expect(steps).toHaveLength(3)
+    expect(bodies[2]).toContain('much shorter')
+    expect(steps).toHaveLength(4)
   })
 })
 
@@ -521,5 +522,24 @@ describe('answers that name things loosely', () => {
     const first = said({ app: app([{ id: 'l', type: 'cards', groupBy: 'Stage' }]) })
     const next = apply(first, JSON.stringify({ app: { ...app([{ id: 'l', type: 'cards' }, { id: 's', type: 'search' }]), parts: ['l', JSON.stringify({ id: 's', type: 'search' })] } }), 'g').draft
     expect(next.app!.parts).toMatchObject([{ id: 'l', groupBy: 'stage' }, { id: 's' }])
+  })
+})
+
+describe('when a model cannot answer', () => {
+  const ok = (content: string, finish_reason = 'stop') => ({ status: 200, text: JSON.stringify({ choices: [{ message: { content }, finish_reason }] }) })
+  const fake = (replies: { status: number; text: string }[]) => {
+    const models = ['one', 'two'].map((id) => ({ id: `late-${id}`, name: id, provider: 'openai' as const, model: id, url: 'https://x' }))
+    return { list: async () => models, post: async () => replies.shift()! } as unknown as AiNative
+  }
+  const down = { status: 503, text: '' }
+  it('tries a busy one again and asks for less after a cut answer', async () => {
+    expect(await ask(fake([down, ok('{"a"', 'length'), ok('yes')]), 's', [], true, { pause: 0 })).toBe('yes')
+  })
+  it('names every model that failed', async () => {
+    await expect(ask(fake([{ status: 429, text: '' }, down, down]), 's', [], true, { pause: 0 })).rejects.toThrow('one is rate limited. two is down.')
+  })
+  it('ignores a copied $schema', () => {
+    const out = apply({ app: null, columns: [stage], samples: [] }, JSON.stringify({ app: { $schema: 'x', ...app([{ id: 'l', type: 'cards', groupBy: 'stage' }]) } }), 'g')
+    expect(out.draft.app!.name).toBe('Shop')
   })
 })

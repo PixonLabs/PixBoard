@@ -1,4 +1,4 @@
-import { fromResponse, toRequest, type AiNative, type Message, type SavedModel } from './ai'
+import { CutOff, fromResponse, toRequest, type AiNative, type Message, type SavedModel } from './ai'
 
 export class AiError extends Error {}
 
@@ -11,45 +11,89 @@ export const restingFor = (id: string, now = Date.now()) => Math.max(0, Math.cei
 const reason = (status: number) =>
   status === 401 || status === 403 ? 'refused the key' : status === 429 ? 'is rate limited' : status >= 500 ? 'is down' : `refused the request (${status})`
 
+/** The service's own words for why it refused, when it gave any. */
+function said(text: string): string {
+  try {
+    return String(JSON.parse(text).error?.message ?? '').slice(0, 200)
+  } catch {
+    // Not JSON: the status has to do.
+    return ''
+  }
+}
+
+const SHORTER = '\nYour last answer was cut off because it was too long. Answer again, much shorter: compact JSON, short texts, at most three samples.'
+
 export interface Asking {
   /** The answer must be one JSON object. */
   json?: boolean
   /** Told what is happening, in words for the person. */
   step?(text: string): void
   now?(): number
+  /** How long to wait before asking a service that is down once more. */
+  pause?: number
 }
 
 /** Asks the model in use, and with swap on the next one when it cannot answer. */
-export async function ask(ai: AiNative, system: string, messages: Message[], swap: boolean, { json, step, now = Date.now }: Asking = {}): Promise<string> {
+export async function ask(ai: AiNative, system: string, messages: Message[], swap: boolean, { json, step, now = Date.now, pause = 3000 }: Asking = {}): Promise<string> {
   const all = await ai.list()
   if (!all.length) throw new AiError('Add an AI model first.')
   const ready = all.filter((m) => (resting.get(m.id) ?? 0) <= now())
   const queue = swap ? (ready.length ? ready : all) : all.slice(0, 1)
-  let last = ''
+  // Every model that could not answer, so the person sees more than the last one.
+  const failed: string[] = []
   for (const model of queue) {
+    const fail = (text: string) => {
+      failed.push(text)
+      step?.(text)
+    }
     try {
       step?.(`Asking ${model.name} (${model.model})`)
-      const post = (extras?: boolean) => {
-        const { path, body } = toRequest(model, system, messages, extras)
-        return ai.post(model.id, path, body)
+      let extras = json
+      let note = ''
+      for (let attempt = 1; ; attempt++) {
+        const post = () => {
+          const { path, body } = toRequest(model, system + note, messages, extras)
+          return ai.post(model.id, path, body)
+        }
+        let res = await post()
+        if (extras && res.status === 400) {
+          step?.(`${model.name} refused the settings. Asking without them`)
+          extras = false
+          res = await post()
+        }
+        if (res.status >= 200 && res.status < 300) {
+          try {
+            const answer = fromResponse(model.provider, res.text)
+            resting.delete(model.id)
+            return answer
+          } catch (error) {
+            if (attempt > 1 || !(error instanceof CutOff)) throw error
+            step?.(`${model.name}’s answer was too long. Asking for a shorter one`)
+            note = SHORTER
+            continue
+          }
+        }
+        console.error(`${model.name} (${model.model}) ${res.status}: ${said(res.text)}`)
+        // Busy services are often back in seconds.
+        if (res.status >= 500 && attempt === 1) {
+          step?.(`${model.name} is down. Trying once more`)
+          await new Promise((done) => setTimeout(done, pause))
+          continue
+        }
+        resting.set(model.id, now() + REST)
+        fail(`${model.name} ${reason(res.status)}.`)
+        break
       }
-      let res = await post(json)
-      if (json && res.status === 400) {
-        step?.(`${model.name} refused the settings. Asking without them`)
-        res = await post()
-      }
-      if (res.status >= 200 && res.status < 300) return fromResponse(model.provider, res.text)
-      last = `${model.name} ${reason(res.status)}.`
     } catch (error) {
       console.error(error)
-      const said = error instanceof Error ? error.message : String(error)
+      const why = error instanceof Error ? error.message : String(error)
+      // A long answer says nothing about the service: the model is not rested for it.
+      if (!(error instanceof CutOff)) resting.set(model.id, now() + REST)
       // Linux and Windows wrap the reason in their own words.
-      last = `${model.name} did not answer: ${said.replace(/^Error invoking remote method '[^']*': /, '')}`
+      fail(`${model.name} did not answer: ${why.replace(/^Error invoking remote method '[^']*': /, '')}`)
     }
-    step?.(last)
-    resting.set(model.id, now() + REST)
   }
-  throw new AiError(last)
+  throw new AiError(failed.join(' '))
 }
 
 /** One short question to one model. Always ends with a line to show, with the service's own reason when it has one. */
@@ -60,13 +104,7 @@ export async function testModel(ai: AiNative, model: SavedModel, wait = 60_000):
     const { path, body } = toRequest(model, 'Answer with one word.', [{ role: 'user', text: 'Say ok' }])
     const res = await Promise.race([ai.post(model.id, path, body), late])
     if (res.status >= 200 && res.status < 300) return 'It answers.'
-    let why = ''
-    try {
-      why = JSON.parse(res.text).error?.message ?? ''
-    } catch {
-      // Not JSON: the status has to do.
-    }
-    return `It refused (${res.status}). ${why.slice(0, 200)}`.trim()
+    return `It refused (${res.status}). ${said(res.text)}`.trim()
   } catch (error) {
     return `Failed: ${error instanceof Error ? error.message : String(error)}`
   } finally {
