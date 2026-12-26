@@ -78,8 +78,10 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
-### Unreleased
+### 0.10.0
 - Export a builder chat to a file, or share it on Android.
+- The app builder shows what each answer really changed, and gives the AI one more try when nothing did.
+- You can rate an answer: "Not right" makes the AI compare what you asked for with the app and fix it.
 - Filtering a mini app by the column its lanes show now hides the other lanes, and a filter on one column is named after it.
 - Add items from the kanban, in any lane.
 - The item panel has a Save button, and long item names wrap instead of being cut off.
