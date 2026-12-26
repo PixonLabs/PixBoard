@@ -78,6 +78,12 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
+### 0.14.1
+- Asking the builder to change a column no longer adds a second copy of it, which left screens empty.
+- "To do, Working, Done" now counts as progress: cards get status squares and "1 of 2 done".
+- Renaming the stages keeps each item where it was.
+- A kanban lane no longer shows its count twice.
+
 ### 0.14.0
 - Settings is a short menu, and each part opens its own screen.
 - Each saved AI model folds to its name and model, and tapping it shows its buttons.
