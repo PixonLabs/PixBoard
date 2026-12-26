@@ -17,5 +17,5 @@
 - [ ] 3. Mini apps: describe an app in a chat and see it live. See [SPEC-mini-apps.md](SPEC-mini-apps.md)
   - [x] 3.1 Parts, checked with a local test app that is not committed
   - [x] 3.2 Builder: AI keys, chat, preview, Keep
-  - [ ] 3.3 Calendar, chart, filters, show/hide, trash
+  - [x] 3.3 Calendar, chart, filters, show/hide, trash
   - [ ] 3.4 Import, export and currency rates

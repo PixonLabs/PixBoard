@@ -8,6 +8,13 @@ export interface BoardActions extends CellActions {
   addItem(groupId: string, name: string, values?: Record<string, unknown>): string
   renameItem(itemId: string, name: string): void
   removeItem(item: Item): void
+  /** Several at once, with one Undo. */
+  removeItems(items: Item[]): void
+  /** The deleted items, newest first. */
+  trash(): Promise<Item[]>
+  restore(item: Item): void
+  /** Deletes for good. There is no way back. */
+  purge(itemIds: string[]): Promise<void>
   /** Moves the item along, by the column that tracks progress. */
   tapSquare(item: Item): void
   addColumn(type: string): void

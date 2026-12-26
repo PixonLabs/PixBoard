@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { checkApp } from '../src/blocks/parts/check'
-import { lanes, measure } from '../src/blocks/parts/data'
+import { lanes, measure, narrow } from '../src/blocks/parts/data'
 import { desktopAi } from '../src/desktop/ai'
 import { progressColumn } from '../src/blocks/columns/registry'
 import type { BoardData, Column, Item } from '../src/shared/types'
@@ -154,5 +154,48 @@ describe('keeping an app', () => {
     keep.app.definition = app([{ id: 'lanes', type: 'cards', groupBy: 'missing' }])
     expect((await dana('POST', '/apps', keep)).status).toBe(400)
     expect((await dana('GET', `/boards/${keep.boardId}`)).status).toBe(404)
+  })
+})
+
+describe('calendar, chart, filters and trash buttons', () => {
+  const due = column('due', 'date')
+  const errors = (part: object) => checkApp(app([{ id: 'x', ...part }]), [stage, price, due]).errors.join(' ')
+  it('takes them, and refuses a column of the wrong type', () => {
+    expect(errors({ type: 'calendar', date: 'due', colorBy: 'stage' })).toBe('')
+    expect(errors({ type: 'calendar', date: 'price' })).toContain('must be date')
+    expect(errors({ type: 'chart', kind: 'bar', groupBy: 'stage', measure: 'sum', column: 'price' })).toBe('')
+    expect(errors({ type: 'chart', kind: 'bar', groupBy: 'price', measure: 'count' })).toContain('must be')
+    expect(errors({ type: 'button', label: 'Clear', action: { do: 'trashAll', column: 'stage', value: 'got' } })).toBe('')
+    expect(errors({ type: 'button', label: 'Clear', action: { do: 'trashAll', column: 'due', value: 'x' } })).toContain('must be')
+  })
+  it('narrows to the chosen lanes of every filtered column', () => {
+    const items = [item('a', { stage: 'idea', due: '2000-01-01' }), item('b', { stage: 'got' }), item('c', { stage: 'idea' })]
+    const ids = (chosen: Record<string, string[]>) => narrow(items, [stage, due], chosen).map((i) => i.id)
+    expect(ids({ stage: ['idea'] })).toEqual(['a', 'c'])
+    expect(ids({ stage: ['idea'], due: ['none'] })).toEqual(['c'])
+    expect(ids({ stage: [], gone: ['x'] })).toEqual(['a', 'b', 'c'])
+  })
+})
+
+describe('the trash', () => {
+  let t: Awaited<ReturnType<typeof startApp>>
+  let dana: Awaited<ReturnType<typeof t.person>>
+  beforeAll(async () => {
+    t = await startApp()
+    dana = await t.person('dana-trash')
+  })
+  afterAll(() => t.close())
+
+  it('lists deleted items, and deleting for good cannot be undone or touch a live item', async () => {
+    const board = (await dana('POST', '/boards', { id: newId(), template: 'empty' })).body as BoardData
+    const base = `/boards/${board.board.id}`
+    const [gone, live] = [newId(), newId()]
+    for (const [id, name] of [[gone, 'Gone'], [live, 'Live']]) await dana('POST', `${base}/items`, { id, name, groupId: board.groups[0]!.id, position: 'a0' })
+    await dana('PATCH', `${base}/items/${gone}`, { removed: true })
+    expect(((await dana('GET', `${base}/trash`)).body as Item[]).map((i) => i.name)).toEqual(['Gone'])
+    expect((await dana('POST', `${base}/trash/purge`, { ids: [gone, live] })).status).toBe(204)
+    expect((await dana('GET', `${base}/trash`)).body).toEqual([])
+    expect((await dana('PATCH', `${base}/items/${gone}`, { removed: false })).status).toBe(404)
+    expect(((await dana('GET', base)).body as BoardData).items.map((i) => i.name)).toEqual(['Live'])
   })
 })

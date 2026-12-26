@@ -51,6 +51,19 @@ export function checkApp(input: unknown, columns: Column[]): { app?: MiniApp; er
     if (p.type === 'table') p.columns.forEach((c) => column(p.id, c))
     if (p.type === 'number') measured(p.id, p)
     if (p.type === 'add') values(p.id, p.values)
+    if (p.type === 'calendar') {
+      column(p.id, p.date, ['date'])
+      if (p.colorBy) column(p.id, p.colorBy, ['tag', 'status'])
+    }
+    if (p.type === 'chart') {
+      column(p.id, p.groupBy, GROUPABLE)
+      measured(p.id, p)
+    }
+    if (p.type === 'filters') p.columns.forEach((c) => column(p.id, c, GROUPABLE))
+    if (p.type === 'show-hide') {
+      const target = parts.get(p.for)?.type
+      if (target !== 'cards' && target !== 'list') errors.push(`${p.id}: "for" must name a cards or list part`)
+    }
     if (p.type === 'switcher') {
       p.choices.forEach((c) => column(p.id, c, GROUPABLE))
       const target = parts.get(p.for)?.type
@@ -60,6 +73,10 @@ export function checkApp(input: unknown, columns: Column[]): { app?: MiniApp; er
       const a = p.action
       if (a.do === 'add') values(p.id, a.values)
       if (a.do === 'screen' && !app.screens.some((s) => s.id === a.screen)) errors.push(`${p.id}: there is no screen "${a.screen}"`)
+      if (a.do === 'trashAll') {
+        column(p.id, a.column, ['tag', 'status', 'checkbox'])
+        values(p.id, { [a.column]: a.value })
+      }
     }
     if (childrenOf(p).some((id) => parts.get(id)?.type === 'row')) errors.push('A row cannot hold a row')
   }

@@ -1,7 +1,10 @@
 import type { ComponentType } from 'react'
 import type { Part } from '../../shared/mini-app'
 import { Add, BigNumber, Button, Progress, Search, Switcher, Table, Text } from './basic'
+import { Calendar } from './calendar'
+import { Chart } from './chart'
 import type { PartProps, Screen } from './contract'
+import { Filters, ShowHide } from './narrowing'
 import { Cards, List } from './lanes'
 
 /** Every part. Add a schema in shared/mini-app.ts and a line here to plug in a new one. */
@@ -12,6 +15,10 @@ const parts: { [T in Exclude<Part['type'], 'row'>]: ComponentType<PartProps<T>> 
   number: BigNumber,
   progress: Progress,
   text: Text,
+  calendar: Calendar,
+  chart: Chart,
+  filters: Filters,
+  'show-hide': ShowHide,
   add: Add,
   search: Search,
   switcher: Switcher,

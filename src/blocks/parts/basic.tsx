@@ -1,3 +1,6 @@
+import { useState } from 'react'
+import { Panel } from '../../web/ui/overlays'
+import { TrashPanel } from './trash'
 import { Squares, progressText } from '../../web/ui/squares'
 import { AddLine } from '../../web/ui/fields'
 import { Plus, Search as Glass } from '../../web/ui/icons'
@@ -113,17 +116,46 @@ export function Switcher({ spec, data, groupBy, setGroupBy, part }: PartProps<'s
 }
 
 export function Button({ spec, data, actions, onOpen, onScreen }: PartProps<'button'>) {
+  const [open, setOpen] = useState(false)
+  const { action } = spec
   const press = () => {
-    const { action } = spec
     if (action.do === 'screen') return onScreen(action.screen)
+    if (action.do !== 'add') return setOpen(true)
     const group = data.groups[0]
     if (group) onOpen(actions.addItem(group.id, 'New item', action.values ?? {}))
   }
+  // Every item of the board in that state, whatever the screen is narrowed to.
+  const doomed = () => {
+    if (action.do !== 'trashAll') return []
+    const column = data.columns.find((c) => c.id === action.column)
+    return column ? data.items.filter((i) => (i.values[column.id] ?? (column.type === 'status' ? 'todo' : column.type === 'checkbox' ? false : null)) === action.value) : []
+  }
+  const n = open ? doomed().length : 0
   return (
-    <button type="button" onClick={press} className="flex h-12 flex-none items-center gap-2 self-start rounded-full bg-accent px-5 font-semibold text-on-accent">
-      {spec.action.do === 'add' && <Plus />}
-      {spec.label}
-    </button>
+    <>
+      <button type="button" onClick={press} className="flex h-12 flex-none items-center gap-2 self-start rounded-full bg-accent px-5 font-semibold text-on-accent">
+        {action.do === 'add' && <Plus />}
+        {spec.label}
+      </button>
+      {open && action.do === 'trash' && <TrashPanel actions={actions} onClose={() => setOpen(false)} />}
+      {open && action.do === 'trashAll' && (
+        <Panel label={spec.label} onClose={() => setOpen(false)} head={<h2 className="text-xl font-semibold">{spec.label}</h2>}>
+          <p>{n ? `Move ${n} ${n === 1 ? 'item' : 'items'} to the trash?` : 'There is nothing to move.'}</p>
+          {n > 0 && (
+            <button
+              type="button"
+              className="h-12 flex-none rounded-full bg-accent text-center font-semibold text-on-accent"
+              onClick={() => {
+                actions.removeItems(doomed())
+                setOpen(false)
+              }}
+            >
+              Move to the trash
+            </button>
+          )}
+        </Panel>
+      )}
+    </>
   )
 }
 

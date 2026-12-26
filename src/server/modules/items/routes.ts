@@ -1,10 +1,15 @@
 import { Hono } from 'hono'
-import { createItem, setValue, updateItem } from '../../../shared/api'
+import { createItem, purgeItems, setValue, updateItem } from '../../../shared/api'
 import { readBody, type Env } from '../../platform/http'
 import type { Items } from './service'
 
 export function itemRoutes(items: Items) {
   const app = new Hono<Env>()
+  app.get('/:boardId/trash', async (c) => c.json(await items.trash(c.req.param('boardId'))))
+  app.post('/:boardId/trash/purge', async (c) => {
+    await items.purge(c.req.param('boardId'), (await readBody(c, purgeItems)).ids)
+    return c.body(null, 204)
+  })
   app.post('/:boardId/items', async (c) => {
     await items.create(c.req.param('boardId'), await readBody(c, createItem))
     return c.body(null, 204)

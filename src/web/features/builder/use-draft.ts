@@ -38,6 +38,8 @@ export function useDraft(key: string, start: () => Saved, board?: BoardData) {
   })
   // The real items, copied once, so trying things out changes nothing.
   const [copy, setCopy] = useState(() => (board ? board.items : []))
+  // What was deleted while trying the preview.
+  const [gone, setGone] = useState<{ item: Item; real: boolean }[]>([])
   const data: BoardData = {
     board: { id: saved.boardId, name: saved.name, view: 'table' },
     columns: saved.columns,
@@ -65,6 +67,12 @@ export function useDraft(key: string, start: () => Saved, board?: BoardData) {
     }
     const columns = (change: (d: BoardData) => BoardData) => update((s) => ({ ...s, columns: change({ ...data, columns: s.columns }).columns }))
     const find = (id: string) => data.items.find((i) => i.id === id)
+    const remove = (list: Item[]) => {
+      const ids = new Set(list.map((i) => i.id))
+      setGone((before) => [...list.map((item) => ({ item, real: copy.some((c) => c.id === item.id) })), ...before])
+      setCopy((all) => all.filter((i) => !ids.has(i.id)))
+      update((s) => ({ ...s, items: s.items.filter((i) => !ids.has(i.id)) }))
+    }
     const setValue = (itemId: string, columnId: string, value: unknown) => items(to.setCell(itemId, columnId, value))
     return {
       setValue,
@@ -77,7 +85,17 @@ export function useDraft(key: string, start: () => Saved, board?: BoardData) {
       renameItem: (id, name) => items(to.editItem(id, { name })),
       saveNotes: (id, notes) => items(to.editItem(id, { notes })),
       moveItem: (id, groupId) => items(to.editItem(id, { groupId })),
-      removeItem: (item) => items(to.dropItem(item.id)),
+      removeItem: (item) => remove([item]),
+      removeItems: remove,
+      trash: async () => gone.map((g) => g.item),
+      restore(item) {
+        const found = gone.find((g) => g.item.id === item.id)
+        if (!found) return
+        setGone((list) => list.filter((g) => g !== found))
+        if (found.real) setCopy((list) => [...list, item])
+        else update((s) => ({ ...s, items: [...s.items, item] }))
+      },
+      purge: async (ids) => setGone((list) => list.filter((g) => !ids.includes(g.item.id))),
       tapSquare(item) {
         const column = progressColumn(data.columns)
         if (column) setValue(item.id, column.id, findColumnType(column.type)!.progress!.next(find(item.id)?.values[column.id] ?? null, column.settings))
@@ -92,7 +110,7 @@ export function useDraft(key: string, start: () => Saved, board?: BoardData) {
       removeGroup: () => {},
     }
     // The actions read the draft as it is now, so they are made again when it changes.
-  }, [saved, copy])
+  }, [saved, copy, gone])
 
   return { saved, data, actions, update, forget: () => localStorage.removeItem(key) }
 }

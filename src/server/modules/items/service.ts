@@ -21,6 +21,8 @@ export function itemsService(db: Db, boards: Boards) {
       const all = { ...change, ...(removed === undefined ? {} : { removedAt: removed ? new Date() : null }) }
       if (Object.keys(all).length && !(await repo.update(boardId, id, all))) throw notFound('Item')
     },
+    trash: (boardId: string) => repo.trash(boardId),
+    purge: (boardId: string, ids: string[]) => repo.purge(boardId, ids),
     async setValue(boardId: string, id: string, columnId: string, value: unknown) {
       const column = await boards.findColumn(boardId, columnId)
       if (!column) throw notFound('Column')

@@ -82,6 +82,14 @@ export function useBoard(boardId: string) {
         toast({ text: `${item.name} deleted`, undo: () => run(to.putItem(item), () => api.updateItem(boardId, item.id, { removed: false })) })
       },
 
+      removeItems(list) {
+        for (const item of list) run(to.dropItem(item.id), () => api.updateItem(boardId, item.id, { removed: true }))
+        toast({ text: `${list.length} items deleted`, undo: () => list.forEach((item) => run(to.putItem(item), () => api.updateItem(boardId, item.id, { removed: false }))) })
+      },
+      trash: () => api.trash(boardId),
+      restore: (item) => run(to.putItem(item), () => api.updateItem(boardId, item.id, { removed: false })),
+      purge: (ids) => api.purge(boardId, { ids }),
+
       addColumn(typeId) {
         const type = findColumnType(typeId)!
         const column = { id: id(), type: typeId, name: type.name, position: positionAfter(now().columns) }

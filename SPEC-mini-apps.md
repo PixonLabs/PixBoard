@@ -62,7 +62,7 @@ A round **app button** floats in the corner of every app. It opens the same chat
 | 5 | Keep (sheet) | The columns to add, each rename or removal with its own tick, Keep, Back |
 | 6 | The mini app | Its own screens as tabs, made of the parts below, and the floating app button |
 | 7 | Item (sheet) | Every field of the item. Used for adding and editing |
-| 8 | Trash | Restore, delete for good, empty. Clears itself after 30 days, or never, 1, 7 or 14 |
+| 8 | Trash | Restore, delete for good, empty. Clearing itself after a set time is not built yet |
 | 9 | Settings: AI models | Saved models, order, Test, automatic swap, "?" guide |
 
 Chat states: waiting, working (with Stop), changed (with Undo), can't do that, no connection, key refused. Empty chat: three example requests to tap.

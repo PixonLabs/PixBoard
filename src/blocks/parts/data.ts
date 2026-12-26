@@ -51,11 +51,11 @@ export function lanes(column: Column, items: Item[], today = new Date()): Lane[]
   ]
 }
 
-const plain = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 })
+export const plain = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 })
 
-/** One number about some items, as text. Money stays apart by currency until there are rates. */
-export function measure(items: Item[], how: Measure, column?: Column, times?: Column): string {
-  if (how === 'count' || !column) return plain(items.length)
+/** The number about some items, one for each currency ('' when it is not money). */
+export function figures(items: Item[], how: Measure, column?: Column, times?: Column): [currency: string, n: number][] {
+  if (how === 'count' || !column) return [['', items.length]]
   const groups = new Map<string, number[]>()
   for (const item of items) {
     const value = item.values[column.id] as number | { amount: number; currency: string } | undefined
@@ -64,10 +64,26 @@ export function measure(items: Item[], how: Measure, column?: Column, times?: Co
     const [currency, amount] = typeof value === 'number' ? ['', value] : [value.currency, value.amount]
     groups.set(currency, [...(groups.get(currency) ?? []), amount * factor])
   }
-  if (!groups.size) return column.type === 'money' ? cellText(column, { amount: 0, currency: (column.settings as { currency?: string }).currency ?? 'ILS' }) : '0'
   const fold = (list: number[]) =>
     how === 'min' ? Math.min(...list) : how === 'max' ? Math.max(...list) : list.reduce((a, b) => a + b, 0) / (how === 'average' ? list.length : 1)
-  return [...groups]
-    .map(([currency, list]) => (currency ? cellText({ ...column, type: 'money' }, { amount: fold(list), currency }) : plain(fold(list))))
-    .join(' + ')
+  return [...groups].map(([currency, list]) => [currency, fold(list)])
+}
+
+export const shown = (column: Column | undefined, currency: string, n: number) => (currency && column ? cellText({ ...column, type: 'money' }, { amount: n, currency }) : plain(n))
+
+/** One number about some items, as text. Money stays apart by currency until there are rates. */
+export function measure(items: Item[], how: Measure, column?: Column, times?: Column): string {
+  const found = figures(items, how, column, times)
+  if (!found.length) return column?.type === 'money' ? shown(column, (column.settings as { currency?: string }).currency ?? 'ILS', 0) : '0'
+  return found.map(([currency, n]) => shown(column, currency, n)).join(' + ')
+}
+
+/** The items that are in one of the chosen lanes, for every column that has a choice. */
+export function narrow(items: Item[], columns: Column[], chosen: Record<string, string[]>, today = new Date()): Item[] {
+  return Object.entries(chosen).reduce((left, [columnId, ids]) => {
+    const column = columns.find((c) => c.id === columnId)
+    if (!column || !ids.length) return left
+    const keep = new Set(lanes(column, left, today).flatMap((l) => (ids.includes(l.id) ? l.items : [])))
+    return left.filter((i) => keep.has(i))
+  }, items)
 }

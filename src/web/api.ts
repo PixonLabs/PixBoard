@@ -1,5 +1,5 @@
-import type { BoardData, BoardSummary, AppConfig } from '../shared/types'
-import type { CreateBoard, CreateColumn, CreateGroup, CreateItem, KeepApp, UpdateApp, UpdateBoard, UpdateColumn, UpdateItem } from '../shared/api'
+import type { BoardData, BoardSummary, AppConfig, Item } from '../shared/types'
+import type { CreateBoard, CreateColumn, CreateGroup, CreateItem, KeepApp, PurgeItems, UpdateApp, UpdateBoard, UpdateColumn, UpdateItem } from '../shared/api'
 import { note } from './debug/log'
 import { send } from './platform/server'
 
@@ -44,6 +44,8 @@ export const api = {
   removeGroup: (board: string, id: string) => call('DELETE', `/boards/${board}/groups/${id}`, {}),
   addItem: (board: string, body: CreateItem) => call('POST', `/boards/${board}/items`, body),
   updateItem: (board: string, id: string, body: UpdateItem) => call('PATCH', `/boards/${board}/items/${id}`, body),
+  trash: (board: string) => call<Item[]>('GET', `/boards/${board}/trash`),
+  purge: (board: string, body: PurgeItems) => call('POST', `/boards/${board}/trash/purge`, body),
   setValue: (board: string, item: string, column: string, value: unknown) => call('PUT', `/boards/${board}/items/${item}/values/${column}`, { value }),
   // Only the installed apps have these two. The snapshot stays text, so it compares and travels unchanged.
   snapshot: async () => (await request('GET', '/sync')).text(),

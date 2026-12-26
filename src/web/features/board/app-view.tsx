@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useLocation } from 'wouter'
 import { MiniAppView } from '../../../blocks/parts/mini-app'
+import { TrashPanel } from '../../../blocks/parts/trash'
 import { miniApp, type SavedApp } from '../../../shared/mini-app'
 import type { BoardData } from '../../../shared/types'
 import { api } from '../../api'
@@ -17,6 +18,7 @@ export function AppView({ saved, data, actions, onOpen }: { saved: SavedApp; dat
   const client = useQueryClient()
   const toast = useToast()
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const [trash, setTrash] = useState(false)
   const app = miniApp.safeParse(saved.definition).data
   const change = async (body: { name?: string; removed?: boolean }) => {
     try {
@@ -55,6 +57,16 @@ export function AppView({ saved, data, actions, onOpen }: { saved: SavedApp; dat
             type="button"
             onClick={() => {
               setAnchor(null)
+              setTrash(true)
+            }}
+            className="h-11 px-2"
+          >
+            Trash
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setAnchor(null)
               void change({ removed: true }).then(() => toast({ text: `${saved.name} deleted. The items stay on the board.`, undo: () => void change({ removed: false }) }))
             }}
             className="h-11 px-2"
@@ -63,6 +75,7 @@ export function AppView({ saved, data, actions, onOpen }: { saved: SavedApp; dat
           </button>
         </Popover>
       )}
+      {trash && <TrashPanel actions={actions} onClose={() => setTrash(false)} />}
       {app ? <MiniAppView app={app} data={data} actions={actions} onOpen={onOpen} /> : <p>Update PixBoard to open this app.</p>}
       {ai && (
         <button type="button" aria-label="Change this app" onClick={() => go(`/build/${data.board.id}/${saved.id}`)} className="fixed end-4 bottom-24 z-20 rounded-full shadow-[0_8px_24px_rgb(0_0_0/0.35)] md:bottom-6">

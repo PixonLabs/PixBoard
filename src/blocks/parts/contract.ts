@@ -15,6 +15,12 @@ export interface Screen {
   /** What a lane part groups by, after a switcher. */
   groupBy: Record<string, string>
   setGroupBy(partId: string, columnId: string): void
+  /** The chosen lanes of each filtered column. */
+  filters: Record<string, string[]>
+  setFilters(next: Record<string, string[]>): void
+  /** What a lane part leaves out: `lane:<id>` and `field:<columnId>`. */
+  hidden: Record<string, string[]>
+  setHidden(partId: string, keys: string[]): void
   part(id: string): Part | undefined
 }
 

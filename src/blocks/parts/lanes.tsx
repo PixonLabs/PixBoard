@@ -11,7 +11,7 @@ import { Missing } from './missing'
 const fill = (color: Lane['color']) => (typeof color === 'number' ? TAG_FILL[color] : PROGRESS_FILL[color])
 
 /** One item: its square, its name and the chosen fields. */
-function Card({ item, fields, data, actions, onOpen }: Screen & { item: Item; fields: Column[] }) {
+export function Card({ item, fields, data, actions, onOpen }: Screen & { item: Item; fields: Column[] }) {
   return (
     <div className="glass flex items-start gap-1 !rounded-2xl p-2">
       {progressColumn(data.columns) && <SquareButton state={itemProgress(data.columns, item)} name={item.name} onTap={() => actions.tapSquare(item)} />}
@@ -42,17 +42,19 @@ function add(screen: Screen, column: Column | undefined, lane: Lane | undefined)
   )
 }
 
-const chosen = (data: Screen['data'], ids: string[] = []) => ids.flatMap((id) => data.columns.find((c) => c.id === id) ?? [])
+const chosen = (screen: Screen, part: string, ids: string[] = []) =>
+  ids.filter((id) => !screen.hidden[part]?.includes(`field:${id}`)).flatMap((id) => screen.data.columns.find((c) => c.id === id) ?? [])
+const visible = (screen: Screen, part: string, list: Lane[]) => list.filter((l) => !screen.hidden[part]?.includes(`lane:${l.id}`))
 
 export function Cards(screen: PartProps<'cards'>) {
   const { spec, data, items } = screen
   const by = data.columns.find((c) => c.id === (screen.groupBy[spec.id] ?? spec.groupBy))
   if (!by) return <Missing />
-  const fields = chosen(data, spec.fields)
+  const fields = chosen(screen, spec.id, spec.fields)
   const total = spec.total && data.columns.find((c) => c.id === spec.total!.column)
   return (
     <div className="flex items-start gap-3 overflow-x-auto pb-2">
-      {lanes(by, items).map((lane) => (
+      {visible(screen, spec.id, lanes(by, items)).map((lane) => (
         <section key={lane.id} aria-label={lane.name} className="flex w-[260px] flex-none flex-col gap-2.5 md:min-w-[200px] md:flex-1">
           <h2 className={`flex min-h-11 items-center justify-between gap-2 rounded-md px-3.5 font-semibold ${fill(lane.color)}`}>
             <span className="min-w-0 truncate">{lane.name}</span>
@@ -76,10 +78,10 @@ export function List(screen: PartProps<'list'>) {
   const groupBy = screen.groupBy[spec.id] ?? spec.groupBy
   const by = groupBy ? data.columns.find((c) => c.id === groupBy) : undefined
   if (groupBy && !by) return <Missing />
-  const fields = chosen(data, spec.fields)
+  const fields = chosen(screen, spec.id, spec.fields)
   return (
     <div className="flex flex-col gap-4">
-      {(by ? lanes(by, items) : [undefined]).map((lane) => (
+      {(by ? visible(screen, spec.id, lanes(by, items)) : [undefined]).map((lane) => (
         <section key={lane?.id ?? 'all'} aria-label={lane?.name ?? 'Items'} className="flex flex-col gap-2">
           {lane && <h2 className={`w-fit rounded-md px-3 py-1.5 font-semibold ${fill(lane.color)}`}>{lane.name}</h2>}
           {(lane?.items ?? items).map((item) => (

@@ -19,6 +19,9 @@ export const updateGroup = z.object({ name }).partial()
 export const createItem = z.object({ id, groupId: id, name, position })
 export const updateItem = z.object({ name, groupId: id, position, notes: z.string().max(LIMITS.notes), removed }).partial()
 
+/** Deleting items in the trash for good. */
+export const purgeItems = z.object({ ids: z.array(id).min(1).max(LIMITS.itemsPerBoard) })
+
 export const setValue = z.object({ value: z.unknown() })
 
 /** Keeping a mini app: the app, what the board gets, and for a new board the items tried out in the preview. */
@@ -43,3 +46,4 @@ export type CreateGroup = z.infer<typeof createGroup>
 export type UpdateGroup = z.infer<typeof updateGroup>
 export type CreateItem = z.infer<typeof createItem>
 export type UpdateItem = z.infer<typeof updateItem>
+export type PurgeItems = z.infer<typeof purgeItems>
