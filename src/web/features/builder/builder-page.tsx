@@ -7,17 +7,20 @@ import { miniApp } from '../../../shared/mini-app'
 import type { BoardData } from '../../../shared/types'
 import { api, ApiError } from '../../api'
 import { Models, swapOn, useModels } from '../../app/models'
+import { forgetRating, lessonOf, ratings, remember } from '../../app/ratings'
 import { ai } from '../../platform/ai'
 import { exportText } from '../../platform/export-file'
 import { Back, Close, Share } from '../../ui/icons'
 import { useIsPhone, useToast } from '../../ui/overlays'
 import { ItemPanel } from '../board/item-panel'
-import { exchange, forModel, reviewOf, rewind, transcript, userMessage } from './chat'
+import { exchange, forModel, mistake, ratedBy, reviewOf, rewind, transcript, userMessage } from './chat'
 import { ChatMessages, Steps, type ChatActions } from './chat-messages'
 import { changesBetween, KeepSheet } from './keep-sheet'
 import { endRun, runOf, startRun, useRun, type Typed } from './runs'
 import { turn } from './turn'
 import { useDraft, type Said, type Saved } from './use-draft'
+
+const REMEMBERED = 'Remembered for your next apps. You can see it in Settings.'
 
 const EXAMPLES = ['A shopping list where I set priorities and prices', 'A study planner with subjects, hours and exam dates', 'A packing list grouped by bag']
 
@@ -94,6 +97,11 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
     const base = at === undefined ? saved : rewind(saved, at, Boolean(board))
     const chat: Said[] = [...base.chat, userMessage(said, replyTo, reviewed)]
     const typed = { text, editing, quote }
+    // Sent with Check, or edited: what was wanted goes with the mistake.
+    if (reviewed?.lesson && (review || at === editing) && remember(mistake(reviewed.lesson, chat.at(-1)!.review!))) toast({ text: REMEMBERED })
+    // This chat tells the model about its own ratings.
+    const here = new Set(chat.flatMap((m) => [m.lesson, m.review?.lesson]))
+    const lessons = ratings().filter((r) => !here.has(r.id)).map(lessonOf)
     // Saved also for a rewind, so the answer has a draft to go to.
     update((s) => (at === undefined ? { ...s, chat } : s))
     setText('')
@@ -101,7 +109,7 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
     setEditing(undefined)
     setReviewing(undefined)
     const before = { app: base.app, columns: base.columns, samples: base.items.filter((i) => i.id.startsWith('sample-')) }
-    const about = { name: base.name, groupId: data.groups[0]!.id, wantSamples: !board && !base.app, custom: customScreens(), onBoard: Boolean(board) }
+    const about = { name: base.name, groupId: data.groups[0]!.id, wantSamples: !board && !base.app, custom: customScreens(), onBoard: Boolean(board), lessons }
     void startRun(key, { pending: at === undefined ? undefined : chat, typed }, async (step, took, done) => {
       const { draft, say, changed } = await turn(ai!, before, about, forModel(chat), swapOn(), step)
       return (s) => {
@@ -124,7 +132,17 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
     giveBack(typed)
   }
 
-  const rate = (at: number, rating?: Said['rating']) => update((s) => ({ ...s, chat: s.chat.map((m, i) => (i === at ? { ...m, rating } : m)) }))
+  const rate = (at: number, rating?: Said['rating']) => {
+    const { id, rated } = ratedBy(saved.chat, at, rating)
+    const was = saved.chat[at]!.rating
+    // Taking a "Not right" off leaves alone a later answer that fixed it, remembered under the same id.
+    const fixed = !rating && was === 'bad' && ratings().some((r) => r.id === id && r.rating === 'good')
+    if (!fixed) {
+      if (!rated) forgetRating(id)
+      else if (remember(rated) && rating === 'good') toast({ text: REMEMBERED })
+    }
+    update((s) => ({ ...s, chat: s.chat.map((m, i) => (i === at ? { ...m, rating, lesson: id } : m)) }))
+  }
   const endReview = () => {
     if (reviewing === undefined) return
     rate(reviewing)
@@ -139,7 +157,8 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
     },
     bad: (at) => {
       if (reviewing === at) return endReview()
-      rate(at, 'bad')
+      // Opening a review again keeps what was remembered for it.
+      if (saved.chat[at]!.rating !== 'bad' || !saved.chat[at]!.lesson) rate(at, 'bad')
       if (editing !== undefined) setText('')
       setEditing(undefined)
       setQuote(undefined)

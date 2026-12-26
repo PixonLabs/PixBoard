@@ -69,7 +69,7 @@ function Form({ edit, from, onDone, onExample }: { edit?: SavedModel; from?: Ser
       </label>
       {error && <p role="alert">{error}</p>}
       <p className="text-sm text-soft">
-        {onDrive ? 'Your models and keys are also saved in PixBoard\'s hidden folder in your Google Drive, for your other devices.' : 'The key stays on this device, encrypted.'} When you chat, the service gets your messages and the board's name, columns and options. It never gets your items.
+        {onDrive ? 'Your models and keys are also saved in PixBoard\'s hidden folder in your Google Drive, for your other devices.' : 'The key stays on this device, encrypted.'} When you chat, the service gets your messages and the board's name, columns and options. It also gets your newest ratings: what you asked for in other apps and how you rated the answer. It never gets your items.
       </p>
       <div className="flex flex-wrap gap-3">
         <button type="submit" className="h-11 rounded-full bg-accent px-5 font-semibold text-on-accent">

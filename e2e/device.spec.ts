@@ -173,3 +173,57 @@ test('developer options record a debug log only in debug mode, and run a self-te
   await page.getByRole('button', { name: 'Clear' }).click()
   await expect(page.getByText('Nothing recorded yet.')).toBeVisible()
 })
+
+test('a rating is remembered for the next app, until it is forgotten', async ({ page }) => {
+  // Stands in for the desktop window and the AI service.
+  await page.addInitScript(() => {
+    const app = { format: 1, name: 'Shop', screens: [{ id: 's', name: 'Main', parts: ['t'] }], parts: [{ id: 't', type: 'text', text: 'Hello', style: 'note' }] }
+    const content = JSON.stringify({ say: 'Made it.', app })
+    const sent: string[] = []
+    Object.assign(window, {
+      sent,
+      pixboardDesktop: {
+        onProgress: () => {},
+        windowButtons: () => {},
+        check: async () => null,
+        ai: {
+          list: async () => [{ id: 'm', name: 'Stand-in', provider: 'openai', model: 'stand-in', url: 'https://x' }],
+          post: async (_: string, __: string, body: string) => {
+            sent.push(body)
+            return { status: 200, text: JSON.stringify({ choices: [{ message: { content } }] }) }
+          },
+        },
+      },
+    })
+  })
+  const say = async (text: string) => {
+    await page.getByLabel('Message').fill(text)
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+  }
+  const request = () => page.evaluate(() => (window as unknown as { sent: string[] }).sent.at(-1))
+
+  await page.goto('/build/new')
+  await say('a shopping list')
+  await page.getByRole('button', { name: 'Not right' }).click()
+  await page.getByLabel('Message').fill('prices beside every item')
+  await page.getByRole('button', { name: 'Check' }).click()
+  await expect(page.getByText('Remembered for your next apps.')).toBeVisible()
+  await expect(page.getByText('Made it.')).toHaveCount(2)
+  expect(await request()).not.toContain('<ratings>')
+
+  await page.getByRole('button', { name: 'Discard' }).click()
+  await page.goto('/build/new')
+  await say('a study planner')
+  await expect(page.getByText('Made it.')).toBeVisible()
+  expect(await request()).toContain('prices beside every item')
+
+  await page.goto('/settings')
+  await expect(page.getByText('You wanted: prices beside every item')).toBeVisible()
+  await page.getByRole('button', { name: /^Forget the rating/ }).click()
+  await expect(page.getByText('Nothing yet. Rate an answer')).toBeVisible()
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(page.getByText('You wanted: prices beside every item')).toBeVisible()
+  await page.getByRole('button', { name: /^Forget the rating/ }).click()
+  await page.reload()
+  await expect(page.getByText('Nothing yet. Rate an answer')).toBeVisible()
+})

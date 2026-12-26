@@ -7,6 +7,7 @@ import { Back } from '../ui/icons'
 import { ai } from '../platform/ai'
 import { useDeveloper } from './developer'
 import { Models } from './models'
+import { Ratings } from './ratings'
 import { Storage } from './storage'
 import { LOOKS, useClearness, useLook } from './theme'
 
@@ -184,6 +185,14 @@ export function Settings() {
             AI models
           </h2>
           <Models />
+        </section>
+      )}
+      {ai && (
+        <section aria-labelledby="ratings" className={card}>
+          <h2 id="ratings" className="text-[19px] font-semibold">
+            What the AI remembers
+          </h2>
+          <Ratings />
         </section>
       )}
       <section aria-labelledby="version" className={card}>

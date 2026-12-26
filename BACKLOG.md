@@ -23,4 +23,4 @@
   - [ ] 3.5 Custom screens: AI-written HTML in a locked frame, on the computer (SPEC-mini-apps.md, "Custom screens"). Built; try with a real model before marking done
   - [ ] 3.6 Custom screens on Android
   - [x] 3.7 The builder checks what its answers really changed, and people can rate an answer
-  - [ ] 3.8 Lessons the builder keeps between apps, approved by the person (not decided)
+  - [x] 3.8 The builder remembers your newest ratings in your other apps. Settings shows them and can forget them

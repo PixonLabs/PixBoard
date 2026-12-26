@@ -24,8 +24,10 @@ export interface Said extends Message {
   changed?: string[]
   /** What the person thought of this answer. */
   rating?: 'good' | 'bad'
+  /** The id under which this rating is remembered for other apps. */
+  lesson?: string
   /** This message reviews an earlier answer as not right. */
-  review?: { asked: string; answered: string; changed?: string[]; wanted?: string }
+  review?: { asked: string; answered: string; changed?: string[]; wanted?: string; lesson?: string }
   /** The draft as it was before this answer, so it can be undone. */
   before?: { app: MiniApp | null; columns: Column[]; samples: Item[] }
 }

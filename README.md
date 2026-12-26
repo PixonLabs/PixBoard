@@ -78,6 +78,9 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
+### Unreleased
+- The app builder remembers how you rated its answers and uses it in your next apps. Settings shows what it remembers, and you can forget it.
+
 ### 0.11.0
 - Right-click (hold on a phone) a board, group, item, column or mini app to rename or delete it.
 - Boards have a ⋮ menu with Rename and Delete.

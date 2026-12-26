@@ -1,5 +1,6 @@
 // What the chat actions do to a draft.
 import type { Message } from '../../../shared/ai'
+import type { Rated } from '../../app/ratings'
 import type { Said, Saved, Step } from './use-draft'
 
 /** The draft as it was before message `at`: it and everything after it go, with their changes. */
@@ -26,7 +27,22 @@ export function reviewOf(chat: Said[], at: number): NonNullable<Said['review']> 
   const mine = chat[exchange(chat, at)[0]]
   // A review's own words may be only NOT_RIGHT: what it was about says more.
   const asked = mine?.role === 'user' ? (mine.review ? (mine.review.wanted ?? mine.review.asked) : mine.text) : ''
-  return { asked, answered: chat[at]!.text, changed: chat[at]!.changed }
+  return { asked, answered: chat[at]!.text, changed: chat[at]!.changed, lesson: chat[at]!.lesson }
+}
+
+/** The mistake a review is about, as it is remembered. */
+export const mistake = (id: string, { asked, wanted, changed }: NonNullable<Said['review']>): Rated => ({ id, rating: 'bad', asked, wanted, did: changed })
+
+/** What rating the answer at `at` leaves remembered under `id`. An answer to a review keeps the review's id, so a fix that worked replaces the mistake. */
+export function ratedBy(chat: Said[], at: number, rating?: Said['rating']): { id: string; rated?: Rated } {
+  const answer = chat[at]!
+  const mine = chat[exchange(chat, at)[0]]
+  const review = mine?.role === 'user' ? mine.review : undefined
+  const id = review?.lesson ?? answer.lesson ?? crypto.randomUUID()
+  // Without a rating, the mistake it was fixing is still one.
+  if (!rating) return { id, rated: review?.lesson ? mistake(id, review) : undefined }
+  const asked = review?.asked ?? (mine?.role === 'user' ? mine.text : '')
+  return { id, rated: { id, rating, asked, wanted: review?.wanted, did: answer.changed } }
 }
 
 /** The person's message. In a review the typed words are what they wanted, and may be none. */

@@ -148,7 +148,7 @@ A mini app is stored as data. One zod schema in `src/shared/mini-app.ts` describ
 
 **What the builder can change**, only after Keep: add a column, add an option, and with a separate tick for each, rename or remove one.
 
-**What the AI provider receives:** your messages, the board's name, its column names, types and options, and the current app. **Never the items.** The key prompt says this before the first message. With automatic swap on, the same text can go to any model you saved.
+**What the AI provider receives:** your messages, the board's name, its column names, types and options, and the current app. In the builder it also receives your newest ratings from other apps: what you asked for, what you wanted, what changed and how you rated it. **Never the items.** The key prompt says this before the first message. With automatic swap on, the same text can go to any model you saved.
 
 **Preview:** `BoardActions` over a copy in memory. The parts can't tell the difference.
 
@@ -161,6 +161,7 @@ A mini app is stored as data. One zod schema in `src/shared/mini-app.ts` describ
 | Apps | New table `mini_apps`: `id`, `board_id`, `name`, `definition`, `created_at`, `removed_at`, `updated_at`, with the same touch trigger as the others | Yes |
 | Draft, chat and earlier versions | On the device. The last 20 versions per app | No |
 | What you last filtered, hid or grouped by, shown currency, trash setting | On the device | No |
+| Your ratings of the builder's answers, for your other apps | On this device only, at most 10, newest first | No, not to Drive either |
 | AI keys | On the device, encrypted by the system, outside the database | Only to the person's own Drive, when they chose it |
 
 - `mini_apps` joins the Drive snapshot, which raises its format number to 2. Today's code accepts only format 1, so the new version must read both. Older apps already refuse a newer file and leave it alone.
@@ -245,7 +246,7 @@ Windows was not tried. These attempts are tests in `e2e/window.spec.ts`, except 
 - New columns get a temporary name (`new_price`). Real ids are made on Keep.
 - PixBoard compares the app before and after and shows what really changed under the answer, or that nothing did. It never takes the model's word, and the model is told the same with the next message.
 - An answer that sends changes but changes nothing is asked about once more. If that fails, the first answer stays.
-- The person can rate an answer. "Not right" sends a review: what was asked, what was answered and changed, and what was wanted instead (optional). Ratings stay on the device with the draft, and reach only the AI provider and an exported chat.
+- The person can rate an answer. "Not right" sends a review: what was asked, what was answered and changed, and what was wanted instead (optional). Ratings stay on this device, with the draft and in a list of at most 10, newest first, that is not synced to Drive. They reach only the AI provider and an exported chat. The newest ones go with requests in other apps, and Settings shows them and can forget them.
 - A wrong answer goes back once with the error. If it is wrong again: "That didn't work. Nothing changed."
 - `app` is empty when the wish can't be built, and `say` explains what is missing and the closest thing possible.
 - Use the provider's own structured output where it has one, and ask for plain JSON elsewhere. Providers differ in what they enforce, so our check always decides.
