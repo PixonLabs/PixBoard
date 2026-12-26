@@ -78,6 +78,9 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
+### Unreleased
+- On Linux, the next update no longer fails with "pkexec must be setuid root" after PixBoard restarted itself to update. If you see that now, close PixBoard, open it again and update.
+
 ### 0.11.0
 - Right-click (hold on a phone) a board, group, item, column or mini app to rename or delete it.
 - Boards have a ⋮ menu with Rename and Delete.
