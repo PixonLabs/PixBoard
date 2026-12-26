@@ -78,7 +78,7 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
-### Unreleased
+### 0.13.1
 - When a free AI service says to wait a few seconds, the builder waits and carries on, and it sends less with each request.
 - Fewer refused apps over column types.
 
