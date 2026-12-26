@@ -78,7 +78,7 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
-### Unreleased
+### 0.8.0
 - Mini apps can now have a calendar, charts, filters, show and hide, and a trash. Ask for them in the app's chat.
 - The trash restores deleted items or deletes them for good.
 
