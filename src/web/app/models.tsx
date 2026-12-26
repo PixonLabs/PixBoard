@@ -21,6 +21,8 @@ function Form({ edit, from, onDone, onExample }: { edit?: SavedModel; from?: Ser
   const [key, setKey] = useState('')
   const [error, setError] = useState('')
   const set = (change: Partial<typeof form>) => setForm({ ...form, ...change })
+  // The saved key stays on the native side, and only for the same address. Dots stand for it.
+  const saved = edit && edit.provider === form.provider && edit.url === (form.url.trim() || DEFAULT_URL[form.provider]).replace(/\/+$/, '')
   return (
     <form
       aria-label={edit ? 'Edit model' : 'Add a model'}
@@ -48,8 +50,8 @@ function Form({ edit, from, onDone, onExample }: { edit?: SavedModel; from?: Ser
         <input required value={form.model} onChange={(e) => set({ model: e.target.value })} autoCapitalize="off" spellCheck={false} className={field} />
       </label>
       <label className="flex flex-col gap-1">
-        <span className="text-sm text-soft">{edit ? 'API key (leave blank to keep the saved one)' : 'API key'}</span>
-        <input type="password" required={!edit} value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" className={field} />
+        <span className="text-sm text-soft">{saved ? 'API key (saved. Type to replace it)' : 'API key'}</span>
+        <input type="password" required={!saved} value={key} onChange={(e) => setKey(e.target.value)} placeholder={saved ? '••••••••••••••••' : ''} autoComplete="off" className={`${field} placeholder:text-ink`} />
       </label>
       <label className="flex flex-col gap-1">
         <span className="text-sm text-soft">Format</span>

@@ -150,42 +150,52 @@ function Appearance() {
 export function Settings() {
   const card = 'glass flex flex-col gap-4 p-[22px] max-md:p-[18px]'
   const developer = useDeveloper()
+  const column = 'flex min-w-0 flex-col gap-5 max-md:gap-4'
   return (
-    <main className="flex max-w-[640px] flex-col gap-5 px-10 pt-8 pb-14 max-md:gap-4 max-md:px-5 max-md:pt-[max(1.25rem,env(safe-area-inset-top))] max-md:text-base">
+    <main className="flex max-w-[1600px] flex-col gap-5 px-10 pt-8 pb-14 max-md:gap-4 max-md:px-5 max-md:pt-[max(1.25rem,env(safe-area-inset-top))] max-md:text-base">
       <div className="flex items-center gap-1">
         <Link href="/" aria-label="Home" className="-ms-2.5 grid size-11 place-items-center md:hidden">
           <Back size={22} />
         </Link>
         <h1 className="text-[34px] leading-tight font-bold tracking-tight max-md:text-[28px]">Settings</h1>
       </div>
-      <section aria-labelledby="look" className={card}>
-        <h2 id="look" className="text-[19px] font-semibold">
-          Appearance
-        </h2>
-        <Appearance />
-      </section>
-      {onDevice && <Storage card={card} />}
-      {ai && (
-        <section aria-labelledby="models" className={card}>
-          <h2 id="models" className="text-[19px] font-semibold">
-            AI models
-          </h2>
-          <Models />
-        </section>
-      )}
-      <section aria-labelledby="version" className={card}>
-        <h2 id="version" className="flex items-baseline justify-between gap-3 text-[19px] font-semibold">
-          Version
-          <span className="font-normal text-soft">{version}</span>
-        </h2>
-        <Version />
-      </section>
-      {developer && (
-        <Link href="/developer" className={card}>
-          <h2 className="text-[19px] font-semibold">Developer options</h2>
-          <span className="text-soft">Self-test and debug log. Debug mode is {debugOn() ? 'on' : 'off'}.</span>
-        </Link>
-      )}
+      {/* One column on a phone. On a wide window the models get a column of their own, and on a very wide one so does the version. */}
+      <div className="grid items-start gap-5 max-md:gap-4 min-[1100px]:grid-cols-2 min-[1100px]:grid-rows-[auto_1fr] min-[1700px]:grid-cols-3 min-[1700px]:grid-rows-none">
+        <div className={column}>
+          <section aria-labelledby="look" className={card}>
+            <h2 id="look" className="text-[19px] font-semibold">
+              Appearance
+            </h2>
+            <Appearance />
+          </section>
+          {onDevice && <Storage card={card} />}
+        </div>
+        {ai && (
+          <div className={`${column} min-[1100px]:row-span-2 min-[1700px]:row-span-1`}>
+            <section aria-labelledby="models" className={card}>
+              <h2 id="models" className="text-[19px] font-semibold">
+                AI models
+              </h2>
+              <Models />
+            </section>
+          </div>
+        )}
+        <div className={column}>
+          <section aria-labelledby="version" className={card}>
+            <h2 id="version" className="flex items-baseline justify-between gap-3 text-[19px] font-semibold">
+              Version
+              <span className="font-normal text-soft">{version}</span>
+            </h2>
+            <Version />
+          </section>
+          {developer && (
+            <Link href="/developer" className={card}>
+              <h2 className="text-[19px] font-semibold">Developer options</h2>
+              <span className="text-soft">Self-test and debug log. Debug mode is {debugOn() ? 'on' : 'off'}.</span>
+            </Link>
+          )}
+        </div>
+      </div>
     </main>
   )
 }
