@@ -21,6 +21,20 @@ export const updateItem = z.object({ name, groupId: id, position, notes: z.strin
 
 export const setValue = z.object({ value: z.unknown() })
 
+/** Keeping a mini app: the app, what the board gets, and for a new board the items tried out in the preview. */
+export const keepApp = z.object({
+  boardId: id,
+  /** Present when the board does not exist yet. */
+  newBoard: name.optional(),
+  app: z.object({ id, name: name.max(80), definition: z.unknown() }),
+  columns: z.array(z.object({ id, type: z.string().max(40), name, settings: z.unknown(), position })).max(LIMITS.columnsPerBoard),
+  removed: z.array(id).max(LIMITS.columnsPerBoard),
+  items: z.array(z.object({ id, name, position, values: z.record(z.string(), z.unknown()) })).max(200),
+})
+export const updateApp = z.object({ name: name.max(80), removed }).partial()
+
+export type KeepApp = z.infer<typeof keepApp>
+export type UpdateApp = z.infer<typeof updateApp>
 export type CreateBoard = z.infer<typeof createBoard>
 export type UpdateBoard = z.infer<typeof updateBoard>
 export type CreateColumn = z.infer<typeof createColumn>

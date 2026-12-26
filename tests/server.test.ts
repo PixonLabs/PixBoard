@@ -66,7 +66,7 @@ describe('boards', () => {
     const second = await addItem(noa, b, 'In group two', 1)
     await addItem(noa, b, 'In group one', 0)
     await noa('PUT', `/boards/${b.board.id}/items/${second}/values/${col(b, 'status')}`, { value: 'stuck' })
-    expect((await noa('GET', '/boards')).body).toEqual([{ id: b.board.id, name: 'Study plan', stateType: 'status', states: [null, 'stuck'] }])
+    expect((await noa('GET', '/boards')).body).toEqual([{ id: b.board.id, name: 'Study plan', stateType: 'status', stateSettings: {}, apps: [], states: [null, 'stuck'] }])
   })
 })
 

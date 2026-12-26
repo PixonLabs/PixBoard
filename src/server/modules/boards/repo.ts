@@ -20,7 +20,11 @@ export const boardsRepo = (db: Db) => ({
     const types = sql.join(progressTypes.map((t) => sql`${t}`), sql`, `)
     return rows<BoardSummary>(
       db,
-      sql`select b.id, b.name, s.type as "stateType",
+      sql`select b.id, b.name, s.type as "stateType", s.settings as "stateSettings",
+            coalesce((
+              select json_agg(json_build_object('id', a.id, 'name', a.name) order by a.created_at, a.id)
+              from mini_apps a where a.board_id = b.id and a.removed_at is null
+            ), '[]'::json) as apps,
             coalesce((
               select json_agg(i.values -> s.id order by g.position collate "C", i.position collate "C", i.id)
               from items i join groups g on g.id = i.group_id
@@ -29,8 +33,10 @@ export const boardsRepo = (db: Db) => ({
           from boards b
           join members m on m.workspace_id = b.workspace_id and m.user_id = ${userId}
           left join lateral (
-            select c.id, c.type from columns c
+            select c.id, c.type, c.settings from columns c
             where c.board_id = b.id and c.removed_at is null and c.type in (${types})
+              -- A tag column counts only when it is a stage: some option says how far along it is.
+              and (c.type <> 'tag' or jsonb_path_exists(c.settings, '$.options[*].progress'))
             order by array_position(array[${types}]::text[], c.type), c.position collate "C" limit 1
           ) s on true
           where b.removed_at is null
@@ -56,7 +62,10 @@ export const boardsRepo = (db: Db) => ({
             'items', coalesce((
               select json_agg(json_build_object('id', i.id, 'groupId', i.group_id, 'name', i.name, 'notes', i.notes,
                 'position', i.position, 'values', i.values) order by i.position collate "C", i.id)
-              from items i where i.board_id = b.id and i.removed_at is null), '[]'::json)
+              from items i where i.board_id = b.id and i.removed_at is null), '[]'::json),
+            'apps', coalesce((
+              select json_agg(json_build_object('id', a.id, 'name', a.name, 'definition', a.definition) order by a.created_at, a.id)
+              from mini_apps a where a.board_id = b.id and a.removed_at is null), '[]'::json)
           )::text as json
           from boards b where b.id = ${boardId} and b.removed_at is null`,
     )

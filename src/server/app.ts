@@ -3,6 +3,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { csrf } from 'hono/csrf'
 import { HTTPException } from 'hono/http-exception'
 import { boardsModule } from './modules/boards/index'
+import { miniAppsModule } from './modules/mini-apps/index'
 import { itemsModule } from './modules/items/index'
 import { syncModule } from './modules/sync/index'
 import { workspacesModule } from './modules/workspaces/index'
@@ -27,6 +28,8 @@ export function createApp(db: Db, auth: Auth, { sync = false } = {}) {
   app.use('/api/v1/boards/:boardId/*', boards.access)
   app.route('/api/v1/boards', boards.routes)
   app.route('/api/v1/boards', items.routes)
+  app.use('/api/v1/apps/*', csrf(), auth.requireUser)
+  app.route('/api/v1/apps', miniAppsModule(db, workspaces, boards.service).routes)
 
   // Only for an installed app, which has one person. Online, the ids in a snapshot could name someone else's rows.
   if (sync) {

@@ -4,8 +4,10 @@ import type { CellActions } from '../columns/ui-registry'
 
 /** Everything a view can do to a board. The board screen provides these. */
 export interface BoardActions extends CellActions {
-  addItem(groupId: string, name: string): void
+  /** Returns the new item's id. */
+  addItem(groupId: string, name: string, values?: Record<string, unknown>): string
   renameItem(itemId: string, name: string): void
+  removeItem(item: Item): void
   /** Moves the item along, by the column that tracks progress. */
   tapSquare(item: Item): void
   addColumn(type: string): void

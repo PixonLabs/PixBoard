@@ -135,3 +135,18 @@ export const items = pgTable(
   },
   (t) => [index('items_board_idx').on(t.boardId), index('items_group_idx').on(t.groupId)],
 )
+
+/** A mini app's screens, as data (see shared/mini-app.ts). The items stay in the board. */
+export const miniApps = pgTable(
+  'mini_apps',
+  {
+    id: text('id').primaryKey(),
+    boardId: boardId(),
+    name: text('name').notNull(),
+    definition: jsonb('definition').notNull(),
+    createdAt: createdAt(),
+    removedAt: removedAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('mini_apps_board_idx').on(t.boardId)],
+)

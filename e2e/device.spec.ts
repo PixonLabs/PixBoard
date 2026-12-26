@@ -38,6 +38,7 @@ test('checks for updates, offers the newer one, and says so when it can\'t', asy
           await new Promise((done) => setTimeout(done, 500))
         },
         install: async () => Object.assign(window, { installed: true }),
+        windowButtons: () => {},
       },
     })
   })
@@ -65,6 +66,7 @@ function pretendDrive() {
       Object.assign(window, {
         pixboardDesktop: {
           onProgress: () => {},
+          windowButtons: () => {},
           google: { signIn: async () => 'a-token', token: async () => 'a-token', signOut: async () => {} },
         },
       })

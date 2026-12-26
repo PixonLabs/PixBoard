@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, ipcMain, net, protocol, safeStorage, session, shell } from 'electron'
 import { autoUpdater } from 'electron-updater'
+import { desktopAi } from './ai'
 import { desktopGoogle } from './google'
 
 // Put in by vite.desktop.config.ts. Empty in a build without a Google client.
@@ -26,6 +27,9 @@ const CSP = [
 ].join('; ')
 
 let win: BrowserWindow | undefined
+
+// No title bar of its own, only the window's buttons on top of the screens. Keep the height in step with --bar in theme.css.
+const windowButtons = (dark: boolean) => ({ color: '#00000000', symbolColor: dark ? '#eef1ff' : '#0b1030', height: 40 })
 
 // A real address, unlike file://, gives the boards a safe and lasting place to live.
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true } }])
@@ -53,6 +57,8 @@ function openWindow() {
     minHeight: 480,
     backgroundColor: '#060713',
     autoHideMenuBar: true,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: windowButtons(true),
     icon: process.platform === 'linux' ? join(__dirname, '../device/icon.png') : undefined,
     webPreferences: { preload: join(__dirname, 'preload.cjs') },
   })
@@ -106,6 +112,33 @@ function keyStore() {
   }
 }
 
+function offerAi() {
+  const file = join(app.getPath('userData'), 'ai-models')
+  let kept: string | null = null
+  const ai = desktopAi({
+    fetch: (input, init) => net.fetch(input as string, init),
+    store: {
+      async read() {
+        if (!(await safeStorage.isAsyncEncryptionAvailable())) return kept
+        try {
+          return (await safeStorage.decryptStringAsync(await readFile(file))).result
+        } catch {
+          return kept
+        }
+      },
+      async write(text) {
+        kept = text
+        if (await safeStorage.isAsyncEncryptionAvailable()) await writeFile(file, await safeStorage.encryptStringAsync(text), { mode: 0o600 })
+      },
+    },
+  })
+  ipcMain.handle('ai:list', () => ai.list())
+  ipcMain.handle('ai:save', (_, model, key?: string) => ai.save(model, key))
+  ipcMain.handle('ai:remove', (_, id: string) => ai.remove(id))
+  ipcMain.handle('ai:order', (_, ids: string[]) => ai.order(ids))
+  ipcMain.handle('ai:post', (_, id: string, path: string, body: string) => ai.post(id, path, body))
+}
+
 function offerGoogle() {
   if (!__GOOGLE_CLIENT_ID__) return
   const google = desktopGoogle({
@@ -135,8 +168,17 @@ else {
   void app.whenReady().then(() => {
     session.defaultSession.setPermissionRequestHandler((_, permission, answer) => answer(permission === 'persistent-storage'))
     serveScreens()
+    ipcMain.on('window:buttons', (_, dark: boolean) => win?.setTitleBarOverlay(windowButtons(dark)))
+    // Windows needs this to tie the window to its Start menu shortcut and icon.
+    app.setAppUserModelId('com.pixonlabs.pixboard')
+    if (process.platform === 'linux' && app.isPackaged) {
+      const data = process.env.XDG_DATA_HOME || join(app.getPath('home'), '.local/share')
+      // The 0.7.1 AppImage added its own menu entry, which would hide the installed app's.
+      void rm(join(data, 'applications/pixboard.desktop'), { force: true }).catch(console.error)
+    }
     offerUpdates()
     offerGoogle()
+    offerAi()
     openWindow()
   })
 }

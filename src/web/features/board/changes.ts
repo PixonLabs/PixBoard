@@ -32,5 +32,5 @@ export const setCell = (id: string, columnId: string, value: unknown): Change =>
 export function summarize(d: BoardData): BoardSummary {
   const column = progressColumn(d.columns)
   const ordered = d.groups.flatMap((g) => d.items.filter((i) => i.groupId === g.id))
-  return { id: d.board.id, name: d.board.name, stateType: column?.type ?? null, states: ordered.map((i) => (column && i.values[column.id]) ?? null) }
+  return { id: d.board.id, name: d.board.name, stateType: column?.type ?? null, stateSettings: column?.settings ?? null, apps: d.apps.map(({ id, name }) => ({ id, name })), states: ordered.map((i) => (column && i.values[column.id]) ?? null) }
 }

@@ -14,7 +14,7 @@ export function SignIn() {
   }
   const button = 'h-12 rounded-lg px-5 font-semibold disabled:opacity-60'
   return (
-    <main className="flex min-h-dvh flex-col items-start justify-center gap-8 px-6 md:px-[12vw]">
+    <main className="flex min-h-[var(--screen)] flex-col items-start justify-center gap-8 px-6 md:px-[12vw]">
       <div className="flex items-center gap-4">
         <span className="origin-left scale-150 pe-3">
           <Mark />

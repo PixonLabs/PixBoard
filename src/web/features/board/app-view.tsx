@@ -1,0 +1,74 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useLocation } from 'wouter'
+import { MiniAppView } from '../../../blocks/parts/mini-app'
+import { miniApp, type SavedApp } from '../../../shared/mini-app'
+import type { BoardData } from '../../../shared/types'
+import { api } from '../../api'
+import { ai } from '../../platform/ai'
+import { AppBadge } from '../../ui/app-badge'
+import { More } from '../../ui/icons'
+import { Popover, useToast } from '../../ui/overlays'
+import type { AllBoardActions } from './use-board'
+
+/** A board seen as one of its mini apps. */
+export function AppView({ saved, data, actions, onOpen }: { saved: SavedApp; data: BoardData; actions: AllBoardActions; onOpen(itemId: string): void }) {
+  const [, go] = useLocation()
+  const client = useQueryClient()
+  const toast = useToast()
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+  const app = miniApp.safeParse(saved.definition).data
+  const change = async (body: { name?: string; removed?: boolean }) => {
+    try {
+      await api.updateApp(saved.id, body)
+      await client.invalidateQueries({ queryKey: ['board', data.board.id] })
+      await client.invalidateQueries({ queryKey: ['boards'] })
+    } catch (error) {
+      console.error(error)
+      toast({ text: 'The app was not changed. Try again.' })
+    }
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center gap-2">
+        <h2 dir="auto" className="min-w-0 flex-1 truncate text-[22px] font-bold">
+          {saved.name}
+        </h2>
+        <button type="button" aria-label="App menu" aria-haspopup="dialog" onClick={(e) => setAnchor(e.currentTarget)} className="grid size-11 place-items-center">
+          <More />
+        </button>
+      </div>
+      {anchor && (
+        <Popover anchor={anchor} onClose={() => setAnchor(null)}>
+          <input
+            aria-label="App name"
+            defaultValue={saved.name}
+            maxLength={80}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || !e.currentTarget.value.trim()) return
+              void change({ name: e.currentTarget.value.trim() })
+              setAnchor(null)
+            }}
+            className="h-11 rounded bg-ground px-3"
+          />
+          <button
+            type="button"
+            onClick={() => {
+              setAnchor(null)
+              void change({ removed: true }).then(() => toast({ text: `${saved.name} deleted. The items stay on the board.`, undo: () => void change({ removed: false }) }))
+            }}
+            className="h-11 px-2"
+          >
+            Delete app
+          </button>
+        </Popover>
+      )}
+      {app ? <MiniAppView app={app} data={data} actions={actions} onOpen={onOpen} /> : <p>Update PixBoard to open this app.</p>}
+      {ai && (
+        <button type="button" aria-label="Change this app" onClick={() => go(`/build/${data.board.id}/${saved.id}`)} className="fixed end-4 bottom-24 z-20 rounded-full shadow-[0_8px_24px_rgb(0_0_0/0.35)] md:bottom-6">
+          <AppBadge size={56} />
+        </button>
+      )}
+    </div>
+  )
+}

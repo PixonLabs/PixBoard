@@ -1,0 +1,79 @@
+// The person's own AI models. The key stays on the native side: the screens can save one but never read it.
+export type Provider = 'anthropic' | 'openai' | 'google'
+
+export interface SavedModel {
+  id: string
+  name: string
+  provider: Provider
+  model: string
+  /** The service's address, without a trailing slash. The native side adds the key only to this one. */
+  url: string
+}
+
+/** What the Linux and Windows window and the Android app offer the screens. */
+export interface AiNative {
+  /** In fallback order: the first one is in use. */
+  list(): Promise<SavedModel[]>
+  /** A key is needed for a new model, and when the address or the provider changes. */
+  save(model: SavedModel, key?: string): Promise<void>
+  remove(id: string): Promise<void>
+  order(ids: string[]): Promise<void>
+  /** Sends `body` to the model's address plus `path`, with the key. */
+  post(id: string, path: string, body: string): Promise<{ status: number; text: string }>
+}
+
+export interface Message {
+  role: 'user' | 'assistant'
+  text: string
+}
+
+export const DEFAULT_URL: Record<Provider, string> = {
+  anthropic: 'https://api.anthropic.com',
+  openai: 'https://api.openai.com/v1',
+  google: 'https://generativelanguage.googleapis.com',
+}
+
+/** Services the "?" guide offers. Model ids change often: check them before a release. */
+export const SERVICES: { name: string; provider: Provider; url: string; model: string; keys: string; free: boolean }[] = [
+  { name: 'Google Gemini', provider: 'google', url: DEFAULT_URL.google, model: 'gemini-3.8-flash', keys: 'https://aistudio.google.com/apikey', free: true },
+  { name: 'Groq', provider: 'openai', url: 'https://api.groq.com/openai/v1', model: 'openai/gpt-oss-120b', keys: 'https://console.groq.com/keys', free: true },
+  { name: 'OpenRouter', provider: 'openai', url: 'https://openrouter.ai/api/v1', model: 'google/gemma-4-31b-it:free', keys: 'https://openrouter.ai/keys', free: true },
+  { name: 'Anthropic', provider: 'anthropic', url: DEFAULT_URL.anthropic, model: 'claude-sonnet-5-6', keys: 'https://platform.claude.com/settings/keys', free: false },
+  { name: 'OpenAI', provider: 'openai', url: DEFAULT_URL.openai, model: 'gpt-6.2-sol', keys: 'https://platform.openai.com/api-keys', free: false },
+]
+
+/** Only https, except this computer itself, for local models. */
+export function safeUrl(url: string): boolean {
+  try {
+    const u = new URL(url)
+    return !u.username && !u.password && !u.search && !u.hash && (u.protocol === 'https:' || (u.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(u.hostname)))
+  } catch {
+    return false
+  }
+}
+
+export function toRequest(m: SavedModel, system: string, messages: Message[]): { path: string; body: string } {
+  if (m.provider === 'anthropic') {
+    return { path: '/v1/messages', body: JSON.stringify({ model: m.model, max_tokens: 16000, system, messages: messages.map((x) => ({ role: x.role, content: x.text })) }) }
+  }
+  if (m.provider === 'google') {
+    return {
+      path: `/v1beta/models/${encodeURIComponent(m.model)}:generateContent`,
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: messages.map((x) => ({ role: x.role === 'user' ? 'user' : 'model', parts: [{ text: x.text }] })) }),
+    }
+  }
+  return { path: '/chat/completions', body: JSON.stringify({ model: m.model, messages: [{ role: 'system', content: system }, ...messages.map((x) => ({ role: x.role, content: x.text }))] }) }
+}
+
+/** The answer's text, or an error when there is none. */
+export function fromResponse(provider: Provider, text: string): string {
+  const data = JSON.parse(text)
+  const found: string | undefined =
+    provider === 'anthropic'
+      ? data.content?.filter((c: { type: string }) => c.type === 'text').map((c: { text: string }) => c.text).join('')
+      : provider === 'google'
+        ? data.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? '').join('')
+        : data.choices?.[0]?.message?.content
+  if (!found) throw new Error('The model sent an empty answer')
+  return found
+}

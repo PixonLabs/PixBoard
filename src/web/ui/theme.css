@@ -27,6 +27,9 @@
   --glow-3: rgb(236 72 153 / 0.4);
   /* How see-through the glass is. Settings changes it. */
   --clear: 60%;
+  /* The strip under the window's buttons on Linux and Windows. Nothing elsewhere. */
+  --bar: env(titlebar-area-height, 0px);
+  --screen: calc(100dvh - var(--bar));
   color-scheme: light;
 }
 :root[data-theme='dark'] {
@@ -80,6 +83,13 @@
   body {
     @apply bg-ground text-ink font-sans text-[15px] leading-snug antialiased;
   }
+  :root {
+    --backdrop:
+      radial-gradient(58vmax 58vmax at 8% 4%, var(--glow-1), transparent 70%),
+      radial-gradient(52vmax 52vmax at 100% 34%, var(--glow-2), transparent 70%),
+      radial-gradient(56vmax 56vmax at 22% 100%, var(--glow-3), transparent 70%),
+      var(--ground);
+  }
   /* The light behind the glass. Its own fixed layer, so phones don't repaint it on every scroll. */
   body::before {
     content: '';
@@ -87,11 +97,21 @@
     inset: 0;
     z-index: -1;
     pointer-events: none;
-    background:
-      radial-gradient(58vmax 58vmax at 8% 4%, var(--glow-1), transparent 70%),
-      radial-gradient(52vmax 52vmax at 100% 34%, var(--glow-2), transparent 70%),
-      radial-gradient(56vmax 56vmax at 22% 100%, var(--glow-3), transparent 70%),
-      var(--ground);
+    background: var(--backdrop);
+  }
+  #root {
+    padding-top: var(--bar);
+  }
+  /* Moves the window, and hides what scrolls under its buttons. It paints the same light as the page, so no edge shows. */
+  .titlebar {
+    position: fixed;
+    top: 0;
+    inset-inline: 0;
+    height: var(--bar);
+    z-index: 25;
+    background: var(--backdrop);
+    background-attachment: fixed;
+    app-region: drag;
   }
   button {
     @apply cursor-pointer text-start;

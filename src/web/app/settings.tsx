@@ -4,7 +4,9 @@ import { onDevice } from '../platform/server'
 import { changesOf, history, updater, version, type Updater } from '../platform/updates'
 import { debugOn } from '../debug/log'
 import { Back } from '../ui/icons'
+import { ai } from '../platform/ai'
 import { useDeveloper } from './developer'
+import { Models } from './models'
 import { Storage } from './storage'
 import { LOOKS, useClearness, useLook } from './theme'
 
@@ -163,6 +165,14 @@ export function Settings() {
         <Appearance />
       </section>
       {onDevice && <Storage card={card} />}
+      {ai && (
+        <section aria-labelledby="models" className={card}>
+          <h2 id="models" className="text-[19px] font-semibold">
+            AI models
+          </h2>
+          <Models />
+        </section>
+      )}
       <section aria-labelledby="version" className={card}>
         <h2 id="version" className="flex items-baseline justify-between gap-3 text-[19px] font-semibold">
           Version

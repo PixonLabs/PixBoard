@@ -15,7 +15,7 @@
     - [x] 2.3f Developer options with debug mode (log and self-test), for everyone until Google sign-in works (src/web/app/owner.ts)
   - [ ] 2.4 Together: invites, assignees, comments, live updates
 - [ ] 3. Mini apps: describe an app in a chat and see it live. See [SPEC-mini-apps.md](SPEC-mini-apps.md)
-  - [ ] 3.1 Parts, checked with a local test app that is not committed
-  - [ ] 3.2 Builder: AI keys, chat, preview, Keep
+  - [x] 3.1 Parts, checked with a local test app that is not committed
+  - [x] 3.2 Builder: AI keys, chat, preview, Keep
   - [ ] 3.3 Calendar, chart, filters, show/hide, trash
   - [ ] 3.4 Import, export and currency rates

@@ -108,7 +108,7 @@ export function Panel({ label, head, onClose, children }: { label: string; head:
       tabIndex={-1}
       aria-label={label}
       onKeyDown={(e) => e.key === 'Escape' && onClose()}
-      className="fixed inset-y-0 end-0 z-30 flex w-[400px] max-w-full flex-col gap-5 overflow-y-auto border-s border-line bg-card px-6 pt-5 pb-8 shadow-[-24px_0_48px_rgb(0_0_0/0.14)] focus-visible:outline-none"
+      className="fixed top-[var(--bar)] bottom-0 end-0 z-30 flex w-[400px] max-w-full flex-col gap-5 overflow-y-auto border-s border-line bg-card px-6 pt-5 pb-8 shadow-[-24px_0_48px_rgb(0_0_0/0.14)] focus-visible:outline-none"
     >
       {inside}
     </aside>

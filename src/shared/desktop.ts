@@ -1,3 +1,5 @@
+import type { AiNative } from './ai'
+
 /** What the desktop window offers the screens. See src/desktop/preload.ts. */
 export interface DesktopBridge {
   /** The newer version, or null when this is the latest. */
@@ -6,7 +8,10 @@ export interface DesktopBridge {
   install(): Promise<void>
   onProgress(tell: (percent: number) => void): void
   /** Missing when the app was built without a Google client id. */
+  /** Colors the window's buttons for a dark or light screen. */
+  windowButtons(dark: boolean): void
   google?: Google
+  ai?: AiNative
 }
 
 /** Google sign-in on this device. */

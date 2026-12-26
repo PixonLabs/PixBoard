@@ -1,0 +1,93 @@
+import type { Column, Item } from '../../shared/types'
+import { AddLine } from '../../web/ui/fields'
+import { PROGRESS_FILL, SquareButton } from '../../web/ui/squares'
+import { TAG_FILL } from '../../web/ui/tag-colors'
+import { itemProgress, progressColumn } from '../columns/registry'
+import { Badges } from '../columns/ui-registry'
+import type { PartProps, Screen } from './contract'
+import { lanes, measure, type Lane } from './data'
+import { Missing } from './missing'
+
+const fill = (color: Lane['color']) => (typeof color === 'number' ? TAG_FILL[color] : PROGRESS_FILL[color])
+
+/** One item: its square, its name and the chosen fields. */
+function Card({ item, fields, data, actions, onOpen }: Screen & { item: Item; fields: Column[] }) {
+  return (
+    <div className="glass flex items-start gap-1 !rounded-2xl p-2">
+      {progressColumn(data.columns) && <SquareButton state={itemProgress(data.columns, item)} name={item.name} onTap={() => actions.tapSquare(item)} />}
+      <button type="button" onClick={() => onOpen(item.id)} className="flex min-w-0 flex-1 flex-col gap-2 py-2.5 pe-1">
+        <span dir="auto" className={`max-w-full font-medium wrap-anywhere ${itemProgress(data.columns, item) === 'done' ? 'text-soft line-through' : ''}`}>
+          {item.name}
+        </span>
+        <span className="flex max-w-full flex-wrap items-center gap-2 empty:hidden">
+          <Badges item={item} columns={fields} />
+          {item.id.startsWith('sample-') && <span className="text-sm text-soft">Sample</span>}
+        </span>
+      </button>
+    </div>
+  )
+}
+
+/** A new line at the bottom of a lane lands in that lane. */
+function add(screen: Screen, column: Column | undefined, lane: Lane | undefined) {
+  const group = screen.data.groups[0]
+  if (!group || (lane && lane.set === undefined)) return null
+  return (
+    <AddLine
+      label={lane ? `New item in ${lane.name}` : 'New item'}
+      placeholder="Add an item"
+      className="h-11 bg-ink/8 !rounded-full px-4"
+      onAdd={(name) => screen.actions.addItem(group.id, name, column && lane && lane.set !== null ? { [column.id]: lane.set } : {})}
+    />
+  )
+}
+
+const chosen = (data: Screen['data'], ids: string[] = []) => ids.flatMap((id) => data.columns.find((c) => c.id === id) ?? [])
+
+export function Cards(screen: PartProps<'cards'>) {
+  const { spec, data, items } = screen
+  const by = data.columns.find((c) => c.id === (screen.groupBy[spec.id] ?? spec.groupBy))
+  if (!by) return <Missing />
+  const fields = chosen(data, spec.fields)
+  const total = spec.total && data.columns.find((c) => c.id === spec.total!.column)
+  return (
+    <div className="flex items-start gap-3 overflow-x-auto pb-2">
+      {lanes(by, items).map((lane) => (
+        <section key={lane.id} aria-label={lane.name} className="flex w-[260px] flex-none flex-col gap-2.5 md:min-w-[200px] md:flex-1">
+          <h2 className={`flex min-h-11 items-center justify-between gap-2 rounded-md px-3.5 font-semibold ${fill(lane.color)}`}>
+            <span className="min-w-0 truncate">{lane.name}</span>
+            <span className="flex-none">
+              {lane.items.length}
+              {total && ` · ${measure(lane.items, spec.total!.measure, total)}`}
+            </span>
+          </h2>
+          {lane.items.map((item) => (
+            <Card key={item.id} {...screen} item={item} fields={fields} />
+          ))}
+          {add(screen, by, lane)}
+        </section>
+      ))}
+    </div>
+  )
+}
+
+export function List(screen: PartProps<'list'>) {
+  const { spec, data, items } = screen
+  const groupBy = screen.groupBy[spec.id] ?? spec.groupBy
+  const by = groupBy ? data.columns.find((c) => c.id === groupBy) : undefined
+  if (groupBy && !by) return <Missing />
+  const fields = chosen(data, spec.fields)
+  return (
+    <div className="flex flex-col gap-4">
+      {(by ? lanes(by, items) : [undefined]).map((lane) => (
+        <section key={lane?.id ?? 'all'} aria-label={lane?.name ?? 'Items'} className="flex flex-col gap-2">
+          {lane && <h2 className={`w-fit rounded-md px-3 py-1.5 font-semibold ${fill(lane.color)}`}>{lane.name}</h2>}
+          {(lane?.items ?? items).map((item) => (
+            <Card key={item.id} {...screen} item={item} fields={fields} />
+          ))}
+          {add(screen, by, lane)}
+        </section>
+      ))}
+    </div>
+  )
+}

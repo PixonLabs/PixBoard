@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { AddLine } from '../../../web/ui/fields'
 import { Popover } from '../../../web/ui/overlays'
 import type { CellProps, ColumnUI } from '../ui-contract'
-import { TAG_COLORS, tag, type TagSettings } from './logic'
+import { TAG_FILL as FILL } from '../../../web/ui/tag-colors'
+import { TAG_COLORS } from '../contract'
+import { tag, type TagSettings } from './logic'
 
-const FILL = ['bg-tag-0 text-on-tag-0', 'bg-tag-1 text-on-tag-1', 'bg-tag-2 text-on-tag-2', 'bg-tag-3 text-on-tag-3', 'bg-tag-4 text-on-tag-4']
 type Props = CellProps<string, TagSettings>
 
 /** Picks an option, or makes a new one and picks it. */

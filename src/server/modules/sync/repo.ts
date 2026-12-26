@@ -1,9 +1,9 @@
 import { getTableColumns, getTableName, sql } from 'drizzle-orm'
 import { rows, type Db } from '../../platform/db'
-import { boards, columns, groups, items } from '../../platform/schema'
+import { boards, columns, groups, items, miniApps } from '../../platform/schema'
 
 /** In this order, so a row's board and group are there before it. */
-const TABLES = [boards, columns, groups, items]
+const TABLES = [boards, columns, groups, items, miniApps]
 
 export const syncRepo = (db: Db) => ({
   /**
@@ -18,11 +18,12 @@ export const syncRepo = (db: Db) => ({
         sql`coalesce((select jsonb_agg(${sql.raw(row)} order by t.id collate "C") from ${sql.identifier(table)} t where ${where}), '[]'::jsonb)`
       const [found] = await rows<{ json: string }>(
         tx,
-        sql`select jsonb_build_object('format', 1,
+        sql`select jsonb_build_object('format', 2,
               'boards', ${all('boards', "to_jsonb(t) - 'workspace_id'", sql`workspace_id = ${workspaceId}`)},
               'columns', ${all('columns', 'to_jsonb(t)', own)},
               'groups', ${all('groups', 'to_jsonb(t)', own)},
-              'items', ${all('items', 'to_jsonb(t)', own)}
+              'items', ${all('items', 'to_jsonb(t)', own)},
+              'mini_apps', ${all('mini_apps', 'to_jsonb(t)', own)}
             )::text as json`,
       )
       return found!.json
@@ -37,7 +38,8 @@ export const syncRepo = (db: Db) => ({
       for (const table of TABLES) {
         const name = getTableName(table)
         const into = sql.identifier(name)
-        let list = sql`${snapshot}::text::jsonb -> ${name}::text`
+        // A file from before mini apps has none.
+        let list = sql`coalesce(${snapshot}::text::jsonb -> ${name}::text, '[]'::jsonb)`
         // Boards travel without a workspace. Here they belong to this device's one.
         if (table === boards)
           list = sql`(select coalesce(jsonb_agg(e || jsonb_build_object('workspace_id', ${workspaceId}::text)), '[]'::jsonb) from jsonb_array_elements(${list}) e)`

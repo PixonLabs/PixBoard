@@ -7,7 +7,7 @@ It runs as an app on Linux, Windows and Android. Each app keeps its boards on th
 ## Download
 From the [latest release](https://github.com/pixonlabs/pixboard/releases/latest):
 
-- **Linux:** `PixBoard-linux.AppImage`. Allow it to run as a program, then open it.
+- **Ubuntu, Debian and Mint:** `PixBoard-linux.deb`. Open it and press Install.
 - **Windows:** `PixBoard-windows.exe`. It isn't signed yet, so Windows warns first: choose "More info", then "Run anyway".
 - **Android 8 or newer:** `PixBoard-android.apk`. Allow your browser to install apps when Android asks.
 
@@ -77,6 +77,18 @@ The first release makes the Android signing key and keeps it in a draft release,
 4. Push to main. GitHub Actions builds the three apps, creates the tag and publishes the GitHub release with them.
 
 ## Changelog
+
+### 0.7.2
+- Linux downloads are now the .deb only. If you use the AppImage, download the .deb once. Your boards stay.
+
+### 0.7.1
+- Linux has an installer (.deb). The AppImage now adds itself to the app menu, with the PixBoard icon.
+- On Linux and Windows the title bar is part of the app.
+
+### 0.7.0
+- Mini apps: describe an app in a chat, try it live, and press Keep. In the Linux, Windows and Android apps, with your own AI key (Google, Anthropic, OpenAI or a compatible service).
+- Apps show up on the main screen under "Mini apps" and next to the board's views.
+- New column types: Money, Link and Tags. A Tag column can now count as progress.
 
 ### 0.6.1
 - Sign in with Google now works on Linux and Windows.
