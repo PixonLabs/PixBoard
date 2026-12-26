@@ -132,6 +132,7 @@ public class AiModels extends Plugin {
             }
             JSONObject next = new JSONObject();
             for (String field : new String[] { "id", "name", "provider", "model", "url" }) next.put(field, model.getString(field));
+            for (String extra : new String[] { "vision", "enabled", "service" }) if (model.has(extra)) next.put(extra, model.get(extra));
             next.put("key", key);
             JSONArray out = new JSONArray();
             for (int i = 0; i < list.length(); i++) out.put(list.getJSONObject(i) == before ? next : list.getJSONObject(i));

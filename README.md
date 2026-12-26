@@ -49,8 +49,8 @@ After changing `src/server/platform/schema.ts`, run `pnpm db:generate --name wha
 The installed apps need their own Google clients before anyone can sign in. Set them up once:
 
 1. Create a project in the [Google Cloud console](https://console.cloud.google.com).
-2. Enable the Google Drive API.
-3. Set up the consent screen: External, with the one scope `https://www.googleapis.com/auth/drive.appdata`. On "Branding", give the home page `https://pixonlabs.github.io/PixBoard/`, the privacy policy `https://pixonlabs.github.io/PixBoard/privacy.html` and the authorized domain `pixonlabs.github.io`. Those two pages are in `docs/`, served by GitHub Pages (repository Settings, Pages: branch `main`, folder `/docs`). Then press **Publish app**. While it is in "Testing", sign-ins end after 7 days and only listed people can use it.
+2. Enable the Google Drive API and the Google Picker API (the second one is for importing a model list from Drive on Linux and Windows).
+3. Set up the consent screen: External, with the scopes `https://www.googleapis.com/auth/drive.appdata` and `https://www.googleapis.com/auth/drive.file`. On "Branding", give the home page `https://pixonlabs.github.io/PixBoard/`, the privacy policy `https://pixonlabs.github.io/PixBoard/privacy.html` and the authorized domain `pixonlabs.github.io`. Those two pages are in `docs/`, served by GitHub Pages (repository Settings, Pages: branch `main`, folder `/docs`). Then press **Publish app**. While it is in "Testing", sign-ins end after 7 days and only listed people can use it.
 4. Create an OAuth client of type "Desktop app", for Linux and Windows. Save its id and secret as the Actions secrets `GOOGLE_DESKTOP_CLIENT_ID` and `GOOGLE_DESKTOP_CLIENT_SECRET`. A release without them can't sign in on these two.
 5. Create an OAuth client of type "Android" with the package `com.pixonlabs.pixboard` and the SHA-1 `C1:6C:FB:5D:FB:0B:54:2B:2F:E9:F6:B5:5C:86:8B:B9:3C:74:0D:4D`, the public fingerprint of the release key. Nothing goes into the code.
 
@@ -77,6 +77,11 @@ The first release makes the Android signing key and keeps it in a draft release,
 4. Push to main. GitHub Actions builds the three apps, creates the tag and publishes the GitHub release with them.
 
 ## Changelog
+
+### 0.13.0
+- AI models can be exported to a file and imported on another device, from the device or Google Drive. You see what will be added, updated and skipped before anything changes.
+- Models that can read images carry a "Vision" tag.
+- AI models can be turned off without deleting them.
 
 ### 0.12.2
 - When the AI fails, the builder says what happened to every model, tries a busy one once more, and asks again for a shorter answer when one is cut off.

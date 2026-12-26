@@ -3,7 +3,7 @@ import { expect, it } from 'vitest'
 import { desktopGoogle } from '../src/desktop/google'
 
 /** The sign-in with a pretend Google and a pretend browser that answers this computer. */
-function setup({ state }: { state?: string } = {}) {
+function setup({ state, picked = '' }: { state?: string; picked?: string } = {}) {
   const asked: URLSearchParams[] = []
   let key: string | null = null
   let page: Promise<string> | undefined
@@ -13,7 +13,7 @@ function setup({ state }: { state?: string } = {}) {
     clientId: 'id',
     clientSecret: 'secret',
     fetch: async (_, init) => {
-      asked.push(new URLSearchParams(init!.body as string))
+      asked.push(new URLSearchParams((init?.body ?? '') as string))
       return answer()
     },
     store: {
@@ -26,7 +26,7 @@ function setup({ state }: { state?: string } = {}) {
       const back = opened.searchParams.get('redirect_uri')!
       page = (async () => {
         expect((await fetch(`${back}/favicon.ico`)).status).toBe(404)
-        return (await fetch(`${back}/?code=the-code&state=${state ?? opened!.searchParams.get('state')}`)).text()
+        return (await fetch(`${back}/?code=the-code&state=${state ?? opened!.searchParams.get('state')}${picked}`)).text()
       })()
     },
   })
@@ -91,4 +91,14 @@ it('forgets the account when signing out, and a second sign-in cancels the first
   await t.google.signOut('a@b.c')
   expect(t.key()).toBeNull()
   expect(await t.google.token('a@b.c')).toBeNull()
+})
+
+it('reads the one file the person picks in Drive, and keeps no key from it', async () => {
+  const t = setup({ picked: '&picked_file_ids=abc' })
+  // The same stand-in answers the token and the download.
+  expect(await t.google.pickFile()).toContain('access_token')
+  const url = t.opened().searchParams
+  expect([url.get('scope'), url.get('trigger_onepick'), url.get('access_type')]).toEqual(['https://www.googleapis.com/auth/drive.file', 'true', null])
+  expect(t.key()).toBeNull()
+  expect(await setup().google.pickFile()).toBeNull()
 })

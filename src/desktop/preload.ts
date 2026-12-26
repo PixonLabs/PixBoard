@@ -29,5 +29,6 @@ contextBridge.exposeInMainWorld('pixboardDesktop', {
   windowButtons: (dark) => ipcRenderer.send('window:buttons', dark),
   stopFrames: () => ipcRenderer.invoke('frames:stop'),
   google: __GOOGLE_CLIENT_ID__ ? google : undefined,
+  pickDriveFile: __GOOGLE_CLIENT_ID__ ? () => ipcRenderer.invoke('google:pickFile') : undefined,
   ai,
 } satisfies DesktopBridge)

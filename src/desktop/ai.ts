@@ -12,7 +12,7 @@ export function desktopAi({ fetch, store }: Settings): AiNative {
   const save = (list: KeyedModel[]) => store.write(JSON.stringify(list))
   return {
     list: async () => (await load()).map(({ key: _, ...model }) => model),
-    async save({ id, name, provider, model, url }, key) {
+    async save({ id, name, provider, model, url, vision, enabled, service }, key) {
       if (!safeUrl(url)) throw new Error('The address must start with https://')
       const list = await load()
       const at = list.findIndex((m) => m.id === id)
@@ -20,7 +20,7 @@ export function desktopAi({ fetch, store }: Settings): AiNative {
       // A key only ever goes to the address it was entered for.
       const kept = key || (before && before.url === url && before.provider === provider ? before.key : '')
       if (!kept) throw new Error('Enter the key')
-      const next = { id, name, provider, model, url, key: kept }
+      const next = { id, name, provider, model, url, vision, enabled, service, key: kept }
       await save(at < 0 ? [...list, next] : list.map((m) => (m.id === id ? next : m)))
     },
     remove: async (id) => save((await load()).filter((m) => m.id !== id)),

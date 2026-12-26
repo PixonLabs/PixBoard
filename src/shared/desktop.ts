@@ -13,6 +13,8 @@ export interface DesktopBridge {
   /** Ends the processes of frames inside the window: a custom screen stuck in a loop would spin forever. */
   stopFrames?(): Promise<void>
   google?: Google
+  /** The text of a file the person picks in Google Drive, or null when they pick none. Missing like `google`. */
+  pickDriveFile?(): Promise<string | null>
   ai?: AiNative
 }
 

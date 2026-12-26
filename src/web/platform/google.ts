@@ -21,5 +21,8 @@ function androidGoogle(): Google {
 
 const bridge = (globalThis as { pixboardDesktop?: DesktopBridge }).pixboardDesktop
 
+/** Only Linux and Windows: Android's own file picker shows Drive. */
+export const pickDriveFile = bridge?.pickDriveFile
+
 /** Undefined on the website, and in a desktop app built without a client id. */
 export const google: Google | undefined = Capacitor.getPlatform() === 'android' ? androidGoogle() : bridge?.google

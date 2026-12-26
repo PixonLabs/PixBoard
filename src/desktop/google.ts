@@ -4,6 +4,7 @@ import { createServer } from 'node:http'
 import type { Google } from '../shared/desktop'
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.appdata'
+const PICK_SCOPE = 'https://www.googleapis.com/auth/drive.file'
 
 export interface Settings {
   clientId: string
@@ -23,7 +24,7 @@ interface Tokens {
   error?: string
 }
 
-export function desktopGoogle({ clientId, clientSecret, openBrowser, fetch, store }: Settings): Google {
+export function desktopGoogle({ clientId, clientSecret, openBrowser, fetch, store }: Settings): Google & { pickFile(): Promise<string | null> } {
   let cached: { token: string; until: number } | undefined
   let refreshing: Promise<string | null> | undefined
   let cancel: (() => void) | undefined
@@ -58,7 +59,8 @@ export function desktopGoogle({ clientId, clientSecret, openBrowser, fetch, stor
     return remember(tokens)
   }
 
-  function signIn(): Promise<string> {
+  /** Sends the person to Google in their browser and waits for the answer on this computer. */
+  function consent<T>(extra: Record<string, string>, done: string, use: (answer: URLSearchParams, grant: Record<string, string>) => Promise<T>): Promise<T> {
     cancel?.()
     const state = randomBytes(16).toString('base64url')
     const verifier = randomBytes(32).toString('base64url')
@@ -69,14 +71,21 @@ export function desktopGoogle({ clientId, clientSecret, openBrowser, fetch, stor
         const url = new URL(req.url ?? '/', redirect)
         if (url.pathname !== '/' || over) return void res.writeHead(404).end()
         const say = (text: string) => res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', connection: 'close' }).end(`<!doctype html><title>PixBoard</title><p>${text}`)
-        void exchange(url.searchParams).then(
-          (token) => {
-            say('You are signed in. You can close this tab and go back to PixBoard.')
+        const answer = url.searchParams
+        const code = answer.get('code')
+        const checked =
+          answer.get('state') !== state || !code
+            ? Promise.reject(new Error(answer.get('error') ?? 'This answer is not from our sign-in'))
+            : use(answer, { grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: redirect })
+        void checked.then(
+          (value) => {
+            if (over) return
+            say(done)
             finish()
-            resolve(token)
+            resolve(value)
           },
           (error) => {
-            say('Signing in did not work. Close this tab and try again in PixBoard.')
+            say('That did not work. Close this tab and try again in PixBoard.')
             fail(error)
           },
         )
@@ -93,18 +102,6 @@ export function desktopGoogle({ clientId, clientSecret, openBrowser, fetch, stor
       const timer = setTimeout(() => fail(new Error('Signing in took too long')), 5 * 60_000)
       cancel = () => fail(new Error('Signing in was cancelled'))
 
-      async function exchange(answer: URLSearchParams): Promise<string> {
-        const code = answer.get('code')
-        if (answer.get('state') !== state || !code) throw new Error(answer.get('error') ?? 'This answer is not from our sign-in')
-        const { ok, status, tokens } = await ask({ grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: redirect })
-        if (!ok || !tokens.refresh_token) throw new Error(`Google answered ${status} ${tokens.error ?? ''}`)
-        if (tokens.scope && !tokens.scope.split(' ').includes(SCOPE)) throw new Error('Access to Drive was not allowed')
-        if (over) throw new Error('Signing in was cancelled')
-        account++
-        await store.write(tokens.refresh_token)
-        return remember(tokens)
-      }
-
       server.on('error', fail)
       server.listen(0, '127.0.0.1', () => {
         if (over) return void server.close()
@@ -113,20 +110,43 @@ export function desktopGoogle({ clientId, clientSecret, openBrowser, fetch, stor
           client_id: clientId,
           redirect_uri: redirect,
           response_type: 'code',
-          scope: SCOPE,
           code_challenge: createHash('sha256').update(verifier).digest('base64url'),
           code_challenge_method: 'S256',
           state,
-          access_type: 'offline',
-          prompt: 'consent select_account',
+          ...extra,
         })
         openBrowser(`https://accounts.google.com/o/oauth2/v2/auth?${query}`).catch(fail)
       })
     })
   }
 
+  const signIn = () =>
+    consent({ scope: SCOPE, access_type: 'offline', prompt: 'consent select_account' }, 'You are signed in. You can close this tab and go back to PixBoard.', async (_, grant) => {
+      const mine = account
+      const { ok, status, tokens } = await ask(grant)
+      if (!ok || !tokens.refresh_token) throw new Error(`Google answered ${status} ${tokens.error ?? ''}`)
+      if (tokens.scope && !tokens.scope.split(' ').includes(SCOPE)) throw new Error('Access to Drive was not allowed')
+      if (mine !== account) throw new Error('Signing in was cancelled')
+      account++
+      await store.write(tokens.refresh_token)
+      return remember(tokens)
+    })
+
+  /** Google's own file chooser. PixBoard may read only the file picked, and keeps no key to it. */
+  const pickFile = () =>
+    consent({ scope: PICK_SCOPE, prompt: 'consent', trigger_onepick: 'true' }, 'You can close this tab and go back to PixBoard.', async (answer, grant) => {
+      const id = answer.get('picked_file_ids')?.split(',')[0]
+      if (!id) return null
+      const { ok, status, tokens } = await ask(grant)
+      if (!ok) throw new Error(`Google answered ${status} ${tokens.error ?? ''}`)
+      const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media`, { headers: { authorization: `Bearer ${tokens.access_token}` } })
+      if (!res.ok) throw new Error(`Google Drive answered ${res.status}`)
+      return res.text()
+    })
+
   return {
     signIn,
+    pickFile,
     async token(_email, refused) {
       if (refused && cached?.token === refused) cached = undefined
       if (cached && Date.now() < cached.until) return cached.token

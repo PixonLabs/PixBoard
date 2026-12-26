@@ -66,6 +66,15 @@ function timed(native: AiNative): AiNative {
   }
 }
 
+/** Puts an imported list in place in one write, so a failure changes nothing. `changed` are the ids it added or changed. */
+export async function importModels(all: KeyedModel[], changed: string[]) {
+  await native!.replace(all)
+  const times = modelTimes.read()
+  for (const id of changed) times.at[id] = Date.now()
+  modelTimes.write(times)
+  tell()
+}
+
 const native = Capacitor.getPlatform() === 'android' ? androidAi() : bridge?.ai
 
 /** Undefined on the website, which has nowhere safe to keep a key. */

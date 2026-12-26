@@ -8,6 +8,12 @@ export interface SavedModel {
   model: string
   /** The service's address, without a trailing slash. The native side adds the key only to this one. */
   url: string
+  /** Can read images. Unset for a model added by hand: see `isVision`. */
+  vision?: boolean
+  /** False skips the model. Unset means on. */
+  enabled?: boolean
+  /** What an imported file said about the service, kept for the next export. */
+  service?: { id: string; name: string; keyUrl: string; note?: string; accountId?: string }
 }
 
 /** A model with its key. Only for the sync between a person's own devices. */
@@ -61,6 +67,39 @@ export const SERVICES: Service[] = [
   { name: 'OpenAI', free: 'Paid', provider: 'openai', url: DEFAULT_URL.openai, model: 'gpt-6.2-sol', keys: 'https://platform.openai.com/api-keys' },
   { name: 'Anthropic (Claude)', free: 'Paid', provider: 'anthropic', url: DEFAULT_URL.anthropic, model: 'claude-sonnet-5-6', keys: 'https://platform.claude.com/settings/keys' },
 ]
+
+/** The models known to read images, by service. An import adds them to these services. */
+export const VISION: Record<string, string[]> = {
+  gemini: ['gemini-3.8-flash', 'gemini-3.5-flash-lite'],
+  openrouter: ['google/gemma-4-31b-it:free', 'nvidia/nemotron-3.5-super-vl:free'],
+  zai: ['glm-4.6v-flash'],
+}
+
+const HOSTS: Record<string, string> = {
+  'generativelanguage.googleapis.com': 'gemini',
+  'openrouter.ai': 'openrouter',
+  'api.z.ai': 'zai',
+  'open.bigmodel.cn': 'zai',
+  'api.cloudflare.com': 'cloudflare',
+  'api.groq.com': 'groq',
+  'api.cerebras.ai': 'cerebras',
+  'api.mistral.ai': 'mistral',
+  'models.github.ai': 'github',
+  'api.openai.com': 'openai',
+  'api.anthropic.com': 'anthropic',
+}
+
+/** The service a model belongs to: what its file said, else what its address shows, else the address itself. */
+export function serviceId(m: Pick<SavedModel, 'url' | 'service'>): string {
+  if (m.service) return m.service.id
+  try {
+    return HOSTS[new URL(m.url).hostname] ?? m.url
+  } catch {
+    return m.url
+  }
+}
+
+export const isVision = (m: SavedModel) => m.vision ?? Boolean(VISION[serviceId(m)]?.includes(m.model))
 
 /** Only https, except this computer itself, for local models. */
 export function safeUrl(url: string): boolean {

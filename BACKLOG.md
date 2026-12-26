@@ -15,6 +15,7 @@
     - [x] 2.3e Google Cloud clients for the login (README, "Google sign-in")
     - [x] 2.3f Developer options with debug mode (log and self-test), for everyone until Google sign-in works (src/web/app/owner.ts)
   - [ ] 2.4 Together: invites, assignees, comments, live updates
+- [x] 2.5 Export and import the AI model list (0.13.0)
 - [ ] 3. Mini apps: describe an app in a chat and see it live. See [SPEC-mini-apps.md](SPEC-mini-apps.md)
   - [x] 3.1 Parts, checked with a local test app that is not committed
   - [x] 3.2 Builder: AI keys, chat, preview, Keep

@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { DEFAULT_URL, SERVICES, type Provider, type SavedModel, type Service } from '../../shared/ai'
+import { DEFAULT_URL, isVision, SERVICES, type Provider, type SavedModel, type Service } from '../../shared/ai'
 import { restingFor, testModel } from '../../shared/ai-swap'
 import { ai } from '../platform/ai'
 import { Panel } from '../ui/overlays'
+import { ModelFiles } from './model-file'
 import { useStorage } from './sync'
 
 const SWAP = 'ai-swap'
@@ -34,7 +35,9 @@ function Form({ edit, from, onDone, onExample }: { edit?: SavedModel; from?: Ser
         const url = (form.url.trim() || DEFAULT_URL[form.provider]).replace(/\/+$/, '')
         const model = form.model.trim()
         try {
-          await ai!.save({ id: edit?.id ?? crypto.randomUUID(), name: form.name.trim() || model, provider: form.provider, model, url }, key.trim() || undefined)
+          // What the form doesn't show stays, while it still fits.
+          const kept = { enabled: edit?.enabled, service: edit?.url === url ? edit.service : undefined, vision: edit?.url === url && edit.model === model ? edit.vision : undefined }
+          await ai!.save({ ...kept, id: edit?.id ?? crypto.randomUUID(), name: form.name.trim() || model, provider: form.provider, model, url }, key.trim() || undefined)
           await client.invalidateQueries({ queryKey: ['models'] })
           onDone()
         } catch (failed) {
@@ -143,6 +146,7 @@ export function Models() {
     ids.splice(i - 1, 2, ids[i]!, ids[i - 1]!)
     change(ai!.order(ids), 'Order changed.')
   }
+  const inUse = list.find((m) => m.enabled !== false)?.id
   const test = async (m: SavedModel) => {
     setTested({ id: m.id, text: 'Testing… up to a minute.' })
     const text = await testModel(ai!, m)
@@ -181,12 +185,15 @@ export function Models() {
       <ul className="flex flex-col gap-3 empty:hidden">
         {list.map((m, i) => (
           <li key={m.id} className="rounded-2xl border border-line p-3 wrap-anywhere">
-            <p className="font-semibold">{m.name + (i === 0 ? '  ·  in use' : '')}</p>
-            <p>{m.model}</p>
+            <p className="font-semibold">{m.name + (m.id === inUse ? '  ·  in use' : m.enabled === false ? '  ·  off' : '')}</p>
+            <p>
+              {m.model}
+              {isVision(m) && <span className="ms-2 inline-block rounded-full border border-line px-2 text-sm font-semibold">Vision</span>}
+            </p>
             {m.url !== DEFAULT_URL[m.provider] && <p className="text-sm text-soft">{m.url}</p>}
             {restingFor(m.id) > 0 && <p className="text-sm text-soft">Failed recently, skipped for {restingFor(m.id)} min</p>}
             <div className="flex flex-wrap gap-x-2">
-              {i > 0 && (
+              {m.enabled !== false && m.id !== inUse && (
                 <button type="button" className={link} onClick={() => change(ai!.order([m.id]), `Now using ${m.name}.`)}>
                   Use
                 </button>
@@ -202,6 +209,9 @@ export function Models() {
                   Up
                 </button>
               )}
+              <button type="button" className={link} onClick={() => change(ai!.save({ ...m, enabled: m.enabled === false }), m.enabled === false ? `${m.name} is on.` : `${m.name} is off.`)}>
+                {m.enabled === false ? 'Turn on' : 'Turn off'}
+              </button>
               <button type="button" className={link} onClick={() => change(ai!.remove(m.id), 'Deleted.')}>
                 Delete
               </button>
@@ -214,6 +224,7 @@ export function Models() {
           </li>
         ))}
       </ul>
+      <ModelFiles onDone={(note) => void refresh().then(() => setStatus(note))} />
       <Form key={draft.n} edit={draft.edit} from={draft.from} onDone={() => fill({})} onExample={() => fill({ from: SERVICES[0] })} />
       {guide && (
         <Guide

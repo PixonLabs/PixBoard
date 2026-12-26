@@ -170,6 +170,11 @@ function offerGoogle() {
   })
   ipcMain.handle('google:token', (_, email: string, refused?: string) => google.token(email, refused))
   ipcMain.handle('google:signOut', (_, email: string) => google.signOut(email))
+  ipcMain.handle('google:pickFile', async () => {
+    const text = await google.pickFile()
+    win?.focus()
+    return text
+  })
 }
 
 // Two copies would fight over the same boards.

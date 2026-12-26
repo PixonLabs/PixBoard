@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { expect, test, type BrowserContext } from '@playwright/test'
 
@@ -226,4 +227,47 @@ test('a rating is remembered for the next app, until it is forgotten', async ({ 
   await page.getByRole('button', { name: /^Forget the rating/ }).click()
   await page.reload()
   await expect(page.getByText('Nothing yet. Rate an answer')).toBeVisible()
+})
+
+test('imports a model list after showing what changes, and exports it again', async ({ page }) => {
+  await page.addInitScript(() => {
+    let models: { id: string; key: string }[] = []
+    Object.assign(window, {
+      pixboardDesktop: {
+        onProgress: () => {},
+        windowButtons: () => {},
+        ai: {
+          list: async () => models.map(({ key: _, ...model }) => model),
+          export: async () => models,
+          replace: async (next: typeof models) => void (models = next),
+        },
+      },
+    })
+  })
+  await page.goto('/settings')
+  const pick = async (text: string) => {
+    await page.getByRole('button', { name: 'Import…' }).click()
+    await page.getByLabel('Model list file').setInputFiles({ name: 'models.md', mimeType: 'text/markdown', buffer: Buffer.from(text) })
+  }
+  await pick('nothing here')
+  await expect(page.getByRole('alert')).toContainText('Nothing was changed.')
+  await page.getByRole('button', { name: 'Close' }).click()
+
+  const providers = [
+    { id: 'gemini', name: 'Gemini', apiKey: 'not-a-real-key', baseUrl: '', keyUrl: '', models: [{ id: 'gemini-3.8-flash' }] },
+    { id: 'groq', name: 'Groq', apiKey: '', baseUrl: 'https://api.groq.com/openai/v1', keyUrl: '', models: [{ id: 'some-model' }] },
+  ]
+  await pick(`\`\`\`json\n${JSON.stringify({ version: 1, providers })}\n\`\`\``)
+  await expect(page.getByText('Added (2)')).toBeVisible()
+  await expect(page.getByText('Groq (no API key)')).toBeVisible()
+  await page.getByRole('button', { name: 'Import', exact: true }).click()
+  await expect(page.getByText('Imported: 2 added, 0 updated.')).toBeVisible()
+  await expect(page.getByText('Vision', { exact: true })).toHaveCount(2)
+
+  await page.getByRole('button', { name: 'Export…' }).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Save file…' }).click()
+  const saved = await download
+  expect(saved.suggestedFilename()).toBe('pixboard-ai-models.md')
+  expect(readFileSync(await saved.path(), 'utf8')).toContain('"apiKey": "not-a-real-key"')
 })

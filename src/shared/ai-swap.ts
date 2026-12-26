@@ -1,4 +1,4 @@
-import { CutOff, fromResponse, toRequest, type AiNative, type Message, type SavedModel } from './ai'
+import { CutOff, fromResponse, isVision, toRequest, type AiNative, type Message, type SavedModel } from './ai'
 
 export class AiError extends Error {}
 
@@ -26,6 +26,8 @@ const SHORTER = '\nYour last answer was cut off because it was too long. Answer 
 export interface Asking {
   /** The answer must be one JSON object. */
   json?: boolean
+  /** The request sends images, so only models that read them may answer. */
+  images?: boolean
   /** Told what is happening, in words for the person. */
   step?(text: string): void
   now?(): number
@@ -34,9 +36,13 @@ export interface Asking {
 }
 
 /** Asks the model in use, and with swap on the next one when it cannot answer. */
-export async function ask(ai: AiNative, system: string, messages: Message[], swap: boolean, { json, step, now = Date.now, pause = 3000 }: Asking = {}): Promise<string> {
-  const all = await ai.list()
-  if (!all.length) throw new AiError('Add an AI model first.')
+export async function ask(ai: AiNative, system: string, messages: Message[], swap: boolean, { json, images, step, now = Date.now, pause = 3000 }: Asking = {}): Promise<string> {
+  const saved = await ai.list()
+  if (!saved.length) throw new AiError('Add an AI model first.')
+  const on = saved.filter((m) => m.enabled !== false)
+  if (!on.length) throw new AiError('All your AI models are turned off. Turn one on in Settings.')
+  const all = images ? on.filter(isVision) : on
+  if (!all.length) throw new AiError('No AI model with a key can read images. In Settings, add one marked Vision, such as gemini-3.8-flash.')
   const ready = all.filter((m) => (resting.get(m.id) ?? 0) <= now())
   const queue = swap ? (ready.length ? ready : all) : all.slice(0, 1)
   // Every model that could not answer, so the person sees more than the last one.
