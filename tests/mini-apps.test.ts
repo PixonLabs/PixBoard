@@ -6,6 +6,7 @@ import { progressColumn } from '../src/blocks/columns/registry'
 import type { BoardData, Column, Item } from '../src/shared/types'
 import { exchange, forModel, rewind } from '../src/web/features/builder/chat'
 import type { Saved } from '../src/web/features/builder/use-draft'
+import { endRun, runOf, startRun } from '../src/web/features/builder/runs'
 import { apply, systemPrompt } from '../src/web/features/builder/turn'
 import { mergeModels, NO_TIMES, syncModels, type ModelTimes } from '../src/shared/model-sync'
 import { ask, testModel } from '../src/shared/ai-swap'
@@ -328,5 +329,26 @@ describe('the shapes models send', () => {
     const changed = (change: object) => apply(draft, JSON.stringify({ columns: [change] }), 'g').draft.columns[0]!.settings
     expect(changed({ do: 'options', column: 'c1', options: ['Maths', 'Art'] })).toMatchObject({ options: [{ id: 'x1' }, { id: 'Art' }] })
     expect(changed({ do: 'options', column: 'c1' })).toEqual(column.settings)
+  })
+})
+
+describe('a request in the background', () => {
+  const kept = new Map<string, string>()
+  beforeAll(() => {
+    globalThis.localStorage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) } as Storage
+  })
+
+  it('saves its answer with no screen open, and drops it when stopped', async () => {
+    kept.set('d', JSON.stringify({ name: 'old' }))
+    await startRun('d', {}, async (step) => (step('asking'), (s) => ({ ...s, name: 'new' })))
+    expect(JSON.parse(kept.get('d')!).name).toBe('new')
+    expect(runOf('d')).toMatchObject({ working: false, problem: '' })
+
+    let answer!: () => void
+    const late = startRun('d', {}, () => new Promise((done) => (answer = () => done((s) => ({ ...s, name: 'late' })))))
+    endRun('d')
+    answer()
+    await late
+    expect(JSON.parse(kept.get('d')!).name).toBe('new')
   })
 })

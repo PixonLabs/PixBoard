@@ -2,7 +2,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'wouter'
 import { MiniAppView } from '../../../blocks/parts/mini-app'
-import { AiError } from '../../../shared/ai-swap'
 import { miniApp } from '../../../shared/mini-app'
 import type { BoardData } from '../../../shared/types'
 import { api, ApiError } from '../../api'
@@ -14,8 +13,9 @@ import { ItemPanel } from '../board/item-panel'
 import { exchange, forModel, rewind } from './chat'
 import { ChatMessages, Steps, type ChatActions } from './chat-messages'
 import { changesBetween, KeepSheet } from './keep-sheet'
+import { endRun, runOf, startRun, useRun, type Typed } from './runs'
 import { turn } from './turn'
-import { useDraft, type Said, type Saved, type Step } from './use-draft'
+import { useDraft, type Said, type Saved } from './use-draft'
 
 const EXAMPLES = ['A shopping list where I set priorities and prices', 'A study planner with subjects, hours and exam dates', 'A packing list grouped by bag']
 
@@ -46,8 +46,10 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
   })
   const { saved, data, actions, update, forget } = useDraft(key, start, board)
   const [text, setText] = useState(() => (history.state as { prompt?: string } | null)?.prompt ?? '')
-  const [working, setWorking] = useState(false)
-  const [problem, setProblem] = useState('')
+  const run = useRun(key)
+  const working = run?.working ?? false
+  const problem = run?.problem ?? ''
+  const steps = run?.steps ?? []
   const [tab, setTab] = useState<'chat' | 'preview'>('chat')
   const [unseen, setUnseen] = useState(false)
   const [openItem, setOpenItem] = useState<string | null>(null)
@@ -55,88 +57,64 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
   const [busy, setBusy] = useState(false)
   const [quote, setQuote] = useState<string>()
   const [editing, setEditing] = useState<number>()
-  // The chat as it will be, while an earlier message is asked again. The draft changes only when the answer is in.
-  const [pending, setPending] = useState<Said[]>()
-  const [seconds, setSeconds] = useState(0)
-  const [steps, setSteps] = useState<Step[]>([])
+  const [, tick] = useState(0)
   useEffect(() => {
     if (!working) return
-    setSeconds(0)
-    const timer = setInterval(() => setSeconds((n) => n + 1), 1000)
+    const timer = setInterval(() => tick((n) => n + 1), 1000)
     return () => clearInterval(timer)
   }, [working])
-  // Stop, or leaving, throws away the answer that is on its way.
-  const asked = useRef(0)
-  // Gives the person their words back when an edit did not go through.
-  const giveBack = useRef(() => {})
-  useEffect(() => () => void asked.current++, [])
+  const seconds = run ? Math.round((Date.now() - run.started) / 1000) : 0
+  const giveBack = (typed?: Typed) => {
+    if (typed?.editing === undefined) return
+    setText(typed.text)
+    setEditing(typed.editing)
+    setQuote(typed.quote)
+  }
+  // Takes in what happened to a request, also one that ended while this screen was closed.
+  useEffect(() => {
+    if (!run || run.working) return
+    if (run.problem) return giveBack(run.typed)
+    // The answer is saved already: read it.
+    update((s) => JSON.parse(localStorage.getItem(key) ?? 'null') ?? s)
+    setUnseen(true)
+    endRun(key)
+  }, [run])
   const current = data.items.find((i) => i.id === openItem)
   const input = useRef<HTMLInputElement>(null)
 
   /** `at` asks again from that message on, replacing it and what came after. */
-  const send = async (said: string, { at, replyTo }: { at?: number; replyTo?: string } = {}) => {
-    if (!said.trim() || working) return
-    const mine = ++asked.current
+  const send = (said: string, { at, replyTo }: { at?: number; replyTo?: string } = {}) => {
+    if (!said.trim() || runOf(key)?.working) return
     const base = at === undefined ? saved : rewind(saved, at, Boolean(board))
     const chat: Said[] = [...base.chat, { role: 'user', text: said.trim(), replyTo }]
     const typed = { text, editing, quote }
-    giveBack.current = () => {
-      setPending(undefined)
-      if (at === undefined) return
-      setText(typed.text)
-      setEditing(typed.editing)
-      setQuote(typed.quote)
-    }
-    if (at === undefined) update((s) => ({ ...s, chat }))
-    else setPending(chat)
+    // Saved also for a rewind, so the answer has a draft to go to.
+    update((s) => (at === undefined ? { ...s, chat } : s))
     setText('')
     setQuote(undefined)
     setEditing(undefined)
-    setProblem('')
-    setWorking(true)
-    setSteps([])
-    const started = Date.now()
-    const elapsed = () => Math.round((Date.now() - started) / 1000)
-    const done: Step[] = []
-    const step = (line: string) => {
-      if (mine !== asked.current) return
-      done.push({ at: elapsed(), text: line })
-      setSteps([...done])
-    }
     const before = { app: base.app, columns: base.columns, samples: base.items.filter((i) => i.id.startsWith('sample-')) }
-    const fail = (why: string) => {
-      setProblem(why)
-      giveBack.current()
-    }
-    try {
-      const own = base.items.filter((i) => !i.id.startsWith('sample-'))
-      const result = await turn(ai!, before, { name: base.name, groupId: data.groups[0]!.id, wantSamples: !board && !base.app }, forModel(chat), swapOn(), step)
-      if (mine !== asked.current) return
-      const { draft } = result
-      update((s) => ({
-        ...s,
-        app: draft.app,
-        columns: draft.columns,
-        name: board ? s.name : (draft.app?.name ?? s.name),
-        items: board ? own : [...draft.samples, ...own],
-        chat: [...chat, { role: 'assistant', text: result.say, before, steps: done, took: elapsed() }],
-      }))
-      setPending(undefined)
-      setSteps([])
-      setUnseen(true)
-    } catch (error) {
-      if (mine !== asked.current) return
-      console.error(error)
-      fail(error instanceof AiError ? error.message : 'That didn’t work. Nothing changed.')
-    } finally {
-      if (mine === asked.current) setWorking(false)
-    }
+    const about = { name: base.name, groupId: data.groups[0]!.id, wantSamples: !board && !base.app }
+    void startRun(key, { pending: at === undefined ? undefined : chat, typed }, async (step, took, done) => {
+      const { draft, say } = await turn(ai!, before, about, forModel(chat), swapOn(), step)
+      return (s) => {
+        const own = (board ? base.items : s.items).filter((i) => !i.id.startsWith('sample-'))
+        return {
+          ...s,
+          app: draft.app,
+          columns: draft.columns,
+          name: board ? s.name : (draft.app?.name ?? s.name),
+          items: board ? own : [...draft.samples, ...own],
+          chat: [...chat, { role: 'assistant', text: say, before, steps: done, took: took() }],
+        }
+      }
+    })
   }
 
   const stop = () => {
-    asked.current++
-    setWorking(false)
-    giveBack.current()
+    const typed = runOf(key)?.typed
+    endRun(key)
+    giveBack(typed)
   }
 
   const on: ChatActions = {
@@ -157,24 +135,25 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
       setQuote(saved.chat[at]!.replyTo)
       input.current?.focus()
     },
-    again: (at) => void send(saved.chat[at]!.text, { at, replyTo: saved.chat[at]!.replyTo }),
+    again: (at) => send(saved.chat[at]!.text, { at, replyTo: saved.chat[at]!.replyTo }),
     // Only the words go: the app keeps what they changed.
     remove: (at) => {
       const [from, to] = exchange(saved.chat, at)
       const gone = saved.chat.slice(from, to)
       update((s) => ({ ...s, chat: [...s.chat.slice(0, from), ...s.chat.slice(to)] }))
       setEditing(undefined)
-      setProblem('')
+      endRun(key)
       toast({ text: 'Removed from the chat. The app stays as it is.', undo: () => update((s) => ({ ...s, chat: [...s.chat.slice(0, from), ...gone, ...s.chat.slice(from)] })) })
     },
     undo: (at) => {
       const [from] = exchange(saved.chat, at)
       setText(saved.chat[from]?.text ?? '')
       setEditing(undefined)
+      endRun(key)
       update((s) => rewind(s, from, Boolean(board)))
     },
   }
-  const shown = pending ?? saved.chat
+  const shown = run?.pending ?? saved.chat
   const unanswered = !working && !problem && shown.at(-1)?.role === 'user'
 
   const keep = async (agreed: Set<string>) => {
@@ -226,7 +205,7 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
             <>
               <p className="text-soft">{existing ? 'What should change?' : 'Say what you need. You can change it as we go.'}</p>
               {!existing && EXAMPLES.map((e) => (
-                <button key={e} type="button" onClick={() => void send(e)} className="rounded-2xl border border-line px-4 py-3">
+                <button key={e} type="button" onClick={() => send(e)} className="rounded-2xl border border-line px-4 py-3">
                   {e}
                 </button>
               ))}
@@ -263,7 +242,7 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
           className="flex gap-2"
           onSubmit={(e) => {
             e.preventDefault()
-            void send(text, { at: editing, replyTo: quote })
+            send(text, { at: editing, replyTo: quote })
           }}
         >
           <input ref={input} dir="auto" aria-label="Message" placeholder={existing || saved.chat.length ? 'Ask for a change' : 'Describe your app'} value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} className="h-12 min-w-0 flex-1 rounded-full bg-ink/8 px-4" />
@@ -306,6 +285,7 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
             type="button"
             className="h-11 px-2 text-soft underline"
             onClick={() => {
+              endRun(key)
               forget()
               go(board ? `/b/${board.board.id}` : '/', { replace: true })
             }}

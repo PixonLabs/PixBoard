@@ -78,6 +78,9 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
+### 0.8.4
+- The app builder keeps working when you leave the chat. Come back to see its progress or the answer.
+
 ### 0.8.3
 - On Linux, "Install and restart" no longer freezes while it asks for your password, waits for system updates to finish, and says why it failed. From an older version, install this one once by hand.
 - The app builder accepts many more shapes of answer from AI models.
