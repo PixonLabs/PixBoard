@@ -58,7 +58,11 @@ function add(screen: Screen, column: Column | undefined, lane: Lane | undefined)
 
 const chosen = (screen: Screen, part: string, ids: string[] = []) =>
   ids.filter((id) => !screen.hidden[part]?.includes(`field:${id}`)).flatMap((id) => screen.data.columns.find((c) => c.id === id) ?? [])
-const visible = (screen: Screen, part: string, list: Lane[]) => list.filter((l) => !screen.hidden[part]?.includes(`lane:${l.id}`))
+/** Without the lanes that were hidden, or that a filter on the lanes' own column leaves out. */
+const visible = (screen: Screen, part: string, by: Column, list: Lane[]) => {
+  const picked = screen.filters[by.id]
+  return list.filter((l) => !screen.hidden[part]?.includes(`lane:${l.id}`) && (!picked?.length || picked.includes(l.id)))
+}
 
 export function Cards(screen: PartProps<'cards'>) {
   const { spec, data, items } = screen
@@ -69,7 +73,7 @@ export function Cards(screen: PartProps<'cards'>) {
   const total = spec.total && data.columns.find((c) => c.id === spec.total!.column)
   return (
     <div ref={box} className="flex gap-3 overflow-x-auto p-1.5 pb-2">
-      {visible(screen, spec.id, lanes(by, items)).map((lane) => (
+      {visible(screen, spec.id, by, lanes(by, items)).map((lane) => (
         <section key={lane.id} data-lane={lane.id} aria-label={lane.name} className={`flex min-h-60 w-[260px] flex-none flex-col gap-2.5 md:min-w-[200px] md:flex-1 ${over}`}>
           <h2 className={`flex min-h-11 items-center justify-between gap-2 rounded-md px-3.5 font-semibold ${fill(lane.color)}`}>
             <span className="min-w-0 truncate">{lane.name}</span>
@@ -97,7 +101,7 @@ export function List(screen: PartProps<'list'>) {
   const fields = chosen(screen, spec.id, spec.fields)
   return (
     <div ref={box} className="flex flex-col gap-4">
-      {(by ? visible(screen, spec.id, lanes(by, items)) : [undefined]).map((lane) => (
+      {(by ? visible(screen, spec.id, by, lanes(by, items)) : [undefined]).map((lane) => (
         <section key={lane?.id ?? 'all'} data-lane={lane?.id} aria-label={lane?.name ?? 'Items'} className={`flex flex-col gap-2 ${over}`}>
           {lane && <h2 className={`w-fit rounded-md px-3 py-1.5 font-semibold ${fill(lane.color)}`}>{lane.name}</h2>}
           {(lane?.items ?? items).map((item) => (

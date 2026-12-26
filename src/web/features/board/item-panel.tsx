@@ -15,9 +15,9 @@ export function ItemPanel({ data, item, actions, onClose }: { data: BoardData; i
       label={item.name}
       onClose={onClose}
       head={
-        <div className="-ms-1.5 flex items-center gap-2">
+        <div className="-ms-1.5 flex items-start gap-2">
           <SquareButton size={34} state={itemProgress(data.columns, item)} name={item.name} onTap={progressColumn(data.columns) && (() => actions.tapSquare(item))} />
-          <EditableText aria-label="Item name" maxLength={200} value={item.name} onSave={(t) => t.trim() && actions.renameItem(item.id, t.trim())} className="h-11 flex-1 text-xl font-semibold" />
+          <EditableText aria-label="Item name" maxLength={200} value={item.name} onSave={(t) => t.trim() && actions.renameItem(item.id, t.trim())} wrap className="min-h-11 flex-1 py-2 text-xl leading-7 font-semibold" />
         </div>
       }
     >
@@ -47,7 +47,7 @@ export function ItemPanel({ data, item, actions, onClose }: { data: BoardData; i
       </label>
       <button
         type="button"
-        className="h-11 self-start text-soft underline"
+        className="h-11 flex-none self-start text-soft underline"
         onClick={() => {
           onClose()
           actions.removeItem(item)
@@ -55,6 +55,12 @@ export function ItemPanel({ data, item, actions, onClose }: { data: BoardData; i
       >
         Delete item
       </button>
+      {/* Fields save as you leave them, and pressing this leaves them. It stays in sight on a short screen. */}
+      <div className="sticky bottom-0 -mt-2 -mb-8 flex flex-none flex-col bg-card pt-3 pb-4 md:-bottom-8 md:pb-6">
+        <button type="button" onClick={onClose} className="h-11 flex-none rounded-full bg-accent text-center font-semibold text-on-accent">
+          Save
+        </button>
+      </div>
     </Panel>
   )
 }

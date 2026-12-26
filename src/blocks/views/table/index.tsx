@@ -44,7 +44,8 @@ function Table({ data, items, searching, actions, onOpen }: ViewProps) {
                             maxLength={200}
                             value={item.name}
                             onSave={(t) => t.trim() && actions.renameItem(item.id, t.trim())}
-                            className={`h-11 flex-1 px-1 font-medium ${states[n] === 'done' ? 'text-soft' : ''}`}
+                            wrap
+                            className={`min-h-11 w-0 flex-1 px-1 py-2.5 leading-6 font-medium ${states[n] === 'done' ? 'text-soft' : ''}`}
                           />
                           <button type="button" onClick={() => onOpen(item.id)} aria-label={`Open ${item.name}`} className="mx-2 h-8 rounded-[5px] border border-line px-2.5 text-sm text-soft">
                             Open

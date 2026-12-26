@@ -25,6 +25,7 @@ export const Copy = icon('M9 9h11v11H9zM5 15H4V4h11v1')
 export const Edit = icon('M4 20h4L19 9l-4-4L4 16zM13 7l4 4')
 export const Retry = icon('M19 12a7 7 0 11-2-4.900M19 4v4h-4')
 export const Trash = icon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13')
+export const Share = icon('M12 4v11M7 9l5-5 5 5M5 13v7h14v-7')
 export const Leave = icon('M14 5h5v14h-5M4 12h10M10 8l4 4-4 4')
 
 const P = 'M62 66Q62 42 86 42H142C181 42 204 66 204 102S181 162 142 162H122V188Q122 208 102 208H82Q62 208 62 188ZM122 80h24q10 0 10 10v24q0 10-10 10h-24q-10 0-10-10V90q0-10 10-10Z'
