@@ -78,7 +78,7 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
-### Unreleased
+### 0.12.1
 - The builder copes with more of what models send: unchanged parts named by id, and columns named by their name.
 
 ### 0.12.0
