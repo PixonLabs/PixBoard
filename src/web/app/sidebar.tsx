@@ -15,7 +15,7 @@ export function Sidebar() {
   const [theme, flipTheme] = useTheme()
   const row = 'flex items-center gap-3 rounded-2xl px-2.5'
   return (
-    <nav aria-label="Boards" className="glass sticky top-3 z-30 mt-[calc(0.75rem-var(--bar))] mb-3 ms-3 flex h-[calc(100dvh-1.5rem)] w-59 flex-none flex-col gap-6 overflow-y-auto px-3.5 py-6 max-md:hidden">
+    <nav aria-label="Boards" className="glass sticky top-3 z-30 mt-[calc(0.75rem-var(--bar))] mb-3 ms-3 flex h-[calc(100dvh-1.5rem)] w-[clamp(14.75rem,22vw,26rem)] flex-none flex-col gap-6 overflow-y-auto px-3.5 py-6 max-md:hidden">
       <div className="flex items-center gap-3 px-2.5 [app-region:drag]">
         <Mark />
         <span className="text-[21px] font-bold tracking-tight">PixBoard</span>
