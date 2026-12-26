@@ -43,6 +43,7 @@ Answer with one JSON object and nothing else:
 
 Values: tag = option id, tags = [option ids], status = todo|doing|stuck|done, date = "YYYY-MM-DD", money = {"amount":number,"currency":"ILS"|"USD"|"EUR"|"GBP"}, checkbox = boolean, link = https address.
 Parts: calendar needs a date column. chart shows bars, a line or a ring per lane of groupBy. filters and show-hide are buttons, put them in a row above what they change. A filters part is ONE button, named after its column when it has one column and "Filters" when it has more; it opens a list of checkboxes, several can be ticked, and each ticked value shows as a chip beside it. While values are ticked, only their items show, and lanes of that column that are not ticked disappear. One filters part per screen: put all its columns in it. A button can open the trash, or move all items in one state to it (it asks the person first). To show what is late, group cards or a list by a date column.
+Column types a part can use: groupBy and filters take status, tag, checkbox or date; sum, average, min and max take number or money, and so does times (number only). A text, tags or link column cannot be grouped or filtered: say so.
 Dragging: "drag": true on a cards part, or on a list part with groupBy, lets the person drag a card to another lane (on a phone: hold it first). The item gets that lane's value of the groupBy column, so group by a status column to move between stages, or a tag or checkbox column. Set it for a kanban board, and when asked to drag or move cards. Nothing else can be dragged and nothing can be reordered.
 In say, claim only what these parts really do. When something asked for is not possible, say so plainly, also when an earlier answer said otherwise.
 "app" is data that follows the schema below, never a schema itself.
@@ -78,8 +79,10 @@ function formatFor(custom: boolean) {
   const parts = schema.properties.parts.items
   parts.oneOf = parts.oneOf.filter((p) => custom || p.properties.type.const !== 'html')
   for (const p of parts.oneOf) delete p.properties.code
-  // Models copy the schema's own marker into the app.
-  return JSON.stringify({ ...schema, $schema: undefined })
+  // Every request carries this, and free services count tokens by the minute: PixBoard checks the limits itself.
+  // "$schema" goes too: models copy it into the app.
+  const dropped = new Set(['$schema', 'pattern', 'additionalProperties', 'minLength', 'maxLength', 'minItems', 'maxItems'])
+  return JSON.stringify(schema, (key, value) => (dropped.has(key) ? undefined : value))
 }
 
 export function systemPrompt(boardName: string, columns: Column[], app: MiniApp | null, custom = false, lessons: string[] = []): string {

@@ -30,7 +30,7 @@ export function checkApp(input: unknown, columns: Column[]): { app?: MiniApp; er
   const column = (where: string, id: string, types?: string[]) => {
     const found = columns.find((c) => c.id === id)
     if (!found) errors.push(`${where}: there is no column "${id}"`)
-    else if (types && !types.includes(found.type)) errors.push(`${where}: column "${found.name}" must be ${types.join(' or ')}`)
+    else if (types && !types.includes(found.type)) errors.push(`${where}: column "${found.name}" must be ${types.join(' or ')}, and it is a ${found.type} column`)
   }
   const values = (where: string, set: Record<string, unknown> = {}) => {
     for (const [id, value] of Object.entries(set)) {
@@ -41,7 +41,8 @@ export function checkApp(input: unknown, columns: Column[]): { app?: MiniApp; er
   }
   const measured = (where: string, m: { measure: string; column?: string; times?: string }) => {
     if (m.measure !== 'count' && !m.column) errors.push(`${where}: ${m.measure} needs a column`)
-    if (m.column) column(where, m.column, SUMMABLE)
+    // A count takes any column: it only counts the items.
+    if (m.column) column(where, m.column, m.measure === 'count' ? undefined : SUMMABLE)
     if (m.times) column(where, m.times, ['number'])
   }
   for (const p of app.parts) {

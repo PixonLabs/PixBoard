@@ -543,3 +543,21 @@ describe('when a model cannot answer', () => {
     expect(out.draft.app!.name).toBe('Shop')
   })
 })
+
+describe('limits and column types', () => {
+  it('waits when a service says for how long', async () => {
+    const replies = [
+      { status: 429, text: JSON.stringify({ error: { message: 'Rate limit reached. Please try again in 20ms.' } }) },
+      { status: 200, text: JSON.stringify({ choices: [{ message: { content: 'ok' } }] }) },
+    ]
+    const ai = { list: async () => [{ id: 'tpm', name: 'G', provider: 'openai', model: 'm', url: 'u' }], post: async () => replies.shift()! } as unknown as AiNative
+    const steps: string[] = []
+    expect(await ask(ai, 's', [], false, { step: (t) => steps.push(t) })).toBe('ok')
+    expect(steps.join()).toContain('Waiting 1 s')
+  })
+  it('counts items whatever column is named', () => {
+    const note = column('note', 'text')
+    expect(checkApp(app([{ id: 'l', type: 'cards', groupBy: 'stage', total: { measure: 'count', column: 'note' } }]), [stage, note]).errors).toEqual([])
+    expect(checkApp(app([{ id: 'f', type: 'filters', columns: ['note'] }]), [note]).errors.join()).toContain('is a text column')
+  })
+})

@@ -21,6 +21,16 @@ function said(text: string): string {
   }
 }
 
+/** A rate limit that says when to come back, in milliseconds: "try again in 1m2.5s". */
+function comeBack(text: string): number | undefined {
+  const found = /try again in (?:(\d+)m(?!s))?(?:([\d.]+)(ms|s))?/i.exec(text)
+  if (!found?.[1] && !found?.[2]) return
+  return Number(found[1] ?? 0) * 60_000 + Number(found[2] ?? 0) * (found[3] === 'ms' ? 1 : 1000)
+}
+
+/** Longer waits than this go to the next model instead. */
+const PATIENCE = 30_000
+
 const SHORTER = '\nYour last answer was cut off because it was too long. Answer again, much shorter: compact JSON, short texts, at most three samples.'
 
 export interface Asking {
@@ -56,6 +66,7 @@ export async function ask(ai: AiNative, system: string, messages: Message[], swa
       step?.(`Asking ${model.name} (${model.model})`)
       let extras = json
       let note = ''
+      let waits = 0
       for (let attempt = 1; ; attempt++) {
         const post = () => {
           const { path, body } = toRequest(model, system + note, messages, extras)
@@ -86,7 +97,15 @@ export async function ask(ai: AiNative, system: string, messages: Message[], swa
           await new Promise((done) => setTimeout(done, pause))
           continue
         }
-        resting.set(model.id, now() + REST)
+        const after = res.status === 429 ? comeBack(res.text) : undefined
+        if (after !== undefined && after <= PATIENCE && waits++ < 2) {
+          step?.(`${model.name} is at its limit. Waiting ${Math.ceil(after / 1000)} s`)
+          // A little over, so the service's own clock has passed it.
+          await new Promise((done) => setTimeout(done, after + Math.min(after, 1000)))
+          attempt--
+          continue
+        }
+        resting.set(model.id, now() + (after ?? REST))
         fail(`${model.name} ${reason(res.status)}.`)
         break
       }

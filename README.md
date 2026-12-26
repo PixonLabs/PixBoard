@@ -78,6 +78,10 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
+### Unreleased
+- When a free AI service says to wait a few seconds, the builder waits and carries on, and it sends less with each request.
+- Fewer refused apps over column types.
+
 ### 0.13.0
 - AI models can be exported to a file and imported on another device, from the device or Google Drive. You see what will be added, updated and skipped before anything changes.
 - Models that can read images carry a "Vision" tag.
