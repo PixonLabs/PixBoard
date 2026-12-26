@@ -12,6 +12,8 @@ export default defineConfig({
     // The installed apps' screens, with the server in the browser itself.
     // The database starts inside the page here, which takes a while on a slow machine.
     { name: 'device', use: { ...devices['Pixel 7'], baseURL: 'http://localhost:8789' }, testMatch: /device/, timeout: 90_000, expect: { timeout: 30_000 } },
+    // The Linux window itself. It needs a display, so run under xvfb-run where there is none.
+    { name: 'window', testMatch: /window/, timeout: 60_000 },
   ],
   // A fresh database in memory for every run. Needs `pnpm build` and `pnpm build:device` first.
   webServer: [

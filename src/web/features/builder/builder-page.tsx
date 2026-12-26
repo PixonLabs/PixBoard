@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'wouter'
+import { customScreens } from '../../../blocks/parts/html'
 import { MiniAppView } from '../../../blocks/parts/mini-app'
 import { miniApp } from '../../../shared/mini-app'
 import type { BoardData } from '../../../shared/types'
@@ -94,7 +95,7 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
     setQuote(undefined)
     setEditing(undefined)
     const before = { app: base.app, columns: base.columns, samples: base.items.filter((i) => i.id.startsWith('sample-')) }
-    const about = { name: base.name, groupId: data.groups[0]!.id, wantSamples: !board && !base.app }
+    const about = { name: base.name, groupId: data.groups[0]!.id, wantSamples: !board && !base.app, custom: customScreens() }
     void startRun(key, { pending: at === undefined ? undefined : chat, typed }, async (step, took, done) => {
       const { draft, say } = await turn(ai!, before, about, forModel(chat), swapOn(), step)
       return (s) => {

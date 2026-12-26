@@ -10,6 +10,8 @@ export interface DesktopBridge {
   /** Missing when the app was built without a Google client id. */
   /** Colors the window's buttons for a dark or light screen. */
   windowButtons(dark: boolean): void
+  /** Ends the processes of frames inside the window: a custom screen stuck in a loop would spin forever. */
+  stopFrames?(): Promise<void>
   google?: Google
   ai?: AiNative
 }

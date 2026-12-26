@@ -1,4 +1,4 @@
-import { APP_SIZE, miniApp, type MiniApp, type Part } from '../../shared/mini-app'
+import { APP_SIZE, CODE_SIZE, miniApp, type MiniApp, type Part } from '../../shared/mini-app'
 import type { Column } from '../../shared/types'
 import { cleanValue } from '../columns/registry'
 
@@ -15,7 +15,9 @@ export function checkApp(input: unknown, columns: Column[]): { app?: MiniApp; er
   if (!parsed.success) return { errors: parsed.error.issues.slice(0, 5).map((i) => `${i.path.join('.')}: ${i.message}`) }
   const app = parsed.data
   const errors: string[] = []
-  if (JSON.stringify(app).length > APP_SIZE) errors.push('The app is too big')
+  const code = app.parts.flatMap((p) => (p.type === 'html' ? [p.code ?? ''] : [])).join('')
+  if (JSON.stringify({ ...app, parts: app.parts.map((p) => (p.type === 'html' ? { ...p, code: undefined } : p)) }).length > APP_SIZE) errors.push('The app is too big')
+  if (code.length > CODE_SIZE) errors.push('The custom screens are too big')
 
   const parts = new Map(app.parts.map((p) => [p.id, p]))
   if (parts.size !== app.parts.length) errors.push('Two parts have the same id')

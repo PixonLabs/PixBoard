@@ -5,6 +5,7 @@ import { Calendar } from './calendar'
 import { Chart } from './chart'
 import type { PartProps, Screen } from './contract'
 import { Filters, ShowHide } from './narrowing'
+import { Html } from './html'
 import { Cards, List } from './lanes'
 
 /** Every part. Add a schema in shared/mini-app.ts and a line here to plug in a new one. */
@@ -23,6 +24,7 @@ const parts: { [T in Exclude<Part['type'], 'row'>]: ComponentType<PartProps<T>> 
   search: Search,
   switcher: Switcher,
   button: Button,
+  html: Html,
 }
 
 export function ShowPart({ id, ...screen }: Screen & { id: string }) {

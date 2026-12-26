@@ -19,5 +19,5 @@
   - [x] 3.2 Builder: AI keys, chat, preview, Keep
   - [x] 3.3 Calendar, chart, filters, show/hide, trash
   - [ ] 3.4 Import, export and currency rates
-  - [ ] 3.5 Custom screens: AI-written HTML in a locked frame, on the computer (SPEC-mini-apps.md, "Custom screens")
+  - [ ] 3.5 Custom screens: AI-written HTML in a locked frame, on the computer (SPEC-mini-apps.md, "Custom screens"). Built; try with a real model before marking done
   - [ ] 3.6 Custom screens on Android

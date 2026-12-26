@@ -18,8 +18,10 @@ export function createApp(db: Db, auth: Auth, { sync = false } = {}) {
 
   const app = new Hono<Env>()
   const limit = bodyLimit({ maxSize: 100 * 1024 })
+  // A kept app can carry the code of custom screens.
+  const appLimit = bodyLimit({ maxSize: 600 * 1024 })
   // A snapshot holds every board, so it is as big as they are.
-  app.use('/api/*', (c, next) => (sync && c.req.path === '/api/v1/sync' ? next() : limit(c, next)))
+  app.use('/api/*', (c, next) => (sync && c.req.path === '/api/v1/sync' ? next() : (c.req.path.startsWith('/api/v1/apps') ? appLimit : limit)(c, next)))
   const { handler } = auth
   if (handler) app.on(['GET', 'POST'], '/api/auth/*', (c) => handler(c.req.raw))
 

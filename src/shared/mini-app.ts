@@ -21,6 +21,8 @@ export const PART = z.discriminatedUnion('type', [
   part('show-hide', { for: id }),
   part('add', { label: label.optional(), values: values.optional() }),
   part('search', {}),
+  // A custom screen: what it should do, and the page the AI wrote for it in a second request.
+  part('html', { about: z.string().trim().min(1).max(600), code: z.string().max(100_000).optional() }),
   part('switcher', { for: id, choices: columnIds.min(2) }),
   part('button', {
     label,
@@ -42,6 +44,8 @@ export const miniApp = z.strictObject({
 })
 
 export const APP_SIZE = 32 * 1024
+/** All custom screens of an app together, counted apart. */
+export const CODE_SIZE = 100 * 1024
 
 export type MiniApp = z.infer<typeof miniApp>
 export type Part = z.infer<typeof PART>

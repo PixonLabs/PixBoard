@@ -27,6 +27,9 @@ const CSP = [
   "frame-ancestors 'none'",
 ].join('; ')
 
+// The empty page a custom screen runs in. It gets no network at all, and is locked even when opened on its own.
+const FRAME_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts"
+
 let win: BrowserWindow | undefined
 
 // No title bar of its own, only the window's buttons on top of the screens. Keep the height in step with --bar in theme.css.
@@ -45,7 +48,7 @@ function serveScreens() {
     if (!file.startsWith(SCREENS)) return new Response(null, { status: 404 })
     const res = await net.fetch(pathToFileURL(file).href).catch(() => new Response(null, { status: 404 }))
     const headers = new Headers(res.headers)
-    headers.set('content-security-policy', CSP)
+    headers.set('content-security-policy', path === '/mini.html' ? FRAME_CSP : CSP)
     return new Response(res.body, { status: res.status, headers })
   })
 }
@@ -63,6 +66,8 @@ function openWindow() {
     icon: process.platform === 'linux' ? join(__dirname, '../device/icon.png') : undefined,
     webPreferences: { preload: join(__dirname, 'preload.cjs') },
   })
+  // Network rules do not cover WebRTC, which a custom screen could use to send data out.
+  win.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://')) void shell.openExternal(url)
     return { action: 'deny' }
@@ -178,6 +183,11 @@ else {
   void app.whenReady().then(() => {
     session.defaultSession.setPermissionRequestHandler((_, permission, answer) => answer(permission === 'persistent-storage' || permission === 'clipboard-sanitized-write'))
     serveScreens()
+    // Only frames with a process of their own: never the window itself.
+    ipcMain.handle('frames:stop', () => {
+      const main = win?.webContents.mainFrame
+      for (const frame of main?.frames ?? []) if (frame.osProcessId > 0 && frame.osProcessId !== main!.osProcessId) process.kill(frame.osProcessId)
+    })
     ipcMain.on('window:buttons', (_, dark: boolean) => win?.setTitleBarOverlay(windowButtons(dark)))
     // Windows needs this to tie the window to its Start menu shortcut and icon.
     app.setAppUserModelId('com.pixonlabs.pixboard')

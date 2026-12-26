@@ -186,7 +186,7 @@ For our parts there is no code to lock in, so the sandbox is what the format can
 
 ## Custom screens
 
-Status: design, not built yet. One new part, `html`, holds a page the AI wrote. It sits on a screen like any other part, so one app can mix both.
+Status: built for Linux and Windows, not yet tried with a real model or on Windows. One new part, `html`, holds a page the AI wrote. It sits on a screen like any other part, so one app can mix both.
 
 **When it is used.** The builder tries our parts first. When they can't do what was asked, it says so and offers a custom screen. The person chooses.
 
@@ -201,7 +201,7 @@ The AI gets the column names, types and options, and the messages below. As toda
 - `mini.html` has its own network rules: `default-src 'none'`, inline script and style only, images only as `data:`. The desktop app must send these for that file instead of the usual ones.
 - The rules of the app around it stay strict. They are what stops the frame from leaving to another address with board data in it.
 - `setWebRTCIPHandlingPolicy('disable_non_proxied_udp')` on the window. Network rules don't cover WebRTC.
-- PixBoard asks the frame for a sign of life. After 5 seconds of silence it removes the frame and offers to reload it.
+- PixBoard asks the frame for a sign of life. After 5 seconds of silence it ends the frame's process, removes the frame and offers to reload it.
 
 **The only way to the board: messages**
 
@@ -223,7 +223,7 @@ PixBoard sends the page the board's columns, items without the trash, and the co
 | Endless loop | The app kept working, and the frame could be removed |
 | Preconnect | Not known: the test could not trigger it even with the rules off |
 
-Windows was not tried. These attempts become committed tests with the build.
+Windows was not tried. These attempts are tests in `e2e/window.spec.ts`, except preconnect.
 
 **Android comes later.** There, the part shows "This screen works on your computer for now", and the board and other parts work as usual. Before it is turned on, check on a real phone:
 - The Android app has no network rules on its page today. It needs the strict ones first.
