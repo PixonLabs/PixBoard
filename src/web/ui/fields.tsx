@@ -4,19 +4,23 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> &
   value: string
   /** Called once, when the person presses Enter or leaves the field with new text. */
   onSave(text: string): unknown
+  /** Long text goes onto more lines instead of being cut off. */
+  wrap?: boolean
 }
 
 /** Text you edit in place. Enter saves, Escape cancels. */
-export function EditableText({ value, onSave, className = '', ...rest }: Props) {
+export function EditableText({ value, onSave, wrap, className = '', ...rest }: Props) {
   const [draft, setDraft] = useState<string | null>(null)
   const cancelled = useRef(false)
+  const Field = (wrap ? 'textarea' : 'input') as 'input'
   return (
-    <input
+    <Field
       dir="auto"
       {...rest}
-      className={`min-w-0 rounded text-left ${className}`}
+      {...(wrap && { rows: 1 })}
+      className={`min-w-0 rounded text-left ${wrap ? 'field-sizing-content resize-none wrap-anywhere' : ''} ${className}`}
       value={draft ?? value}
-      onChange={(e) => setDraft(e.target.value)}
+      onChange={(e) => setDraft(e.target.value.replace(/\n/g, ' '))}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing) return
         if (e.key === 'Escape' && draft !== null) {
@@ -24,7 +28,10 @@ export function EditableText({ value, onSave, className = '', ...rest }: Props) 
           cancelled.current = true
           e.currentTarget.blur()
         }
-        if (e.key === 'Enter') e.currentTarget.blur()
+        if (e.key === 'Enter') {
+          e.preventDefault()
+          e.currentTarget.blur()
+        }
       }}
       onBlur={() => {
         if (!cancelled.current && draft !== null && draft !== value) onSave(draft)

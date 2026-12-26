@@ -2,6 +2,8 @@ import { useState } from 'react'
 import type { Progress } from '../../../shared/types'
 import { itemProgress } from '../../columns/registry'
 import { Badges } from '../../columns/ui-registry'
+import { AddLine } from '../../../web/ui/fields'
+import { Plus } from '../../../web/ui/icons'
 import { PROGRESS_FILL, PROGRESS_NAMES } from '../../../web/ui/squares'
 import type { View, ViewProps } from '../contract'
 
@@ -55,6 +57,20 @@ function Kanban({ data, items, actions, onOpen }: ViewProps) {
                 </span>
               </button>
             ))}
+            {/* A phone adds from the bar at the bottom. */}
+            {data.groups[0] && (
+              <div className="glass flex items-center !rounded-2xl pe-2 max-md:hidden">
+                <span className="grid w-11 flex-none place-items-center text-soft">
+                  <Plus />
+                </span>
+                <AddLine
+                  label={`Add an item to ${PROGRESS_NAMES[lane]}`}
+                  placeholder="Add an item"
+                  className="h-12"
+                  onAdd={(name) => actions.addItem(data.groups[0]!.id, name, { [status.id]: lane })}
+                />
+              </div>
+            )}
           </section>
         )
       })}
