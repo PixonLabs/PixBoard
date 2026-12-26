@@ -6,6 +6,7 @@ import { app, BrowserWindow, ipcMain, net, protocol, safeStorage, session, shell
 import { autoUpdater } from 'electron-updater'
 import { desktopAi } from './ai'
 import { desktopGoogle } from './google'
+import { installDeb } from './install-deb'
 
 // Put in by vite.desktop.config.ts. Empty in a build without a Google client.
 declare const __GOOGLE_CLIENT_ID__: string
@@ -84,8 +85,15 @@ function offerUpdates() {
     if (!found) throw new Error('Updates work only in the installed app')
     return found.isUpdateAvailable ? found.updateInfo.version : null
   })
-  ipcMain.handle('update:download', async () => void (await autoUpdater.downloadUpdate()))
-  ipcMain.handle('update:install', () => autoUpdater.quitAndInstall(true, true))
+  let downloaded: string | undefined
+  ipcMain.handle('update:download', async () => void ([downloaded] = await autoUpdater.downloadUpdate()))
+  ipcMain.handle('update:install', async () => {
+    if (process.platform !== 'linux') return autoUpdater.quitAndInstall(true, true)
+    if (!downloaded) throw new Error('Download the update first')
+    await installDeb(downloaded)
+    app.relaunch()
+    app.quit()
+  })
 }
 
 /** The lasting key on disk, encrypted by the system. Where the system can't encrypt, it lasts only until the app closes. */

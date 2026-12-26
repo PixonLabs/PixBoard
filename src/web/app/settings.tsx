@@ -12,8 +12,8 @@ import { LOOKS, useClearness, useLook } from './theme'
 
 type Step =
   | { at: 'idle' | 'checking' | 'latest' }
-  | { at: 'available' | 'downloading' | 'ready'; next: string; changes: string[]; percent: number }
-  | { at: 'failed'; doing: string }
+  | { at: 'available' | 'downloading' | 'ready' | 'installing'; next: string; changes: string[]; percent: number }
+  | { at: 'failed'; doing: string; why?: string }
 
 function Changes({ list }: { list: string[] }) {
   return (
@@ -27,7 +27,7 @@ function Changes({ list }: { list: string[] }) {
 
 function Update({ updater }: { updater: Updater }) {
   const [step, setStep] = useState<Step>({ at: 'idle' })
-  const busy = step.at === 'checking' || step.at === 'downloading'
+  const busy = step.at === 'checking' || step.at === 'downloading' || step.at === 'installing'
   const check = async () => {
     try {
       setStep({ at: 'checking' })
@@ -48,8 +48,20 @@ function Update({ updater }: { updater: Updater }) {
       setStep({ at: 'failed', doing: 'download' })
     }
   }
-  const install = () => updater.install().catch(() => setStep({ at: 'failed', doing: 'install' }))
-  const press = step.at === 'available' ? () => download(step) : step.at === 'ready' ? install : check
+  const install = async (found: { next: string; changes: string[] }) => {
+    try {
+      setStep({ ...found, at: 'installing', percent: 100 })
+      await updater.install()
+      // Android only opens its own install screen, so the button must work again.
+      setStep({ ...found, at: 'ready', percent: 100 })
+    } catch (error) {
+      console.error(error)
+      // The desktop window puts its own words in front of the reason.
+      const why = String((error as Error).message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+      setStep({ at: 'failed', doing: 'install', why })
+    }
+  }
+  const press = step.at === 'available' ? () => download(step) : step.at === 'ready' ? () => install(step) : check
   return (
     <>
       <p role="status" className="text-soft">
@@ -59,12 +71,13 @@ function Update({ updater }: { updater: Updater }) {
         {step.at === 'available' && `Version ${step.next} is available.`}
         {step.at === 'downloading' && `Downloading ${step.next}: ${Math.round(step.percent)}%`}
         {step.at === 'ready' && `Version ${step.next} is ready to install.`}
-        {step.at === 'failed' && `PixBoard could not ${step.doing} the update. Check your connection and try again.`}
+        {step.at === 'installing' && `Installing ${step.next}. Enter your password if asked.`}
+        {step.at === 'failed' && `PixBoard could not ${step.doing} the update. ${step.why ?? 'Check your connection and try again.'}`}
       </p>
       {'changes' in step && step.changes.length > 0 && <Changes list={step.changes} />}
       {step.at === 'downloading' && <progress max={100} value={step.percent} aria-label="Download" className="h-2 w-full accent-done" />}
       <button type="button" disabled={busy} onClick={press} className="h-12 self-start rounded-lg bg-accent px-5 font-semibold text-on-accent disabled:opacity-60">
-        {step.at === 'available' ? `Update to ${step.next}` : step.at === 'ready' ? 'Install and restart' : 'Check for updates'}
+        {step.at === 'available' ? `Update to ${step.next}` : step.at === 'ready' || step.at === 'installing' ? 'Install and restart' : 'Check for updates'}
       </button>
     </>
   )

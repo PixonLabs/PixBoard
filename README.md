@@ -78,7 +78,8 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
-### Unreleased
+### 0.8.3
+- On Linux, "Install and restart" no longer freezes while it asks for your password, waits for system updates to finish, and says why it failed. From an older version, install this one once by hand.
 - The app builder accepts many more shapes of answer from AI models.
 - A smaller timer and tighter chat buttons.
 - A slow model gets 5 minutes to answer, not 3.
