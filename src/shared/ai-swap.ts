@@ -11,8 +11,16 @@ export const restingFor = (id: string, now = Date.now()) => Math.max(0, Math.cei
 const reason = (status: number) =>
   status === 401 || status === 403 ? 'refused the key' : status === 429 ? 'is rate limited' : status >= 500 ? 'is down' : `refused the request (${status})`
 
+export interface Asking {
+  /** The answer must be one JSON object. */
+  json?: boolean
+  /** Told what is happening, in words for the person. */
+  step?(text: string): void
+  now?(): number
+}
+
 /** Asks the model in use, and with swap on the next one when it cannot answer. */
-export async function ask(ai: AiNative, system: string, messages: Message[], swap: boolean, now = Date.now): Promise<string> {
+export async function ask(ai: AiNative, system: string, messages: Message[], swap: boolean, { json, step, now = Date.now }: Asking = {}): Promise<string> {
   const all = await ai.list()
   if (!all.length) throw new AiError('Add an AI model first.')
   const ready = all.filter((m) => (resting.get(m.id) ?? 0) <= now())
@@ -20,14 +28,23 @@ export async function ask(ai: AiNative, system: string, messages: Message[], swa
   let last = ''
   for (const model of queue) {
     try {
-      const { path, body } = toRequest(model, system, messages)
-      const res = await ai.post(model.id, path, body)
+      step?.(`Asking ${model.name} (${model.model})`)
+      const post = (extras?: boolean) => {
+        const { path, body } = toRequest(model, system, messages, extras)
+        return ai.post(model.id, path, body)
+      }
+      let res = await post(json)
+      if (json && res.status === 400) {
+        step?.(`${model.name} refused the settings. Asking without them`)
+        res = await post()
+      }
       if (res.status >= 200 && res.status < 300) return fromResponse(model.provider, res.text)
       last = `${model.name} ${reason(res.status)}.`
     } catch (error) {
       console.error(error)
-      last = `${model.name} did not answer. Check your connection.`
+      last = `${model.name} did not answer: ${error instanceof Error ? error.message : String(error)}`
     }
+    step?.(last)
     resting.set(model.id, now() + REST)
   }
   throw new AiError(last)

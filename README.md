@@ -78,6 +78,12 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
+### 0.8.2
+- In the app builder's chat you can reply to, copy, edit and delete messages, send one again and ask for a new answer.
+- The chat shows a timer and the steps of each request, and says when a message got no answer.
+- Building an app is faster with Gemini, and fails less: PixBoard asks for a clean answer, accepts more of what models send, tries to fix it up to 3 times and says what went wrong.
+- Copy works on Linux and Windows.
+
 ### 0.8.1
 - Testing an AI model shows the result under that model, with the service's reason, and gives up after a minute.
 - On a wide window the left bar is wider, and Home and Settings are centered and bigger. The scrollbar is slim and matches the look.

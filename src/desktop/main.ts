@@ -168,7 +168,7 @@ else {
   })
   app.on('window-all-closed', () => app.quit())
   void app.whenReady().then(() => {
-    session.defaultSession.setPermissionRequestHandler((_, permission, answer) => answer(permission === 'persistent-storage'))
+    session.defaultSession.setPermissionRequestHandler((_, permission, answer) => answer(permission === 'persistent-storage' || permission === 'clipboard-sanitized-write'))
     serveScreens()
     ipcMain.on('window:buttons', (_, dark: boolean) => win?.setTitleBarOverlay(windowButtons(dark)))
     // Windows needs this to tie the window to its Start menu shortcut and icon.

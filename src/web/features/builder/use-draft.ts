@@ -8,7 +8,18 @@ import type { BoardData, Column, Item } from '../../../shared/types'
 import * as to from '../board/changes'
 import type { AllBoardActions } from '../board/use-board'
 
+export interface Step {
+  /** Seconds since the message was sent. */
+  at: number
+  text: string
+}
+
 export interface Said extends Message {
+  /** The words this message replies to. */
+  replyTo?: string
+  /** What it took to get this answer. */
+  steps?: Step[]
+  took?: number
   /** The draft as it was before this answer, so it can be undone. */
   before?: { app: MiniApp | null; columns: Column[]; samples: Item[] }
 }

@@ -1,0 +1,75 @@
+import { Copy, Edit, Reply, Retry, Trash } from '../../ui/icons'
+import type { Said, Step } from './use-draft'
+
+/** What the request did, folded away. */
+export function Steps({ steps, title }: { steps: Step[]; title: string }) {
+  return (
+    <details
+      className="w-full text-sm text-soft"
+      onToggle={(e) => {
+        if (e.currentTarget.open) e.currentTarget.scrollIntoView({ block: 'nearest' })
+      }}
+    >
+      <summary className="min-h-9 cursor-pointer content-center">{title}</summary>
+      <ol className="flex flex-col gap-1 pb-1">
+        {steps.map((s, i) => (
+          <li key={i} className="flex gap-2">
+            <span className="w-10 flex-none tabular-nums">{s.at} s</span>
+            <span dir="auto" className="min-w-0 wrap-anywhere">
+              {s.text}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </details>
+  )
+}
+
+export interface ChatActions {
+  reply(at: number): void
+  copy(at: number): void
+  edit(at: number): void
+  again(at: number): void
+  remove(at: number): void
+  undo(at: number): void
+}
+
+/** The conversation, with what can be done to each message under it. */
+export function ChatMessages({ chat, working, on }: { chat: Said[]; working: boolean; on: ChatActions }) {
+  const undoable = chat.map((m) => Boolean(m.before)).lastIndexOf(true)
+  const lastUser = chat.map((m) => m.role).lastIndexOf('user')
+  const action = (label: string, Icon: typeof Copy, run: () => void) => (
+    <button type="button" aria-label={label} title={label} disabled={working} onClick={run} className="grid size-11 place-items-center rounded-full text-soft hover:bg-ink/8 hover:text-ink disabled:opacity-40 md:size-9">
+      <Icon size={17} />
+    </button>
+  )
+  return chat.map((m, i) => {
+    const mine = m.role === 'user'
+    return (
+      <div key={i} data-role={m.role} className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
+        {m.replyTo && (
+          <p dir="auto" className="mb-1 line-clamp-2 max-w-[85%] border-s-2 border-line ps-2 text-sm text-soft wrap-anywhere">
+            {m.replyTo}
+          </p>
+        )}
+        <p dir="auto" className={mine ? 'max-w-[85%] rounded-[20px] rounded-ee-md bg-ink px-4 py-2.5 text-card wrap-anywhere' : 'wrap-anywhere'}>
+          {m.text}
+        </p>
+        {m.steps && <Steps steps={m.steps} title={`Took ${m.took} s. Steps`} />}
+        <div className="flex items-center">
+          {action('Reply', Reply, () => on.reply(i))}
+          {action('Copy', Copy, () => on.copy(i))}
+          {mine && action('Edit', Edit, () => on.edit(i))}
+          {i === lastUser && mine && action('Send again', Retry, () => on.again(i))}
+          {!mine && i === chat.length - 1 && action('New answer', Retry, () => on.again(i - 1))}
+          {action('Delete', Trash, () => on.remove(i))}
+          {i === undoable && (
+            <button type="button" disabled={working} onClick={() => on.undo(i)} className="h-11 px-2 font-semibold underline disabled:opacity-40">
+              Undo
+            </button>
+          )}
+        </div>
+      </div>
+    )
+  })
+}

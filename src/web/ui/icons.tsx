@@ -20,6 +20,11 @@ export const Gear = icon('M4 7h9M17 7h3M4 17h3M11 17h9M13 4v6h4V4zM7 14v6h4v-6z'
 export const Moon = icon('M19 14.500A8 8 0 019.500 5 7.500 7.500 0 1019 14.500z')
 export const Spark = icon('M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z')
 export const More = icon('M12 5v.01M12 12v.01M12 19v.01', 3)
+export const Reply = icon('M9 7l-5 5 5 5M4 12h11q5 0 5 6')
+export const Copy = icon('M9 9h11v11H9zM5 15H4V4h11v1')
+export const Edit = icon('M4 20h4L19 9l-4-4L4 16zM13 7l4 4')
+export const Retry = icon('M19 12a7 7 0 11-2-4.900M19 4v4h-4')
+export const Trash = icon('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13')
 export const Leave = icon('M14 5h5v14h-5M4 12h10M10 8l4 4-4 4')
 
 const P = 'M62 66Q62 42 86 42H142C181 42 204 66 204 102S181 162 142 162H122V188Q122 208 102 208H82Q62 208 62 188ZM122 80h24q10 0 10 10v24q0 10-10 10h-24q-10 0-10-10V90q0-10 10-10Z'

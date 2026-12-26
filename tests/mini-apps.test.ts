@@ -4,6 +4,8 @@ import { lanes, measure, narrow } from '../src/blocks/parts/data'
 import { desktopAi } from '../src/desktop/ai'
 import { progressColumn } from '../src/blocks/columns/registry'
 import type { BoardData, Column, Item } from '../src/shared/types'
+import { exchange, forModel, rewind } from '../src/web/features/builder/chat'
+import type { Saved } from '../src/web/features/builder/use-draft'
 import { apply, systemPrompt } from '../src/web/features/builder/turn'
 import { mergeModels, NO_TIMES, syncModels, type ModelTimes } from '../src/shared/model-sync'
 import { ask, testModel } from '../src/shared/ai-swap'
@@ -249,5 +251,55 @@ describe('testing a model', () => {
     expect(await testModel(answering(async () => ({ status: 404, text: '{"error":{"message":"no such model"}}' })), model)).toBe('It refused (404). no such model')
     expect(await testModel(answering(async () => Promise.reject(new Error('timeout'))), model)).toBe('Failed: timeout')
     expect(await testModel(answering(() => new Promise(() => {})), model, 10)).toBe('Failed: no answer after 0.01 seconds')
+  })
+})
+
+describe('chat actions', () => {
+  const at = (name: string) => ({ app: null, columns: [{ id: name } as Column], samples: [] })
+  const draft: Saved = {
+    name: 'n', app: null, columns: [{ id: 'now' } as Column], items: [], boardId: 'b', appId: 'a',
+    chat: [
+      { role: 'user', text: 'one' },
+      { role: 'assistant', text: 'done one', before: at('empty') },
+      { role: 'user', text: 'two', replyTo: 'done one' },
+      { role: 'assistant', text: 'done two', before: at('after-one') },
+    ],
+  }
+
+  it('goes back to before a message, with its changes', () => {
+    expect(rewind(draft, 2, false)).toMatchObject({ columns: [{ id: 'after-one' }], chat: [{ text: 'one' }, { text: 'done one' }] })
+    expect(rewind(draft, 0, false)).toMatchObject({ columns: [{ id: 'empty' }], chat: [] })
+    expect(rewind(draft, 4, false).columns).toEqual(draft.columns)
+  })
+
+  it('takes a message with its answer, and quotes what a reply answers', () => {
+    expect(exchange(draft.chat, 2)).toEqual([2, 4])
+    expect(exchange(draft.chat, 3)).toEqual([2, 4])
+    expect(exchange(draft.chat.slice(0, 3), 2)).toEqual([2, 3])
+    expect(forModel(draft.chat)[2]).toEqual({ role: 'user', text: 'About "done one": two' })
+  })
+})
+
+describe('what models get wrong', () => {
+  const empty = { app: null, columns: [], samples: [] }
+
+  it('takes any name for a new column, and changes it only where a column is named', () => {
+    const app = { format: 1, name: 'Path', screens: [{ id: 's', name: 'S', parts: ['status'] }], parts: [{ id: 'status', type: 'cards', groupBy: 'status' }] }
+    const out = apply(empty, JSON.stringify({ say: 'ok', app, columns: [{ do: 'add', as: 'status', type: 'status', name: 'Progress' }], samples: [{ name: 'a', values: { status: 'done' } }] }), 'g')
+    const [column] = out.draft.columns
+    expect(column!.type).toBe('status')
+    expect(out.draft.app!.parts[0]).toMatchObject({ id: 'status', groupBy: column!.id })
+    expect(out.draft.samples[0]!.values).toEqual({ [column!.id]: 'done' })
+  })
+
+  it('asks again without the extra settings, and says when an answer was cut off', async () => {
+    const bodies: string[] = []
+    const post: AiNative['post'] = async (_id, _path, body) => (bodies.push(body), bodies.length === 1 ? { status: 400, text: '' } : { status: 200, text: JSON.stringify({ candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: '{' }] } }] }) })
+    const ai = { list: async () => [{ id: 'cut', name: 'G', provider: 'google', model: 'gemini-4-hydrogen', url: 'u' }], post } as unknown as AiNative
+    const steps: string[] = []
+    await expect(ask(ai, 's', [{ role: 'user', text: 'hi' }], false, { json: true, step: (t) => steps.push(t) })).rejects.toThrow('cut off')
+    expect(bodies[0]).toContain('"thinkingLevel":"low"')
+    expect(bodies[1]).not.toContain('generationConfig')
+    expect(steps).toHaveLength(3)
   })
 })

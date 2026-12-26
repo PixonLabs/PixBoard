@@ -8,12 +8,14 @@ import type { BoardData } from '../../../shared/types'
 import { api, ApiError } from '../../api'
 import { Models, swapOn, useModels } from '../../app/models'
 import { ai } from '../../platform/ai'
-import { Back } from '../../ui/icons'
+import { Back, Close } from '../../ui/icons'
 import { useIsPhone, useToast } from '../../ui/overlays'
 import { ItemPanel } from '../board/item-panel'
+import { exchange, forModel, rewind } from './chat'
+import { ChatMessages, Steps, type ChatActions } from './chat-messages'
 import { changesBetween, KeepSheet } from './keep-sheet'
 import { turn } from './turn'
-import { useDraft, type Saved } from './use-draft'
+import { useDraft, type Said, type Saved, type Step } from './use-draft'
 
 const EXAMPLES = ['A shopping list where I set priorities and prices', 'A study planner with subjects, hours and exam dates', 'A packing list grouped by bag']
 
@@ -51,25 +53,65 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
   const [openItem, setOpenItem] = useState<string | null>(null)
   const [keeping, setKeeping] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [quote, setQuote] = useState<string>()
+  const [editing, setEditing] = useState<number>()
+  // The chat as it will be, while an earlier message is asked again. The draft changes only when the answer is in.
+  const [pending, setPending] = useState<Said[]>()
+  const [seconds, setSeconds] = useState(0)
+  const [steps, setSteps] = useState<Step[]>([])
+  useEffect(() => {
+    if (!working) return
+    setSeconds(0)
+    const timer = setInterval(() => setSeconds((n) => n + 1), 1000)
+    return () => clearInterval(timer)
+  }, [working])
   // Stop, or leaving, throws away the answer that is on its way.
   const asked = useRef(0)
+  // Gives the person their words back when an edit did not go through.
+  const giveBack = useRef(() => {})
   useEffect(() => () => void asked.current++, [])
   const current = data.items.find((i) => i.id === openItem)
+  const input = useRef<HTMLInputElement>(null)
 
-  const send = async (said: string) => {
+  /** `at` asks again from that message on, replacing it and what came after. */
+  const send = async (said: string, { at, replyTo }: { at?: number; replyTo?: string } = {}) => {
     if (!said.trim() || working) return
     const mine = ++asked.current
-    const chat = [...saved.chat, { role: 'user' as const, text: said.trim() }]
-    update((s) => ({ ...s, chat }))
+    const base = at === undefined ? saved : rewind(saved, at, Boolean(board))
+    const chat: Said[] = [...base.chat, { role: 'user', text: said.trim(), replyTo }]
+    const typed = { text, editing, quote }
+    giveBack.current = () => {
+      setPending(undefined)
+      if (at === undefined) return
+      setText(typed.text)
+      setEditing(typed.editing)
+      setQuote(typed.quote)
+    }
+    if (at === undefined) update((s) => ({ ...s, chat }))
+    else setPending(chat)
     setText('')
+    setQuote(undefined)
+    setEditing(undefined)
     setProblem('')
     setWorking(true)
-    const before = { app: saved.app, columns: saved.columns, samples: saved.items.filter((i) => i.id.startsWith('sample-')) }
-    try {
-      const own = saved.items.filter((i) => !i.id.startsWith('sample-'))
-      const result = await turn(ai!, before, { name: saved.name, groupId: data.groups[0]!.id, wantSamples: !board && !saved.app }, chat.map(({ role, text }) => ({ role, text })), swapOn())
+    setSteps([])
+    const started = Date.now()
+    const elapsed = () => Math.round((Date.now() - started) / 1000)
+    const done: Step[] = []
+    const step = (line: string) => {
       if (mine !== asked.current) return
-      if (!result) return setProblem('That didn’t work. Nothing changed.')
+      done.push({ at: elapsed(), text: line })
+      setSteps([...done])
+    }
+    const before = { app: base.app, columns: base.columns, samples: base.items.filter((i) => i.id.startsWith('sample-')) }
+    const fail = (why: string) => {
+      setProblem(why)
+      giveBack.current()
+    }
+    try {
+      const own = base.items.filter((i) => !i.id.startsWith('sample-'))
+      const result = await turn(ai!, before, { name: base.name, groupId: data.groups[0]!.id, wantSamples: !board && !base.app }, forModel(chat), swapOn(), step)
+      if (mine !== asked.current) return
       const { draft } = result
       update((s) => ({
         ...s,
@@ -77,25 +119,63 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
         columns: draft.columns,
         name: board ? s.name : (draft.app?.name ?? s.name),
         items: board ? own : [...draft.samples, ...own],
-        chat: [...chat, { role: 'assistant', text: result.say, before }],
+        chat: [...chat, { role: 'assistant', text: result.say, before, steps: done, took: elapsed() }],
       }))
+      setPending(undefined)
+      setSteps([])
       setUnseen(true)
     } catch (error) {
       if (mine !== asked.current) return
       console.error(error)
-      setProblem(error instanceof AiError ? error.message : 'That didn’t work. Nothing changed.')
+      fail(error instanceof AiError ? error.message : 'That didn’t work. Nothing changed.')
     } finally {
       if (mine === asked.current) setWorking(false)
     }
   }
 
-  const undo = (at: number) => {
-    const { before } = saved.chat[at]!
-    if (!before) return
-    update((s) => ({ ...s, app: before.app, columns: before.columns, items: board ? s.items : [...before.samples, ...s.items.filter((i) => !i.id.startsWith('sample-'))], chat: s.chat.slice(0, at - 1) }))
-    setText(saved.chat[at - 1]?.text ?? '')
+  const stop = () => {
+    asked.current++
+    setWorking(false)
+    giveBack.current()
   }
-  const last = saved.chat.map((m) => Boolean(m.before)).lastIndexOf(true)
+
+  const on: ChatActions = {
+    reply: (at) => {
+      setQuote(saved.chat[at]!.text)
+      input.current?.focus()
+    },
+    copy: (at) =>
+      void Promise.resolve()
+        .then(() => navigator.clipboard.writeText(saved.chat[at]!.text))
+        .then(
+          () => toast({ text: 'Copied.' }),
+          (error: Error) => toast({ text: `Could not copy (${error.message}).` }),
+        ),
+    edit: (at) => {
+      setEditing(at)
+      setText(saved.chat[at]!.text)
+      setQuote(saved.chat[at]!.replyTo)
+      input.current?.focus()
+    },
+    again: (at) => void send(saved.chat[at]!.text, { at, replyTo: saved.chat[at]!.replyTo }),
+    // Only the words go: the app keeps what they changed.
+    remove: (at) => {
+      const [from, to] = exchange(saved.chat, at)
+      const gone = saved.chat.slice(from, to)
+      update((s) => ({ ...s, chat: [...s.chat.slice(0, from), ...s.chat.slice(to)] }))
+      setEditing(undefined)
+      setProblem('')
+      toast({ text: 'Removed from the chat. The app stays as it is.', undo: () => update((s) => ({ ...s, chat: [...s.chat.slice(0, from), ...gone, ...s.chat.slice(from)] })) })
+    },
+    undo: (at) => {
+      const [from] = exchange(saved.chat, at)
+      setText(saved.chat[from]?.text ?? '')
+      setEditing(undefined)
+      update((s) => rewind(s, from, Boolean(board)))
+    },
+  }
+  const shown = pending ?? saved.chat
+  const unanswered = !working && !problem && shown.at(-1)?.role === 'user'
 
   const keep = async (agreed: Set<string>) => {
     const changes = changesBetween(board?.columns ?? [], saved.columns)
@@ -126,10 +206,16 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
     }
   }
 
+  // The newest message stays in view.
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    // Braces matter: newer Chrome's scrollTo returns a promise, which React would call as a cleanup.
+    list.current?.scrollTo({ top: list.current.scrollHeight })
+  }, [shown.length, working, problem, steps.length, tab])
   const noModel = models.data?.length === 0
   const chat = (
     <section aria-label="Chat" className="glass flex min-h-0 flex-1 flex-col p-3 md:w-[360px] md:flex-none">
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pb-3">
+      <div ref={list} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pb-3">
         {noModel ? (
           <>
             <p className="font-semibold">First, add your AI model.</p>
@@ -147,46 +233,43 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
             </>
           )
         )}
-        {saved.chat.map((m, i) =>
-          m.role === 'user' ? (
-            <p key={i} dir="auto" className="max-w-[85%] self-end rounded-[20px] rounded-ee-md bg-ink px-4 py-2.5 text-card wrap-anywhere">
-              {m.text}
-            </p>
-          ) : (
-            <div key={i} className="flex flex-col items-start gap-1">
-              <p dir="auto" className="wrap-anywhere">
-                {m.text}
-              </p>
-              {i === last && (
-                <button type="button" onClick={() => undo(i)} className="h-11 font-semibold underline">
-                  Undo
-                </button>
-              )}
-            </div>
-          ),
-        )}
+        <ChatMessages chat={shown} working={working} on={on} />
         <p role="status" className="text-soft empty:hidden">
-          {working ? 'Working…' : problem}
+          {working ? (steps.at(-1)?.text ?? 'Working…') : unanswered ? 'No answer came. Send it again, or edit it.' : problem}
         </p>
+        {working && <p className="text-2xl font-semibold tabular-nums">{`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`}</p>}
+        {steps.length > 0 && <Steps steps={steps} title={`Steps (${steps.length})`} />}
       </div>
+      {(editing !== undefined || quote) && (
+        <div className="flex items-center gap-2 border-t border-line pt-1 text-sm text-soft">
+          <p dir="auto" className="line-clamp-2 min-w-0 flex-1">
+            {editing !== undefined ? 'Editing. Sending replaces this and what came after.' : `Replying to: ${quote}`}
+          </p>
+          <button
+            type="button"
+            aria-label="Cancel"
+            onClick={() => {
+              if (editing !== undefined) setText('')
+              setEditing(undefined)
+              setQuote(undefined)
+            }}
+            className="grid size-11 flex-none place-items-center md:size-9"
+          >
+            <Close size={16} />
+          </button>
+        </div>
+      )}
       {!noModel && (
         <form
           className="flex gap-2"
           onSubmit={(e) => {
             e.preventDefault()
-            void send(text)
+            void send(text, { at: editing, replyTo: quote })
           }}
         >
-          <input dir="auto" aria-label="Message" placeholder={existing || saved.chat.length ? 'Ask for a change' : 'Describe your app'} value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} className="h-12 min-w-0 flex-1 rounded-full bg-ink/8 px-4" />
+          <input ref={input} dir="auto" aria-label="Message" placeholder={existing || saved.chat.length ? 'Ask for a change' : 'Describe your app'} value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} className="h-12 min-w-0 flex-1 rounded-full bg-ink/8 px-4" />
           {working ? (
-            <button
-              type="button"
-              onClick={() => {
-                asked.current++
-                setWorking(false)
-              }}
-              className="h-12 flex-none rounded-full border border-line px-4 font-semibold"
-            >
+            <button type="button" onClick={stop} className="h-12 flex-none rounded-full border border-line px-4 font-semibold">
               Stop
             </button>
           ) : (

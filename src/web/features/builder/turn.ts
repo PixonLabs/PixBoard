@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { findColumnType, columnTypes } from '../../../blocks/columns/registry'
 import { checkApp } from '../../../blocks/parts/check'
 import type { AiNative, Message } from '../../../shared/ai'
-import { ask } from '../../../shared/ai-swap'
+import { AiError, ask } from '../../../shared/ai-swap'
 import { miniApp, type MiniApp } from '../../../shared/mini-app'
 import { positionAfter } from '../../../shared/position'
 import type { Column, Item } from '../../../shared/types'
@@ -14,7 +14,7 @@ const answer = z.object({
   columns: z
     .array(
       z.discriminatedUnion('do', [
-        z.object({ do: z.literal('add'), as: z.string().regex(/^(new_[a-z0-9_]{1,40}|[0-9a-f-]{36})$/), type: z.string(), name: z.string().trim().min(1).max(80), settings: z.unknown().optional() }),
+        z.object({ do: z.literal('add'), as: z.string().min(1).max(80), type: z.string(), name: z.string().trim().min(1).max(80), settings: z.unknown().optional() }),
         z.object({ do: z.literal('options'), column: z.string(), settings: z.unknown() }),
         z.object({ do: z.literal('rename'), column: z.string(), name: z.string().trim().min(1).max(80) }),
         z.object({ do: z.literal('remove'), column: z.string() }),
@@ -69,12 +69,28 @@ const settingsFor = (type: string, settings: unknown) => {
 /** The first {...} in the text. Some models wrap their JSON in words or a code fence. */
 const jsonIn = (text: string) => JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1))
 
+// The fields of an answer that name a column.
+const REFS = new Set(['as', 'column', 'groupBy', 'date', 'colorBy', 'times', 'fields', 'columns', 'choices'])
+
+/** Puts the real id wherever a new column is named. Models make up all kinds of names, so only those fields change. */
+function renamed(node: unknown, ids: Map<string, string>, key = ''): unknown {
+  if (typeof node === 'string') return REFS.has(key) ? (ids.get(node) ?? node) : node
+  if (Array.isArray(node)) return node.map((x) => renamed(x, ids, key))
+  if (!node || typeof node !== 'object') return node
+  return Object.fromEntries(Object.entries(node).map(([k, v]) => [key === 'values' ? (ids.get(k) ?? k) : k, renamed(v, ids, k)]))
+}
+
 /** What the draft becomes. Throws with a reason the model can act on. */
 export function apply(draft: Draft, text: string, groupId: string): { draft: Draft; say: string } {
   // New columns get real ids everywhere they are named.
-  let whole = JSON.stringify(answer.parse(jsonIn(text)))
-  for (const c of answer.parse(JSON.parse(whole)).columns) if (c.do === 'add') whole = whole.replaceAll(`"${c.as}"`, `"${crypto.randomUUID()}"`)
-  const data = answer.parse(JSON.parse(whole))
+  const said = answer.parse(jsonIn(text))
+  const ids = new Map<string, string>()
+  for (const c of said.columns) {
+    if (c.do !== 'add') continue
+    if (ids.has(c.as)) throw new Error(`Two new columns are both called "${c.as}"`)
+    ids.set(c.as, crypto.randomUUID())
+  }
+  const data = answer.parse(renamed(said, ids))
 
   let columns = [...draft.columns]
   for (const c of data.columns) {
@@ -112,18 +128,29 @@ export function apply(draft: Draft, text: string, groupId: string): { draft: Dra
   return { draft: { app, columns, samples: samples.length ? samples : draft.samples }, say: data.say }
 }
 
-/** Sends the chat, and sends a wrong answer back once with what was wrong. */
-export async function turn(ai: AiNative, draft: Draft, board: { name: string; groupId: string; wantSamples: boolean }, chat: Message[], swap: boolean): Promise<{ draft: Draft; say: string } | null> {
+/** A reason short enough to show. The full one goes to the debug log. */
+export function why(error: unknown): string {
+  if (error instanceof z.ZodError) return `${error.issues[0]?.path.join('.')}: ${error.issues[0]?.message}`.slice(0, 200)
+  if (error instanceof SyntaxError) return 'it was not complete JSON'
+  return (error as Error).message.slice(0, 200)
+}
+
+const TRIES = 3
+
+/** Sends the chat, and sends a wrong answer back with what was wrong. */
+export async function turn(ai: AiNative, draft: Draft, board: { name: string; groupId: string; wantSamples: boolean }, chat: Message[], swap: boolean, step?: (text: string) => void): Promise<{ draft: Draft; say: string }> {
   const system = systemPrompt(board.name, draft.columns, draft.app) + (board.wantSamples ? '\nThis is a new, empty board: include a few samples.' : '')
   const messages = chat.slice(-8)
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const text = await ask(ai, system, messages, swap)
+  for (let attempt = 1; ; attempt++) {
+    const text = await ask(ai, system, messages, swap, { json: true, step })
     try {
+      step?.('Reading the answer')
       return apply(draft, text, board.groupId)
     } catch (error) {
       console.error(error)
-      messages.push({ role: 'assistant', text }, { role: 'user', text: `That answer was refused: ${(error as Error).message.slice(0, 500)}. Send the corrected JSON only.` })
+      if (attempt === TRIES) throw new AiError(`The model’s answer could not be used (${why(error)}). Nothing changed.`)
+      step?.(`The answer had a mistake (${why(error)}). Asking for a fix, try ${attempt + 1} of ${TRIES}`)
+      messages.push({ role: 'assistant', text }, { role: 'user', text: `That answer was refused: ${(error as Error).message.slice(0, 500)}. Send the whole corrected JSON only.` })
     }
   }
-  return null
 }

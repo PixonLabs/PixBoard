@@ -65,7 +65,7 @@ export function Developer() {
     navigator.clipboard
       .writeText([report, ...log].filter(Boolean).join('\n'))
       .then(() => setCopied('Copied.'))
-      .catch(() => setCopied('Could not copy.'))
+      .catch((error: Error) => setCopied(`Could not copy (${error.message}).`))
 
   return (
     <main className="flex max-w-[640px] flex-col gap-5 px-10 pt-8 pb-14 max-md:gap-4 max-md:px-5 max-md:pt-[max(1.25rem,env(safe-area-inset-top))] max-md:text-base">

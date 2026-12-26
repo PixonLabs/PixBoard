@@ -72,22 +72,27 @@ export function safeUrl(url: string): boolean {
   }
 }
 
-export function toRequest(m: SavedModel, system: string, messages: Message[]): { path: string; body: string } {
+/** `json` asks for a JSON answer and little thinking. A service that refuses either is asked again without. */
+export function toRequest(m: SavedModel, system: string, messages: Message[], json = false): { path: string; body: string } {
   if (m.provider === 'anthropic') {
     return { path: '/v1/messages', body: JSON.stringify({ model: m.model, max_tokens: 16000, system, messages: messages.map((x) => ({ role: x.role, content: x.text })) }) }
   }
   if (m.provider === 'google') {
     return {
       path: `/v1beta/models/${encodeURIComponent(m.model)}:generateContent`,
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: messages.map((x) => ({ role: x.role === 'user' ? 'user' : 'model', parts: [{ text: x.text }] })) }),
+      // Newer Gemini models think at length by default: minutes for one app.
+      body: JSON.stringify({ ...(json && { generationConfig: { responseMimeType: 'application/json', ...(/^gemini-[3-9]/.test(m.model) && { thinkingConfig: { thinkingLevel: 'low' } }) } }), systemInstruction: { parts: [{ text: system }] }, contents: messages.map((x) => ({ role: x.role === 'user' ? 'user' : 'model', parts: [{ text: x.text }] })) }),
     }
   }
-  return { path: '/chat/completions', body: JSON.stringify({ model: m.model, messages: [{ role: 'system', content: system }, ...messages.map((x) => ({ role: x.role, content: x.text }))] }) }
+  return { path: '/chat/completions', body: JSON.stringify({ model: m.model, ...(json && { response_format: { type: 'json_object' } }), messages: [{ role: 'system', content: system }, ...messages.map((x) => ({ role: x.role, content: x.text }))] }) }
 }
 
 /** The answer's text, or an error when there is none. */
 export function fromResponse(provider: Provider, text: string): string {
   const data = JSON.parse(text)
+  // Half an app is no app: say so instead of reading it.
+  const stopped = provider === 'anthropic' ? data.stop_reason : provider === 'google' ? data.candidates?.[0]?.finishReason : data.choices?.[0]?.finish_reason
+  if (['max_tokens', 'MAX_TOKENS', 'length'].includes(stopped)) throw new Error('The answer was cut off: it was too long')
   const found: string | undefined =
     provider === 'anthropic'
       ? data.content?.filter((c: { type: string }) => c.type === 'text').map((c: { text: string }) => c.text).join('')
