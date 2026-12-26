@@ -6,7 +6,7 @@ import { app, BrowserWindow, ipcMain, net, protocol, safeStorage, session, shell
 import { autoUpdater } from 'electron-updater'
 import { desktopAi } from './ai'
 import { desktopGoogle } from './google'
-import { installDeb } from './install-deb'
+import { installDeb, startAgain } from './install-deb'
 
 // Put in by vite.desktop.config.ts. Empty in a build without a Google client.
 declare const __GOOGLE_CLIENT_ID__: string
@@ -96,7 +96,7 @@ function offerUpdates() {
     if (process.platform !== 'linux') return autoUpdater.quitAndInstall(true, true)
     if (!downloaded) throw new Error('Download the update first')
     await installDeb(downloaded)
-    app.relaunch()
+    startAgain(process.execPath)
     app.quit()
   })
 }
