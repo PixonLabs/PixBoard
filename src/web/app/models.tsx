@@ -1,7 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
-import { DEFAULT_URL, SERVICES, toRequest, type Provider, type SavedModel } from '../../shared/ai'
+import { useEffect, useState } from 'react'
+import { DEFAULT_URL, SERVICES, toRequest, type Provider, type SavedModel, type Service } from '../../shared/ai'
+import { restingFor } from '../../shared/ai-swap'
 import { ai } from '../platform/ai'
+import { Panel } from '../ui/overlays'
 
 const SWAP = 'ai-swap'
 export const swapOn = () => localStorage.getItem(SWAP) !== 'off'
@@ -11,16 +13,18 @@ export const useModels = () => useQuery({ queryKey: ['models'], queryFn: () => a
 const field = 'h-11 w-full min-w-0 rounded bg-ground px-3'
 const link = 'h-11 px-2 font-semibold underline'
 
-function Form({ edit, onDone }: { edit?: SavedModel; onDone(): void }) {
+/** `edit` changes a saved model. `from` fills a new one in from a service. */
+function Form({ edit, from, onDone, onExample }: { edit?: SavedModel; from?: Service; onDone(): void; onExample(): void }) {
   const client = useQueryClient()
-  const [form, setForm] = useState({ name: edit?.name ?? '', provider: edit?.provider ?? ('google' as Provider), model: edit?.model ?? '', url: edit?.url ?? '' })
+  const start = edit ?? from
+  const [form, setForm] = useState({ name: start?.name ?? '', provider: start?.provider ?? ('openai' as Provider), model: start?.model ?? '', url: start?.url ?? '' })
   const [key, setKey] = useState('')
   const [error, setError] = useState('')
-  const [guide, setGuide] = useState(false)
   const set = (change: Partial<typeof form>) => setForm({ ...form, ...change })
   return (
     <form
-      className="flex flex-col gap-3"
+      aria-label={edit ? 'Edit model' : 'Add a model'}
+      className="flex flex-col gap-3 rounded-2xl border border-line p-3"
       onSubmit={async (e) => {
         e.preventDefault()
         const url = (form.url.trim() || DEFAULT_URL[form.provider]).replace(/\/+$/, '')
@@ -34,152 +38,185 @@ function Form({ edit, onDone }: { edit?: SavedModel; onDone(): void }) {
         }
       }}
     >
-      <button type="button" aria-expanded={guide} onClick={() => setGuide(!guide)} className={`${link} self-start ps-0`}>
-        ? Where to get a key
-      </button>
-      {guide && (
-        <ul className="flex flex-col gap-2">
-          {SERVICES.map((s) => (
-            <li key={s.name} className="flex flex-wrap items-center gap-x-2 rounded-2xl border border-line px-3 py-1">
-              <span className="flex-1 font-medium">
-                {s.name} <span className="font-normal text-soft">{s.free ? 'free tier' : 'paid'}</span>
-              </span>
-              <a href={s.keys} target="_blank" rel="noreferrer" className="flex h-11 items-center px-2 underline">
-                Get a key
-              </a>
-              <button
-                type="button"
-                className={link}
-                onClick={() => {
-                  set({ name: s.name, provider: s.provider, model: s.model, url: s.url })
-                  setGuide(false)
-                }}
-              >
-                Use this
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <h3 className="font-semibold">{edit ? 'Edit model' : 'Add a model'}</h3>
       <label className="flex flex-col gap-1">
-        <span className="text-sm text-soft">Format</span>
-        <select value={form.provider} onChange={(e) => set({ provider: e.target.value as Provider, url: '' })} className={field}>
-          <option value="google">Google</option>
-          <option value="anthropic">Anthropic</option>
-          <option value="openai">OpenAI and compatible services</option>
-        </select>
+        <span className="text-sm text-soft">Name (e.g. Fast, Smart)</span>
+        <input value={form.name} onChange={(e) => set({ name: e.target.value })} maxLength={40} className={field} />
       </label>
       <label className="flex flex-col gap-1">
-        <span className="text-sm text-soft">Model id</span>
+        <span className="text-sm text-soft">Model (e.g. openai/gpt-oss-120b)</span>
         <input required value={form.model} onChange={(e) => set({ model: e.target.value })} autoCapitalize="off" spellCheck={false} className={field} />
       </label>
       <label className="flex flex-col gap-1">
-        <span className="text-sm text-soft">API key</span>
-        <input type="password" required={!edit} value={key} onChange={(e) => setKey(e.target.value)} placeholder={edit ? 'Unchanged' : ''} autoComplete="off" className={field} />
+        <span className="text-sm text-soft">{edit ? 'API key (leave blank to keep the saved one)' : 'API key'}</span>
+        <input type="password" required={!edit} value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" className={field} />
       </label>
       <label className="flex flex-col gap-1">
-        <span className="text-sm text-soft">Address (only for another service)</span>
+        <span className="text-sm text-soft">Format</span>
+        <select value={form.provider} onChange={(e) => set({ provider: e.target.value as Provider, url: '' })} className={field}>
+          <option value="openai">OpenAI and compatible services</option>
+          <option value="google">Google</option>
+          <option value="anthropic">Anthropic</option>
+        </select>
+      </label>
+      <label className="flex flex-col gap-1">
+        <span className="text-sm text-soft">Base URL (blank for OpenAI, Anthropic, Gemini)</span>
         <input inputMode="url" value={form.url} onChange={(e) => set({ url: e.target.value })} placeholder={DEFAULT_URL[form.provider]} autoCapitalize="off" spellCheck={false} className={field} />
-      </label>
-      <label className="flex flex-col gap-1">
-        <span className="text-sm text-soft">Name (optional)</span>
-        <input value={form.name} onChange={(e) => set({ name: e.target.value })} maxLength={60} className={field} />
       </label>
       {error && <p role="alert">{error}</p>}
       <p className="text-sm text-soft">
         The key stays on this device, encrypted. When you chat, the service gets your messages and the board's name, columns and options. It never gets your items.
       </p>
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
         <button type="submit" className="h-11 rounded-full bg-accent px-5 font-semibold text-on-accent">
-          Save model
+          {edit ? 'Save changes' : 'Add model'}
         </button>
-        {edit && (
-          <button type="button" onClick={onDone} className={link}>
-            Cancel
-          </button>
-        )}
+        <button type="button" onClick={edit ? onDone : onExample} className={link}>
+          {edit ? 'Cancel' : 'Use Groq example'}
+        </button>
       </div>
     </form>
   )
 }
 
-/** The saved models: the first one is in use, and the order is the order of fallback. */
+/** The "?" guide: services, example model names and where to get each key. */
+function Guide({ onUse, onClose }: { onUse(service: Service): void; onClose(): void }) {
+  return (
+    <Panel label="Where to get a model" onClose={onClose} head={<h2 className="text-xl font-semibold">Where to get a model</h2>}>
+      <p className="text-soft">
+        Create an account, make an API key, then paste it in PixBoard with the model name below. Names and free limits change, so check the service's model list if one stops working. Save several and turn on automatic swap to roll over when one hits its limit.
+      </p>
+      <ul className="flex flex-col gap-3">
+        {SERVICES.map((s) => (
+          <li key={s.name} className="rounded-2xl border border-line px-3 py-2 wrap-anywhere">
+            <h3 className="font-semibold">{s.name}</h3>
+            <p>{s.free}</p>
+            <p className="text-sm text-soft">Model: {s.model}</p>
+            <p className="text-sm text-soft">Base URL: {s.url === DEFAULT_URL[s.provider] ? 'leave blank' : s.url}</p>
+            {s.note && <p className="text-sm">{s.note}</p>}
+            <div className="flex flex-wrap">
+              <a href={s.keys} target="_blank" rel="noreferrer" className="flex h-11 items-center px-2 font-semibold underline">
+                Get a key
+              </a>
+              <button type="button" className={link} onClick={() => onUse(s)}>
+                Use this
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  )
+}
+
+/** The saved models: one is in use, and the others are the fallback, in the order shown. */
 export function Models() {
   const client = useQueryClient()
   const models = useModels()
-  const [editing, setEditing] = useState<string | null>(null)
-  const [tested, setTested] = useState<Record<string, string>>({})
+  // `n` gives the form a fresh start each time it is filled again.
+  const [draft, setDraft] = useState<{ n: number; edit?: SavedModel; from?: Service }>({ n: 0 })
+  const [guide, setGuide] = useState(false)
+  const [status, setStatus] = useState('')
   const [swap, setSwap] = useState(swapOn)
+  // Keeps the "failed recently" minutes fresh while the screen is open.
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const timer = setInterval(() => tick((n) => n + 1), 15_000)
+    return () => clearInterval(timer)
+  }, [])
   const list = models.data ?? []
   const refresh = () => client.invalidateQueries({ queryKey: ['models'] })
+  const fill = (next: { edit?: SavedModel; from?: Service }) => setDraft((d) => ({ n: d.n + 1, ...next }))
+  const change = (done: Promise<void>, note: string) =>
+    void done.then(refresh).then(
+      () => setStatus(note),
+      () => setStatus('That did not work.'),
+    )
+  const up = (i: number) => {
+    const ids = list.map((m) => m.id)
+    ids.splice(i - 1, 2, ids[i]!, ids[i - 1]!)
+    change(ai!.order(ids), 'Order changed.')
+  }
   const test = async (m: SavedModel) => {
-    setTested((t) => ({ ...t, [m.id]: 'Testing…' }))
+    setStatus(`Testing ${m.name}…`)
     const { path, body } = toRequest(m, 'Answer with one word.', [{ role: 'user', text: 'Say ok' }])
     const result = await ai!.post(m.id, path, body).then(
-      (r) => (r.status < 300 ? 'It answers.' : `It refused (${r.status}).`),
-      () => 'No answer.',
+      (r) => (r.status < 300 ? 'it answers.' : `it refused (${r.status}).`),
+      () => 'no answer.',
     )
-    setTested((t) => ({ ...t, [m.id]: result }))
+    setStatus(`${m.name}: ${result}`)
   }
   if (models.isPending) return <p className="text-soft">Loading…</p>
   return (
     <>
+      <div className="flex items-start gap-3">
+        <p className="flex-1 text-soft">
+          Save the AI models you use. Tap Use to switch. With automatic swap on, if the model in use is rate limited, down or rejects the key, PixBoard tries the next one and skips the failed one for 5 minutes. The order below is the fallback order.
+        </p>
+        <button type="button" aria-label="Where to get a model" onClick={() => setGuide(true)} className="grid size-11 flex-none place-items-center rounded-full border border-line text-xl font-bold">
+          ?
+        </button>
+      </div>
+      <label className="flex items-center gap-3 rounded-2xl border border-line p-3">
+        <input
+          type="checkbox"
+          role="switch"
+          checked={swap}
+          onChange={(e) => {
+            localStorage.setItem(SWAP, e.target.checked ? 'on' : 'off')
+            setSwap(e.target.checked)
+          }}
+          className="size-5 flex-none accent-mark"
+        />
+        <span>
+          <span className="block font-semibold">Automatic swap</span>
+          <span className="text-sm text-soft">{swap ? 'On: fall back to the next model when one fails' : 'Off: only the model in use is asked'}</span>
+        </span>
+      </label>
+      <p role="status" className="text-soft empty:hidden">
+        {status || (list.length ? '' : 'No saved models yet.')}
+      </p>
       <ul className="flex flex-col gap-3 empty:hidden">
         {list.map((m, i) => (
-          <li key={m.id} className="rounded-2xl border border-line p-3">
-            {editing === m.id ? (
-              <Form edit={m} onDone={() => setEditing(null)} />
-            ) : (
-              <>
-                <p className="flex flex-wrap items-baseline gap-2">
-                  <span className="font-semibold">{m.name}</span>
-                  <span className="text-sm text-soft wrap-anywhere">{m.model}</span>
-                  {i === 0 && <span className="ms-auto text-sm font-semibold">In use</span>}
-                </p>
-                <div className="flex flex-wrap">
-                  {i > 0 && (
-                    <button type="button" className={link} onClick={() => void ai!.order([m.id]).then(refresh)}>
-                      Use
-                    </button>
-                  )}
-                  <button type="button" className={link} onClick={() => void test(m)}>
-                    Test
-                  </button>
-                  <button type="button" className={link} onClick={() => setEditing(m.id)}>
-                    Edit
-                  </button>
-                  <button type="button" className={link} onClick={() => void ai!.remove(m.id).then(refresh)}>
-                    Delete
-                  </button>
-                  <span role="status" className="self-center px-2 text-soft">
-                    {tested[m.id]}
-                  </span>
-                </div>
-              </>
-            )}
+          <li key={m.id} className="rounded-2xl border border-line p-3 wrap-anywhere">
+            <p className="font-semibold">{m.name + (i === 0 ? '  ·  in use' : '')}</p>
+            <p>{m.model}</p>
+            {m.url !== DEFAULT_URL[m.provider] && <p className="text-sm text-soft">{m.url}</p>}
+            {restingFor(m.id) > 0 && <p className="text-sm text-soft">Failed recently, skipped for {restingFor(m.id)} min</p>}
+            <div className="flex flex-wrap gap-x-2">
+              {i > 0 && (
+                <button type="button" className={link} onClick={() => change(ai!.order([m.id]), `Now using ${m.name}.`)}>
+                  Use
+                </button>
+              )}
+              <button type="button" className={link} onClick={() => void test(m)}>
+                Test
+              </button>
+              <button type="button" className={link} onClick={() => fill({ edit: m })}>
+                Edit
+              </button>
+              {i > 0 && (
+                <button type="button" className={link} onClick={() => up(i)}>
+                  Up
+                </button>
+              )}
+              <button type="button" className={link} onClick={() => change(ai!.remove(m.id), 'Deleted.')}>
+                Delete
+              </button>
+            </div>
           </li>
         ))}
       </ul>
-      {list.length > 1 && (
-        <label className="flex h-11 items-center gap-3">
-          <input
-            type="checkbox"
-            checked={swap}
-            onChange={(e) => {
-              localStorage.setItem(SWAP, e.target.checked ? 'on' : 'off')
-              setSwap(e.target.checked)
-            }}
-            className="size-5 accent-mark"
-          />
-          Try the next model when one does not answer
-        </label>
-      )}
-      {editing === 'new' || !list.length ? (
-        <Form onDone={() => setEditing(null)} />
-      ) : (
-        <button type="button" onClick={() => setEditing('new')} className={`${link} self-start ps-0`}>
-          Add another model
-        </button>
+      <Form key={draft.n} edit={draft.edit} from={draft.from} onDone={() => fill({})} onExample={() => fill({ from: SERVICES[0] })} />
+      {guide && (
+        <Guide
+          onClose={() => setGuide(false)}
+          onUse={(service) => {
+            fill({ from: service })
+            setStatus(`Filled in ${service.name}. Paste your API key below and press Add model.`)
+            setGuide(false)
+          }}
+        />
       )}
     </>
   )

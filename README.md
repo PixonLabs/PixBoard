@@ -78,6 +78,9 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
+### Unreleased
+- The AI model list works like PixDroid's: automatic swap on top, models you can reorder, a note when one is being skipped, and a "?" guide with eight services.
+
 ### 0.7.2
 - Linux downloads are now the .deb only. If you use the AppImage, download the .deb once. Your boards stay.
 

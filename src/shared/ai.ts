@@ -33,13 +33,27 @@ export const DEFAULT_URL: Record<Provider, string> = {
   google: 'https://generativelanguage.googleapis.com',
 }
 
-/** Services the "?" guide offers. Model ids change often: check them before a release. */
-export const SERVICES: { name: string; provider: Provider; url: string; model: string; keys: string; free: boolean }[] = [
-  { name: 'Google Gemini', provider: 'google', url: DEFAULT_URL.google, model: 'gemini-3.8-flash', keys: 'https://aistudio.google.com/apikey', free: true },
-  { name: 'Groq', provider: 'openai', url: 'https://api.groq.com/openai/v1', model: 'openai/gpt-oss-120b', keys: 'https://console.groq.com/keys', free: true },
-  { name: 'OpenRouter', provider: 'openai', url: 'https://openrouter.ai/api/v1', model: 'google/gemma-4-31b-it:free', keys: 'https://openrouter.ai/keys', free: true },
-  { name: 'Anthropic', provider: 'anthropic', url: DEFAULT_URL.anthropic, model: 'claude-sonnet-5-6', keys: 'https://platform.claude.com/settings/keys', free: false },
-  { name: 'OpenAI', provider: 'openai', url: DEFAULT_URL.openai, model: 'gpt-6.2-sol', keys: 'https://platform.openai.com/api-keys', free: false },
+export interface Service {
+  name: string
+  /** What it costs. */
+  free: string
+  provider: Provider
+  url: string
+  model: string
+  keys: string
+  note?: string
+}
+
+/** Services the "?" guide offers, the same ones as PixDroid's. Model ids change often: check them before a release. */
+export const SERVICES: Service[] = [
+  { name: 'Groq', free: 'Free tier, very fast', provider: 'openai', url: 'https://api.groq.com/openai/v1', model: 'openai/gpt-oss-120b', keys: 'https://console.groq.com/keys' },
+  { name: 'Gemini', free: 'Free tier, good with Hebrew', provider: 'google', url: DEFAULT_URL.google, model: 'gemini-3.8-flash', keys: 'https://aistudio.google.com/apikey' },
+  { name: 'Cerebras', free: 'Free tier, very fast', provider: 'openai', url: 'https://api.cerebras.ai/v1', model: 'gpt-oss-120b', keys: 'https://cloud.cerebras.ai' },
+  { name: 'OpenRouter', free: 'Many models ending in :free, small daily cap', provider: 'openai', url: 'https://openrouter.ai/api/v1', model: 'openai/gpt-oss-120b:free', keys: 'https://openrouter.ai/keys' },
+  { name: 'Mistral', free: 'Free Experiment tier, low limits', provider: 'openai', url: 'https://api.mistral.ai/v1', model: 'mistral-small-latest', keys: 'https://console.mistral.ai/api-keys' },
+  { name: 'GitHub Models', free: 'Free with a GitHub account, tight limits', provider: 'openai', url: 'https://models.github.ai/inference', model: 'openai/gpt-4.1-mini', keys: 'https://github.com/settings/personal-access-tokens', note: 'Use a GitHub token as the key.' },
+  { name: 'OpenAI', free: 'Paid', provider: 'openai', url: DEFAULT_URL.openai, model: 'gpt-6.2-sol', keys: 'https://platform.openai.com/api-keys' },
+  { name: 'Anthropic (Claude)', free: 'Paid', provider: 'anthropic', url: DEFAULT_URL.anthropic, model: 'claude-sonnet-5-6', keys: 'https://platform.claude.com/settings/keys' },
 ]
 
 /** Only https, except this computer itself, for local models. */

@@ -5,6 +5,9 @@ export class AiError extends Error {}
 const REST = 5 * 60_000
 const resting = new Map<string, number>()
 
+/** Minutes a model that failed is still skipped for. 0 when it is not. */
+export const restingFor = (id: string, now = Date.now()) => Math.max(0, Math.ceil(((resting.get(id) ?? 0) - now) / 60_000))
+
 const reason = (status: number) =>
   status === 401 || status === 403 ? 'refused the key' : status === 429 ? 'is rate limited' : status >= 500 ? 'is down' : `refused the request (${status})`
 
