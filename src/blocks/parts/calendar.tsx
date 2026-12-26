@@ -3,7 +3,7 @@ import { AddLine } from '../../web/ui/fields'
 import { PROGRESS_FILL } from '../../web/ui/squares'
 import { TAG_FILL } from '../../web/ui/tag-colors'
 import type { PartProps } from './contract'
-import { day, lanes } from './data'
+import { day, lanes, starting } from './data'
 import { Card } from './lanes'
 import { Missing } from './missing'
 
@@ -29,6 +29,7 @@ export function Calendar(screen: PartProps<'calendar'>) {
   const turn = (by: number) => setMonth(new Date(month.getFullYear(), month.getMonth() + by, 1))
   const title = (d: string) => new Date(`${d}T00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
   const group = data.groups[0]
+  const added = starting(spec, data.columns)
   return (
     <div className="flex flex-col gap-3">
       <div className="glass p-2">
@@ -78,7 +79,7 @@ export function Calendar(screen: PartProps<'calendar'>) {
         {on(picked).map((item) => (
           <Card key={item.id} {...screen} item={item} fields={[]} />
         ))}
-        {group && <AddLine label={`New item on ${title(picked)}`} placeholder="Add an item" className="h-11 !rounded-full bg-ink/8 px-4" onAdd={(name) => actions.addItem(group.id, name, { [date.id]: picked })} />}
+        {group && <AddLine label={`New item on ${title(picked)}`} placeholder={`Add ${added.name ?? 'an item'}`} className="h-11 !rounded-full bg-ink/8 px-4" onAdd={(name) => actions.addItem(group.id, name, { ...added.values, [date.id]: picked })} />}
       </section>
     </div>
   )

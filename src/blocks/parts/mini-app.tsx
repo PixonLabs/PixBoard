@@ -3,7 +3,7 @@ import type { MiniApp } from '../../shared/mini-app'
 import type { BoardData } from '../../shared/types'
 import { cellText } from '../columns/registry'
 import type { BoardActions } from '../views/contract'
-import { narrow } from './data'
+import { intoChosen, narrow } from './data'
 import { ShowPart } from './registry'
 
 interface View {
@@ -41,7 +41,11 @@ export function MiniAppView({ app, data, actions, onOpen }: { app: MiniApp; data
     : data.items
   // Only while the screen has a filters part, so nothing stays hidden with no way to see why.
   const filtering = screen.parts.flatMap((id) => app.parts.find((p) => p.id === id) ?? []).some((p) => p.type === 'filters' || (p.type === 'row' && p.parts.some((c) => app.parts.find((x) => x.id === c)?.type === 'filters')))
-  const items = filtering ? narrow(found, data.columns, filters) : found
+  const items = filtering ? narrow(found, data.columns, filters, { all: data.items }) : found
+  const adding: BoardActions = {
+    ...actions,
+    addItem: (groupId, name, values = {}) => actions.addItem(groupId, name, intoChosen(data.columns, data.items, filtering ? filters : {}, values)),
+  }
   return (
     <div className="flex min-w-0 flex-col gap-4">
       {app.screens.length > 1 && (
@@ -59,7 +63,7 @@ export function MiniAppView({ app, data, actions, onOpen }: { app: MiniApp; data
           id={id}
           data={data}
           items={items}
-          actions={actions}
+          actions={adding}
           onOpen={onOpen}
           onScreen={setScreen}
           query={query}

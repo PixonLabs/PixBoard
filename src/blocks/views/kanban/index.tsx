@@ -56,7 +56,7 @@ function Kanban({ data, items, actions, onOpen }: ViewProps) {
                   {item.name}
                 </span>
                 <span className="flex max-w-full flex-wrap items-center gap-2 empty:hidden">
-                  <Badges item={item} columns={data.columns} />
+                  <Badges item={item} columns={data.columns} data={data} />
                 </span>
               </button>
             ))}

@@ -5,6 +5,7 @@ import { TrashPanel } from './trash'
 import { Squares, progressText } from '../../web/ui/squares'
 import { AddLine } from '../../web/ui/fields'
 import { Plus, Search as Glass } from '../../web/ui/icons'
+import { family } from '../columns/family'
 import { itemProgress } from '../columns/registry'
 import { Cell } from '../columns/ui-registry'
 import type { PartProps, Screen } from './contract'
@@ -37,7 +38,7 @@ export function Table({ spec, data, items, actions, onOpen }: PartProps<'table'>
               </th>
               {columns.map((c) => (
                 <td key={c.id}>
-                  <Cell item={item} column={c} actions={actions} />
+                  <Cell item={item} column={c} data={data} actions={actions} />
                 </td>
               ))}
             </tr>
@@ -130,7 +131,9 @@ export function Button({ spec, data, actions, onOpen, onScreen }: PartProps<'but
   const doomed = () => {
     if (action.do !== 'trashAll') return []
     const column = data.columns.find((c) => c.id === action.column)
-    return column ? data.items.filter((i) => (i.values[column.id] ?? (column.type === 'status' ? 'todo' : column.type === 'checkbox' ? false : null)) === action.value) : []
+    const found = column ? data.items.filter((i) => (i.values[column.id] ?? (column.type === 'status' ? 'todo' : column.type === 'checkbox' ? false : null)) === action.value) : []
+    // What is inside goes too.
+    return [...new Set(found.flatMap((i) => [i, ...(family(data.columns, data.items)?.inside(i) ?? [])]))]
   }
   const n = open ? doomed().length : 0
   return (

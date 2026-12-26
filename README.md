@@ -81,6 +81,9 @@ The first release makes the Android signing key and keeps it in a draft release,
 ### Unreleased
 - Settings is a short menu, and each part opens its own screen.
 - Each saved AI model folds to its name and model, and tapping it shows its buttons.
+- Things can be inside other things: a lesson in a course in a path, or a task in a chapter. Ask the builder for it.
+- A card can show what is inside it, how much is done, and a line to add more.
+- If you ask for it, status follows: moving a parent moves what is inside, and a parent moves when everything inside agrees.
 
 ### 0.13.1
 - When a free AI service says to wait a few seconds, the builder waits and carries on, and it sends less with each request.

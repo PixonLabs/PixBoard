@@ -89,6 +89,8 @@ Each part is a folder in `src/blocks/parts/` with one line in a registry, like c
 | `button` | One action on tap | label, action |
 | `row` | Puts parts side by side. They stack on a phone | parts |
 
+`cards`, `list`, `table`, `number`, `progress`, `calendar` and `chart` also take `only`, and `cards` and `list` take `children`: see "Types inside types".
+
 **Actions** for `button`: open the add sheet with starting values, open another screen of the app, open Import or Export, open the trash, move all items in a chosen state to the trash (asks first, and says how many).
 
 **Rules for every part**
@@ -107,10 +109,40 @@ Each part is a folder in `src/blocks/parts/` with one line in a registry, like c
 | `money` | Amount and currency: ₪, $, €, £. An amount keeps the currency it was entered in |
 | `link` | `https` addresses only |
 | `tags` | Several choices on one item. Same settings as `tag` |
+| `level` | What an item is and what it is inside: see "Types inside types" |
 
 **Stages** are a `tag` column. Each option can say how far along it is (to do, working, stuck, done), and that drives the item's tick and square. Ticking moves the item to the first "done" option, and unticking to the first option. The contract's `progress` gets the column's settings for this. A `tag` column with no such option tracks no progress, as today.
 
 A bad date, amount or link is refused when entered or imported, so nothing like "Invalid Date" can show.
+
+## Types inside types
+
+Asked for on 2026-12-26, after the builder could not put a lesson inside a course inside a path. Example: the owner's Learning app on monday, with chapters that hold tasks.
+
+**One column holds it.** The `level` column ("Type") keeps both the types and what is inside what, so there is no new table, and Drive sync works as it is.
+
+| | Holds |
+|---|---|
+| Settings | `{ "options": [{ "id", "name", "color", "inside"?: option id }], "follow"?: true }`. `inside` names the type it goes into. A circle is refused |
+| Cell | `{ "type": option id, "parent"?: item id }` |
+
+- **A parent counts only when it fits:** the item is on the board and has the type that `inside` names. Any other parent is read as none, so items can never form a circle, and a parent that comes back from the trash gets its items back.
+- A board uses its first `level` column.
+- All reading goes through `src/blocks/columns/family.ts`: type, parent, children, everything inside, everything above.
+
+**Status that follows** (`follow`, off until asked for): changing the progress of an item gives the same to everything inside it. When all items inside a parent have the same progress, the parent gets it too, and so on up. It works in every view, and only when a progress value is changed, not when an item is added, moved or deleted.
+
+**Deleting** an item takes everything inside it to the trash, with one Undo.
+
+**In parts**
+- `only: option id` on `cards`, `list`, `table`, `number`, `progress`, `calendar` and `chart`: just the items of that type. Items added there get it.
+- `children: true` on `cards` and `list`: each item shows what is inside it, "2 of 5 done", and a line to add another. An item shown inside its parent is not shown again beside it. A search or filter that finds an item keeps its parents in sight.
+- Group by the `level` column: one lane for each parent. Dropping a card there moves it into that parent, when its type fits.
+- Filter by the `level` column: a parent and everything inside it, at any depth. With one parent chosen, new items of the fitting type go into it.
+
+**By hand:** the item sheet picks the type and the parent, shows what is inside, and can add, rename and nest types.
+
+Not built: rows nested in the built-in table, and a parent on another board.
 
 ## The app format
 

@@ -1,12 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { checkApp } from '../src/blocks/parts/check'
-import { lanes, measure, narrow } from '../src/blocks/parts/data'
+import { intoChosen, lanes, measure, moved, narrow, partItems, starting } from '../src/blocks/parts/data'
+import { obey } from '../src/blocks/parts/html-frame'
+import type { BoardActions } from '../src/blocks/views/contract'
 import { desktopAi } from '../src/desktop/ai'
 import { progressColumn } from '../src/blocks/columns/registry'
 import type { BoardData, Column, Item } from '../src/shared/types'
 import { exchange, forModel, NOT_RIGHT, reviewOf, rewind, transcript, userMessage, ratedBy } from '../src/web/features/builder/chat'
 import { lessonOf, ratings, remember, type Rated } from '../src/web/app/ratings'
-import type { Saved } from '../src/web/features/builder/use-draft'
+import { keptItems, type Saved } from '../src/web/features/builder/use-draft'
 import { endRun, runOf, startRun } from '../src/web/features/builder/runs'
 import { changed } from '../src/web/features/builder/changed'
 import { apply, systemPrompt, turn } from '../src/web/features/builder/turn'
@@ -51,7 +53,7 @@ describe('lanes and numbers', () => {
     const due = column('due', 'date')
     const today = new Date(2026, 11, 25, 23, 30)
     const at = [item('late', { due: '2026-12-24' }), item('today', { due: '2026-12-25' }), item('far', { due: '2027-02-01' }), item('none', {})]
-    expect(lanes(due, at, today).map((l) => l.items.map((i) => i.id))).toEqual([['late'], ['today'], ['far'], ['none']])
+    expect(lanes(due, at, { today }).map((l) => l.items.map((i) => i.id))).toEqual([['late'], ['today'], ['far'], ['none']])
   })
   it('takes progress from a stage column only', () => {
     expect(progressColumn([column('t', 'tag', { options: [] })])).toBeUndefined()
@@ -559,5 +561,93 @@ describe('limits and column types', () => {
     const note = column('note', 'text')
     expect(checkApp(app([{ id: 'l', type: 'cards', groupBy: 'stage', total: { measure: 'count', column: 'note' } }]), [stage, note]).errors).toEqual([])
     expect(checkApp(app([{ id: 'f', type: 'filters', columns: ['note'] }]), [note]).errors.join()).toContain('is a text column')
+  })
+})
+
+describe('a lesson in a course in a path', () => {
+  const types = [{ id: 'path', name: 'Path', color: 0 }, { id: 'course', name: 'Course', color: 1, inside: 'path' }, { id: 'lesson', name: 'Lesson', color: 2, inside: 'course' }]
+  const kind = column('kind', 'level', { options: types }, 'Type')
+  const thing = (id: string, type: string, parent?: string) => item(id, { kind: { type, ...(parent && { parent }) } })
+  const all = [thing('p', 'path'), thing('c1', 'course', 'p'), thing('c2', 'course'), thing('l1', 'lesson', 'c1'), thing('l2', 'lesson')]
+  const ids = (list: Item[]) => list.map((i) => i.id)
+  const pick = (...names: string[]) => all.filter((i) => names.includes(i.id))
+
+  it('makes a lane for each parent, the empty ones too', () => {
+    const found = lanes(kind, pick('l1', 'l2'), { all, only: 'lesson' })
+    expect(found.map((l) => [l.name, ids(l.items)])).toEqual([['c1', ['l1']], ['c2', []], ['No course', ['l2']]])
+    expect(found[1]!.set).toEqual({ type: 'lesson', parent: 'c2' })
+    expect(lanes(kind, all).map((l) => l.name)).toEqual(['p', 'c1', 'c2', 'Not inside anything'])
+    expect(moved(kind, all, 'l2', 'c2')).toEqual({ type: 'lesson', parent: 'c2' })
+    expect(moved(kind, all, 'l1', '')).toEqual({ type: 'lesson' })
+    expect(moved(kind, all, 'l1', 'p')).toBeUndefined()
+  })
+  it('narrows to a parent and everything inside it, and ignores a choice that is gone', () => {
+    expect(ids(narrow(all, [kind], { kind: ['p'] }))).toEqual(['p', 'c1', 'l1'])
+    expect(ids(narrow(all, [kind], { kind: [''] }))).toEqual(['p', 'c2', 'l2'])
+    expect(ids(narrow(all, [kind], { kind: ['deleted'] }))).toEqual(ids(all))
+  })
+  it('gives a part its items, keeping the parents of what was found', () => {
+    expect(ids(partItems({ children: true }, [kind], all, all))).toEqual(['p', 'c2', 'l2'])
+    expect(ids(partItems({ only: 'course', children: true }, [kind], all, pick('l1')))).toEqual(['c1'])
+    expect(ids(partItems({ only: 'lesson' }, [kind], all, all))).toEqual(['l1', 'l2'])
+    expect(starting({ only: 'lesson' }, [kind], kind, { type: 'lesson', parent: 'c2' })).toEqual({ values: { kind: { type: 'lesson', parent: 'c2' } }, name: 'lesson' })
+    expect(starting({ children: true }, [kind]).values).toEqual({ kind: { type: 'path' } })
+    expect(intoChosen([kind], all, { kind: ['c2'] }, { kind: { type: 'lesson' } })).toEqual({ kind: { type: 'lesson', parent: 'c2' } })
+    expect(intoChosen([kind], all, { kind: ['p'] }, { kind: { type: 'lesson' } })).toEqual({ kind: { type: 'lesson' } })
+  })
+  it('refuses an "only" or "children" the board cannot do', () => {
+    const errors = (part: object, columns = [kind]) => checkApp(app([{ id: 'x', type: 'list', ...part }]), columns).errors.join(' ')
+    expect(errors({ only: 'lesson', children: true, groupBy: 'kind' })).toBe('')
+    expect(errors({ only: 'chapter' })).toContain('"course" (Course)')
+    expect(errors({ only: 'lesson' }, [])).toContain('add a level column')
+    expect(errors({ children: true }, [])).toContain('needs a level column')
+  })
+  it('reads what a model sends: names for types and parents', () => {
+    const answer = {
+      say: 'ok',
+      app: app([
+        { id: 'courses', type: 'cards', groupBy: 'st', only: 'Course', children: true },
+        { id: 'lessons', type: 'list', only: 'Lesson' },
+      ]),
+      columns: [
+        { do: 'add', as: 'st', type: 'status', name: 'Status' },
+        { do: 'add', as: 'kind', type: 'level', name: 'Type', settings: { follow: true, options: [{ name: 'Path' }, { name: 'Course', inside: 'path' }, { id: 'ls', name: 'Lesson', parent: 'Course' }] } },
+      ],
+      samples: [
+        { name: 'Fractions', values: { kind: { type: 'Lesson', parent: 'maths ' } } },
+        { name: 'Maths', values: { kind: { type: 'Course', parent: 'School' } } },
+        { name: 'School', values: { kind: 'path' } },
+        { name: 'Alone', values: { kind: { type: 'ls', parent: 'nobody' } } },
+      ],
+    }
+    const { draft } = apply({ app: null, columns: [], samples: [] }, JSON.stringify(answer), 'g')
+    const [, made] = draft.columns
+    expect(made!.settings).toMatchObject({ follow: true, options: [{ id: 'Path' }, { id: 'Course', inside: 'Path' }, { id: 'ls', inside: 'Course' }] })
+    expect(draft.app!.parts.map((p) => (p as { only?: string }).only)).toEqual(['Course', 'ls'])
+    const [lesson, course, path, alone] = draft.samples
+    expect(lesson!.values[made!.id]).toEqual({ type: 'ls', parent: course!.id })
+    expect(course!.values[made!.id]).toEqual({ type: 'Course', parent: path!.id })
+    expect(alone!.values[made!.id]).toEqual({ type: 'ls' })
+
+    // The list comes back with new ids and no "follow": both are kept as they were.
+    const options = [{ id: 'a', name: 'Path' }, { id: 'b', name: 'Course', inside: 'a' }, { id: 'c', name: 'Lesson', inside: 'b' }]
+    const again = apply(draft, JSON.stringify({ columns: [{ do: 'options', column: made!.id, settings: { options } }], app: app([{ id: 'x', type: 'list', only: 'c' }]) }), 'g')
+    expect(again.draft.columns[1]!.settings).toMatchObject({ follow: true, options: [{ id: 'Path' }, { id: 'Course', inside: 'Path' }, { id: 'ls', inside: 'Course' }] })
+    expect(again.draft.app!.parts[0]).toMatchObject({ only: 'ls' })
+    const circle = [{ id: 'a', name: 'A', inside: 'b' }, { id: 'b', name: 'B', inside: 'a' }]
+    expect(() => apply(draft, JSON.stringify({ columns: [{ do: 'options', column: made!.id, settings: { options: circle } }] }), 'g')).toThrow('circle')
+  })
+  it('keeps the samples that hold your own items, as real items', () => {
+    const [path, course, lesson, ...rest] = keptItems([kind], [thing('sample-p', 'path'), thing('sample-c', 'course', 'sample-p'), thing('sample-x', 'lesson', 'sample-c'), thing('mine', 'lesson', 'sample-c')])
+    expect(rest).toEqual([])
+    expect([path!.id, course!.id].join()).not.toContain('sample')
+    expect([course!, lesson!].map((i) => i.values.kind)).toEqual([{ type: 'course', parent: path!.id }, { type: 'lesson', parent: course!.id }])
+    expect(lesson!.id).toBe('mine')
+  })
+  it('counts what is inside before a custom screen moves it to the trash', () => {
+    const asked: number[] = []
+    const data = { columns: [kind], items: all } as BoardData
+    obey({ do: 'trash', items: ['p'] }, data, {} as BoardActions, { open: () => {}, ask: (n) => asked.push(n) })
+    expect(asked).toEqual([3])
   })
 })

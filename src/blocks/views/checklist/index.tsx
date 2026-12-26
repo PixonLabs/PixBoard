@@ -33,7 +33,7 @@ function Checklist({ data, items, searching, actions, onOpen }: ViewProps) {
                       {item.name}
                     </span>
                     <span className="flex max-w-full flex-wrap items-center gap-2 md:max-w-1/2 md:flex-row-reverse">
-                      <Badges item={item} columns={data.columns} />
+                      <Badges item={item} columns={data.columns} data={data} />
                     </span>
                   </button>
                 </li>

@@ -73,7 +73,7 @@ export function ShowHide({ spec, data, part, groupBy, hidden, setHidden }: PartP
           {by && (
             <fieldset>
               <legend className="font-semibold">Lanes</legend>
-              {lanes(by, data.items).map((l) => choice(`lane:${l.id}`, l.name))}
+              {lanes(by, data.items, { only: target.only }).map((l) => choice(`lane:${l.id}`, l.name))}
             </fieldset>
           )}
           {!!target.fields?.length && (

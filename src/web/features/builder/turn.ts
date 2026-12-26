@@ -1,5 +1,6 @@
 // One turn of the builder: what the model is told, and what its answer does to the draft.
 import { z } from 'zod'
+import type { LevelSettings, LevelValue } from '../../../blocks/columns/level/logic'
 import { findColumnType, columnTypes } from '../../../blocks/columns/registry'
 import { checkApp } from '../../../blocks/parts/check'
 import type { AiNative, Message } from '../../../shared/ai'
@@ -37,14 +38,15 @@ Answer with one JSON object and nothing else:
 - app: the WHOLE app after the change, every part written out in full (never only its id, also when it did not change). null when nothing in the parts can do what was asked; say what is missing and the closest thing.
 - columns: changes to the board's columns, each one an object (never a bare string):
   {"do":"add","as":"new_price","type":"money","name":"Price","settings":{...}}  then use "new_price" as the column id in the app and samples.
-  {"do":"options","column":id,"settings":{"options":[...]}}  the whole option list of a tag or tags column. Keep existing option ids.
+  {"do":"options","column":id,"settings":{"options":[...]}}  the whole option list of a tag, tags or level column (for level, the whole settings). Keep existing option ids.
   {"do":"rename","column":id,"name":string}  {"do":"remove","column":id}  (the person confirms these)
 - samples: only when asked for them: a few realistic items, {"name":string,"values":{columnId: value}}.
 
 Values: tag = option id, tags = [option ids], status = todo|doing|stuck|done, date = "YYYY-MM-DD", money = {"amount":number,"currency":"ILS"|"USD"|"EUR"|"GBP"}, checkbox = boolean, link = https address.
 Parts: calendar needs a date column. chart shows bars, a line or a ring per lane of groupBy. filters and show-hide are buttons, put them in a row above what they change. A filters part is ONE button, named after its column when it has one column and "Filters" when it has more; it opens a list of checkboxes, several can be ticked, and each ticked value shows as a chip beside it. While values are ticked, only their items show, and lanes of that column that are not ticked disappear. One filters part per screen: put all its columns in it. A button can open the trash, or move all items in one state to it (it asks the person first). To show what is late, group cards or a list by a date column.
-Column types a part can use: groupBy and filters take status, tag, checkbox or date; sum, average, min and max take number or money, and so does times (number only). A text, tags or link column cannot be grouped or filtered: say so.
+Column types a part can use: groupBy and filters take status, tag, level, checkbox or date; sum, average, min and max take number or money, and so does times (number only). A text, tags or link column cannot be grouped or filtered: say so.
 Dragging: "drag": true on a cards part, or on a list part with groupBy, lets the person drag a card to another lane (on a phone: hold it first). The item gets that lane's value of the groupBy column, so group by a status column to move between stages, or a tag or checkbox column. Set it for a kanban board, and when asked to drag or move cards. Nothing else can be dragged and nothing can be reordered.
+Things inside other things (path > course > lesson, chapter > task, project > task > subtask): use ONE level column, never a tag plus a text column. Its settings: {"options":[{"id","name","color":0-4,"inside"?: id of the type it goes into}],"follow"?:true}. A value is {"type": type id, "parent": item id}; in samples "parent" is the NAME of another sample. Parts: "only": type id shows just that type; "children": true on cards or list shows in each item what it holds, "2 of 5 done" and a line to add one; groupBy the level column makes a lane per parent, and dragging moves into it; a filter on it picks a parent with everything inside. "follow": true only when asked that status moves with the parent, or the parent with its items. Usually one screen per level that matters, such as cards of courses grouped by status with "children": true, and cards with "only" lessons grouped by status with a filter on the level column.
 In say, claim only what these parts really do. When something asked for is not possible, say so plainly, also when an earlier answer said otherwise.
 "app" is data that follows the schema below, never a schema itself.
 A tag option is {"id":short string,"name":string,"color":0-4}. For stages (idea, on the way, received) use a tag column and give options "progress": todo|doing|stuck|done; ticking an item moves it to the "done" one.
@@ -63,7 +65,7 @@ The board is reached only through window.pixboard, which is there before your sc
   pixboard.add(name, {columnId: value})   pixboard.set(itemId, columnId, value)   pixboard.rename(itemId, name)
   pixboard.trash([itemId])   pixboard.open(itemId)  (shows the item's own sheet)
 Never keep a change only in the page: send it, and onData brings it back. Never use alert, confirm, prompt or forms that submit.
-Values: tag = option id, tags = [option ids], status = todo|doing|stuck|done, date = "YYYY-MM-DD", money = {"amount":number,"currency":"ILS"|"USD"|"EUR"|"GBP"}, checkbox = boolean, link = https address. Options are in column.settings.options.
+Values: tag = option id, tags = [option ids], status = todo|doing|stuck|done, date = "YYYY-MM-DD", money = {"amount":number,"currency":"ILS"|"USD"|"EUR"|"GBP"}, checkbox = boolean, link = https address, level = {"type": option id, "parent": item id it is inside} (settings.options[].inside is the type a type goes into). Options are in column.settings.options.
 Colors: use var(--pb-ground), var(--pb-card), var(--pb-ink), var(--pb-soft), var(--pb-line), var(--pb-accent), var(--pb-on-accent), so it looks right light and dark. The page background stays transparent.
 It must work by touch and mouse (pointer events, not HTML drag and drop), by keyboard, on a narrow screen, and right to left.
 Put items' text on the page with textContent, never innerHTML.
@@ -108,17 +110,25 @@ const settingsFor = (type: string, settings: unknown) => {
   if (!found) throw new Error(`There is no column type "${type}"`)
   // Settings that do not fit are not worth another round: the column starts with its own.
   const parsed = found.settings.safeParse(settings ?? found.defaultSettings)
+  // Except types: an app built on them is nothing without them.
+  if (!parsed.success && type === 'level') throw new Error(`The level column's settings are wrong: ${parsed.error.issues[0]?.message}`)
   return parsed.success ? parsed.data : found.defaultSettings
 }
 
-type Named = { options?: { id: string; name: string }[] }
+type Named = { options?: { id: string; name: string; inside?: string }[]; follow?: boolean }
 
-/** An option that keeps its name keeps its id, so the items that have it do not lose it. */
-function keepIds(before: unknown, after: unknown) {
-  const old = (before as Named).options
+/** An option that keeps its name keeps its id, so the items that have it do not lose it. `sent` learns the ids that were replaced. */
+function keepIds(before: unknown, after: unknown, sent: Map<string, string>) {
+  const { options: old, follow } = before as Named
   const next = after as Named
   if (!old || !next.options) return after
-  return { ...next, options: next.options.map((o) => ({ ...o, id: old.find((x) => x.id === o.id)?.id ?? old.find((x) => x.name === o.name)?.id ?? o.id })) }
+  const options = next.options.map((o) => {
+    const id = old.find((x) => x.id === o.id)?.id ?? old.find((x) => x.name === o.name)?.id ?? o.id
+    sent.set(o.id, id)
+    return { ...o, id }
+  })
+  // Left out means as it was.
+  return { ...(follow !== undefined && { follow }), ...next, options: options.map((o) => (o.inside ? { ...o, inside: sent.get(o.inside) ?? o.inside } : o)) }
 }
 
 /** The first {...} in the text. Some models wrap their JSON in words or a code fence. */
@@ -160,6 +170,7 @@ export function apply(draft: Draft, text: string, groupId: string, custom = fals
   const data = answer.parse(renamed(said, ids))
 
   let columns = [...draft.columns]
+  const sent = new Map<string, string>()
   for (const c of data.columns) {
     if (c.do === 'add') {
       // `as` holds the new id by now.
@@ -173,14 +184,25 @@ export function apply(draft: Draft, text: string, groupId: string, custom = fals
     else {
       const { type, settings } = columns[at]!
       const next = findColumnType(type)!.settings.safeParse(c.settings)
+      if (!next.success && type === 'level') throw new Error(`The level column's settings are wrong: ${next.error.issues[0]?.message}`)
       // Settings that do not fit change nothing.
-      if (next.success) columns[at] = { ...columns[at]!, settings: keepIds(settings, next.data) }
+      if (next.success) columns[at] = { ...columns[at]!, settings: keepIds(settings, next.data, sent) }
     }
+  }
+
+  // A type may be named by its id, its name, or the id it was sent under.
+  const level = columns.find((c) => c.type === 'level')
+  const types = (level?.settings as LevelSettings | undefined)?.options ?? []
+  const typeId = (word: unknown) => {
+    const text = String(word).trim()
+    return (types.find((t) => t.id === text) ?? types.find((t) => t.id === sent.get(text)) ?? types.find((t) => t.name.toLowerCase() === text.toLowerCase()))?.id
   }
 
   let app = draft.app
   if (data.app) {
-    const checked = checkApp(data.app, columns)
+    const given = data.app as { parts?: unknown }
+    const named = Array.isArray(given.parts) ? { ...given, parts: given.parts.map((p: { only?: unknown }) => (p?.only === undefined ? p : { ...p, only: typeId(p.only) ?? p.only })) } : given
+    const checked = checkApp(named, columns)
     if (!checked.app) throw new Error(checked.errors.join('; '))
     // A page is kept while its description stays, and only the second request can write one.
     const before = new Map(draft.app?.parts.flatMap((p) => (p.type === 'html' ? [[p.id, p]] : [])))
@@ -194,21 +216,38 @@ export function apply(draft: Draft, text: string, groupId: string, custom = fals
   }
 
   let position = positionAfter(draft.samples)
+  // Which sample each one is inside, by name, until every sample has its id.
+  const wanted = new Map<Item, string>()
   const samples = data.samples.map((s) => {
     const values: Record<string, unknown> = {}
+    let inside: unknown
     for (const [id, value] of Object.entries(s.values)) {
       const column = columns.find((c) => c.id === id)
       const type = column && findColumnType(column.type)
       if (!type) continue
+      if (column === level) {
+        const given = (typeof value === 'object' && value ? value : { type: value }) as { type?: unknown; parent?: unknown }
+        const found = typeId(given.type)
+        if (found) [values[id], inside] = [{ type: found }, given.parent]
+        continue
+      }
       const clean = type.value(column.settings).safeParse(value)
       // Else read it as typed text: an option by its name, a price as a plain number.
       const read = clean.success ? clean.data : type.fromText(String(value), column.settings)
       if (read !== null) values[id] = read
     }
     const item: Item = { id: `sample-${crypto.randomUUID()}`, groupId, name: s.name, notes: '', position, values }
+    if (typeof inside === 'string') wanted.set(item, inside.trim().toLowerCase())
     position = positionAfter([item])
     return item
   })
+  for (const [item, name] of wanted) {
+    const value = item.values[level!.id] as LevelValue
+    const into = types.find((t) => t.id === value.type)?.inside
+    const named = samples.filter((x) => x !== item && x.name.toLowerCase() === name)
+    const parent = named.find((x) => (x.values[level!.id] as LevelValue | undefined)?.type === into) ?? named[0]
+    if (parent) value.parent = parent.id
+  }
   return { draft: { app, columns, samples: samples.length ? samples : draft.samples }, say: data.say, sent: Boolean(data.app) || data.columns.length > 0 }
 }
 

@@ -16,7 +16,7 @@ export function Chart({ spec, data, items }: PartProps<'chart'>) {
   const column = data.columns.find((c) => c.id === spec.column)
   if (!by || (spec.column && !column)) return <Missing />
   const times = data.columns.find((c) => c.id === spec.times)
-  const groups = lanes(by, items).map((lane) => ({ lane, found: figures(lane.items, spec.measure, column, times) }))
+  const groups = lanes(by, items, { all: data.items, only: spec.only }).map((lane) => ({ lane, found: figures(lane.items, spec.measure, column, times) }))
   const currencies = [...new Set(groups.flatMap((g) => g.found.map(([c]) => c)))]
   if (!items.length || !currencies.length) return <p className="glass p-4 text-soft">Nothing to show yet.</p>
   return (

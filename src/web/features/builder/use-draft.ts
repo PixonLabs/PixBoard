@@ -1,5 +1,6 @@
 // The draft of a mini app, and the copy of the board the preview plays on. Nothing here reaches a real board.
 import { useMemo, useState } from 'react'
+import { family, followed } from '../../../blocks/columns/family'
 import { findColumnType, progressColumn } from '../../../blocks/columns/registry'
 import type { Message } from '../../../shared/ai'
 import type { MiniApp } from '../../../shared/mini-app'
@@ -45,6 +46,19 @@ export interface Saved {
 }
 
 export const GROUP = 'preview-group'
+
+const isSample = (i: Item) => i.id.startsWith('sample-')
+
+/** What a new board starts with: the person's own items, and the samples they put them in, under ids that no longer say "sample". */
+export function keptItems(columns: Column[], items: Item[]): Item[] {
+  const found = family(columns, items)
+  const ids = new Map(items.filter((i) => !isSample(i)).flatMap((i) => found?.above(i) ?? []).filter(isSample).map((i) => [i.id, crypto.randomUUID() as string]))
+  return items.flatMap((i) => {
+    if (isSample(i) && !ids.has(i.id)) return []
+    const parent = ids.get(found?.parentOf(i)?.id ?? '')
+    return [{ ...i, id: ids.get(i.id) ?? i.id, values: parent ? { ...i.values, [found!.column.id]: { type: found!.typeOf(i)!.id, parent } } : i.values }]
+  })
+}
 
 /** A draft stays on this device until it is kept or thrown away. */
 export function useDraft(key: string, start: () => Saved, board?: BoardData) {
@@ -92,7 +106,11 @@ export function useDraft(key: string, start: () => Saved, board?: BoardData) {
       setCopy((all) => all.filter((i) => !ids.has(i.id)))
       update((s) => ({ ...s, items: s.items.filter((i) => !ids.has(i.id)) }))
     }
-    const setValue = (itemId: string, columnId: string, value: unknown) => items(to.setCell(itemId, columnId, value))
+    const setValue = (itemId: string, columnId: string, value: unknown) => {
+      const more = followed(data.columns, data.items, itemId, columnId, value)
+      items(to.setCell(itemId, columnId, value))
+      for (const [id, v] of more) items(to.setCell(id, columnId, v))
+    }
     return {
       setValue,
       setSettings: (id, settings) => columns(to.editColumn(id, { settings })),
@@ -104,7 +122,7 @@ export function useDraft(key: string, start: () => Saved, board?: BoardData) {
       renameItem: (id, name) => items(to.editItem(id, { name })),
       saveNotes: (id, notes) => items(to.editItem(id, { notes })),
       moveItem: (id, groupId) => items(to.editItem(id, { groupId })),
-      removeItem: (item) => remove([item]),
+      removeItem: (item) => remove([item, ...(family(data.columns, data.items)?.inside(item) ?? [])]),
       removeItems: remove,
       trash: async () => gone.map((g) => g.item),
       restore(item) {

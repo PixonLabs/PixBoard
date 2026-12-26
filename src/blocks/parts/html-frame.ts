@@ -1,5 +1,6 @@
 // What a custom screen's code can say to PixBoard, and the small script that gives it the words. The frame is never trusted.
 import { z } from 'zod'
+import { family } from '../columns/family'
 import { cleanValue } from '../columns/registry'
 import type { BoardData } from '../../shared/types'
 import type { BoardActions } from '../views/contract'
@@ -61,8 +62,11 @@ export function obey(message: FromFrame, data: BoardData, actions: BoardActions,
       return
     case 'trash': {
       const found = [...new Set(message.items)].flatMap((i) => item(i) ?? [])
-      if (found.length === 1) actions.removeItem(found[0]!)
-      else if (found.length > 1) on.ask(found.length, () => actions.removeItems(found))
+      // What is inside goes too, so it counts.
+      const inside = family(data.columns, data.items)
+      const all = [...new Set(found.flatMap((i) => [i, ...(inside?.inside(i) ?? [])]))]
+      if (all.length === 1) actions.removeItem(all[0]!)
+      else if (all.length > 1) on.ask(all.length, () => actions.removeItems(all))
       return
     }
     case 'open':

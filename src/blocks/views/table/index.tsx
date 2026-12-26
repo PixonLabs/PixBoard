@@ -66,7 +66,7 @@ function Table({ data, items, searching, actions, onOpen }: ViewProps) {
                       </th>
                       {data.columns.map((c) => (
                         <td key={c.id} className={`p-0 ${line}`}>
-                          <Cell item={item} column={c} actions={actions} />
+                          <Cell item={item} column={c} data={data} actions={actions} />
                         </td>
                       ))}
                     </tr>

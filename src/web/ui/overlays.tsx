@@ -47,7 +47,8 @@ export function Popover({ anchor, point, onClose, children }: { anchor: HTMLElem
           e.stopPropagation()
           onClose()
         }
-        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        // A select keeps its arrows.
+        if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !(e.target instanceof HTMLSelectElement)) {
           e.preventDefault()
           const stops = [...box.current!.querySelectorAll<HTMLElement>('button, input')]
           const next = stops.indexOf(document.activeElement as HTMLElement) + (e.key === 'ArrowDown' ? 1 : -1)

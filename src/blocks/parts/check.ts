@@ -1,9 +1,10 @@
 import { APP_SIZE, CODE_SIZE, miniApp, type MiniApp, type Part } from '../../shared/mini-app'
 import type { Column } from '../../shared/types'
+import type { LevelSettings } from '../columns/family'
 import { cleanValue } from '../columns/registry'
 
 /** Column types a lane or a section can be made from. */
-export const GROUPABLE = ['tag', 'status', 'checkbox', 'date']
+export const GROUPABLE = ['tag', 'status', 'checkbox', 'date', 'level']
 export const SUMMABLE = ['number', 'money']
 
 /** The parts an app places: in a screen, or side by side in a row. */
@@ -45,7 +46,13 @@ export function checkApp(input: unknown, columns: Column[]): { app?: MiniApp; er
     if (m.column) column(where, m.column, m.measure === 'count' ? undefined : SUMMABLE)
     if (m.times) column(where, m.times, ['number'])
   }
+  const level = columns.find((c) => c.type === 'level')
+  const types = (level?.settings as LevelSettings | undefined)?.options ?? []
   for (const p of app.parts) {
+    if ('only' in p && p.only && !types.some((t) => t.id === p.only)) {
+      errors.push(`${p.id}: "only" must be the id of a type of the level column: ${types.map((t) => `"${t.id}" (${t.name})`).join(', ') || 'the board has none, so add a level column with types'}`)
+    }
+    if ('children' in p && p.children && !types.some((t) => t.inside)) errors.push(`${p.id}: "children" needs a level column where one type goes inside another (settings.options[].inside)`)
     if (p.type === 'cards' || p.type === 'list') {
       if (p.groupBy) column(p.id, p.groupBy, GROUPABLE)
       p.fields?.forEach((c) => column(p.id, c))

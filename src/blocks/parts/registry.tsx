@@ -4,6 +4,7 @@ import { Add, BigNumber, Button, Progress, Search, Switcher, Table, Text } from 
 import { Calendar } from './calendar'
 import { Chart } from './chart'
 import type { PartProps, Screen } from './contract'
+import { partItems } from './data'
 import { Filters, ShowHide } from './narrowing'
 import { Html } from './html'
 import { Cards, List } from './lanes'
@@ -40,5 +41,5 @@ export function ShowPart({ id, ...screen }: Screen & { id: string }) {
     )
   }
   const View = parts[spec.type] as ComponentType<PartProps<typeof spec.type>>
-  return <View {...screen} spec={spec} />
+  return <View {...screen} spec={spec} items={partItems(spec as { only?: string; children?: boolean }, screen.data.columns, screen.data.items, screen.items)} />
 }

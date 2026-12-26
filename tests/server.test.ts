@@ -41,6 +41,20 @@ describe('sign-in', () => {
   })
 })
 
+describe('the type column', () => {
+  it('takes a type from its list, with a parent, and refuses another', async () => {
+    const b = await makeBoard(dana, 'empty')
+    const base = `/boards/${b.board.id}`
+    const column = newId()
+    await dana('POST', `${base}/columns`, { id: column, type: 'level', name: 'Type', position: 'a0' })
+    expect((await dana('PATCH', `${base}/columns/${column}`, { settings: { options: [{ id: 'lesson', name: 'Lesson', color: 0 }] } })).status).toBe(204)
+    const id = await addItem(dana, b, 'Fractions')
+    const set = (value: object) => dana('PUT', `${base}/items/${id}/values/${column}`, { value })
+    expect((await set({ type: 'lesson', parent: newId() })).status).toBe(204)
+    expect((await set({ type: 'chapter' })).status).toBe(400)
+  })
+})
+
 describe('boards', () => {
   it('starts from each template with its columns and groups', async () => {
     const shop = await makeBoard(dana, 'shopping-list')

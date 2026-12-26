@@ -1,5 +1,6 @@
 import { itemProgress, progressColumn } from '../../../blocks/columns/registry'
 import { Cell } from '../../../blocks/columns/ui-registry'
+import { Inside } from '../../../blocks/parts/inside'
 import { LIMITS } from '../../../shared/api'
 import type { BoardData, Item } from '../../../shared/types'
 import { EditableNotes, EditableText } from '../../ui/fields'
@@ -8,7 +9,7 @@ import { SquareButton } from '../../ui/squares'
 import type { AllBoardActions } from './use-board'
 
 /** Everything about one item. */
-export function ItemPanel({ data, item, actions, onClose }: { data: BoardData; item: Item; actions: AllBoardActions; onClose(): void }) {
+export function ItemPanel({ data, item, actions, onClose, onOpen }: { data: BoardData; item: Item; actions: AllBoardActions; onClose(): void; onOpen(itemId: string): void }) {
   const label = 'text-sm text-soft'
   return (
     <Panel
@@ -26,9 +27,10 @@ export function ItemPanel({ data, item, actions, onClose }: { data: BoardData; i
           <span dir="auto" className={label}>
             {c.name}
           </span>
-          <Cell big item={item} column={c} actions={actions} />
+          <Cell big item={item} column={c} data={data} actions={actions} />
         </div>
       ))}
+      <Inside item={item} data={data} actions={actions} onOpen={onOpen} />
       {data.groups.length > 1 && (
         <label className="flex flex-col gap-1.5">
           <span className={label}>Group</span>

@@ -2,6 +2,7 @@ import type { Column, Item, Progress } from '../../shared/types'
 import { checkbox } from './checkbox/logic'
 import type { ColumnLogic } from './contract'
 import { date } from './date/logic'
+import { level } from './level/logic'
 import { link } from './link/logic'
 import { money } from './money/logic'
 import { number } from './number/logic'
@@ -11,7 +12,7 @@ import { tags } from './tags/logic'
 import { text } from './text/logic'
 
 /** Every column type. Add a line here and one in ui-registry.ts to plug in a new one. */
-export const columnTypes: ColumnLogic[] = [status, date, checkbox, number, money, tag, tags, link, text]
+export const columnTypes: ColumnLogic[] = [status, date, checkbox, number, money, tag, tags, level, link, text]
 
 export const findColumnType = (id: string): ColumnLogic | undefined => columnTypes.find((t) => t.id === id)
 

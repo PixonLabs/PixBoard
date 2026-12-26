@@ -1,5 +1,7 @@
 import type { Measure } from '../../shared/mini-app'
 import type { Column, Item } from '../../shared/types'
+import { TAG_COLORS } from '../columns/contract'
+import { family, type LevelValue } from '../columns/family'
 import { cellText } from '../columns/registry'
 
 export interface Lane {
@@ -24,8 +26,32 @@ export function day(from: Date, plus = 0): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
+/** One lane for each item that can hold others: a lane per course. `all` is the whole board, so an empty parent shows too. */
+function parentLanes(column: Column, items: Item[], all: Item[], only?: string): Lane[] {
+  const found = family([column], all)!
+  const present = new Set(only ? [only] : items.map((i) => found.typeOf(i)?.id))
+  let kinds = found.types.filter((t) => present.has(t.id))
+  if (!only && !kinds.some((t) => t.inside)) kinds = found.types
+  const parentTypes = new Set(kinds.flatMap((t) => t.inside ?? []))
+  const list: Lane[] = all.flatMap((parent) => {
+    const type = found.typeOf(parent)
+    return type && parentTypes.has(type.id) ? [parent] : []
+  }).map((parent, n) => ({
+    id: parent.id,
+    name: parent.name,
+    color: n % TAG_COLORS,
+    set: { type: only ?? found.types.find((t) => t.inside === found.typeOf(parent)!.id)!.id, parent: parent.id },
+    items: items.filter((i) => found.parentOf(i)?.id === parent.id),
+  }))
+  const loose = items.filter((i) => !found.parentOf(i))
+  const one = parentTypes.size === 1 ? found.types.find((t) => parentTypes.has(t.id)) : undefined
+  if (loose.length) list.push({ id: '', name: one ? `No ${one.name.toLowerCase()}` : 'Not inside anything', color: 'todo', items: loose })
+  return list
+}
+
 /** The lanes a column makes, in order, with the items in each. */
-export function lanes(column: Column, items: Item[], today = new Date()): Lane[] {
+export function lanes(column: Column, items: Item[], { today = new Date(), all = items, only }: { today?: Date; all?: Item[]; only?: string } = {}): Lane[] {
+  if (column.type === 'level') return parentLanes(column, items, all, only)
   const of = (i: Item) => i.values[column.id]
   const lane = (id: string, name: string, color: Lane['color'], has: (v: unknown) => boolean, set?: unknown): Lane => ({ id, name, color, set, items: items.filter((i) => has(of(i))) })
   if (column.type === 'tag') {
@@ -78,12 +104,71 @@ export function measure(items: Item[], how: Measure, column?: Column, times?: Co
   return found.map(([currency, n]) => shown(column, currency, n)).join(' + ')
 }
 
-/** The items that are in one of the chosen lanes, for every column that has a choice. */
-export function narrow(items: Item[], columns: Column[], chosen: Record<string, string[]>, today = new Date()): Item[] {
+/** The items that are in one of the chosen lanes, for every column that has a choice. `all` is the whole board. */
+export function narrow(items: Item[], columns: Column[], chosen: Record<string, string[]>, { today = new Date(), all = items }: { today?: Date; all?: Item[] } = {}): Item[] {
   return Object.entries(chosen).reduce((left, [columnId, ids]) => {
     const column = columns.find((c) => c.id === columnId)
     if (!column || !ids.length) return left
-    const keep = new Set(lanes(column, left, today).flatMap((l) => (ids.includes(l.id) ? l.items : [])))
+    if (column.type === 'level') {
+      // A choice that lost its chip could never be turned off, so it narrows nothing.
+      const live = new Set(lanes(column, all).map((l) => l.id))
+      const picked = new Set(ids.filter((id) => live.has(id)))
+      if (!picked.size) return left
+      const found = family([column], all)!
+      return left.filter((i) => picked.has(i.id) || found.above(i).some((a) => picked.has(a.id)) || (picked.has('') && !found.parentOf(i)))
+    }
+    const keep = new Set(lanes(column, left, { today }).flatMap((l) => (ids.includes(l.id) ? l.items : [])))
     return left.filter((i) => keep.has(i))
   }, items)
+}
+
+/** The items one part works on. `items` is what the screen's search and filters left of `all`. */
+export function partItems({ only, children }: { only?: string; children?: boolean }, columns: Column[], all: Item[], items: Item[]): Item[] {
+  const found = family(columns, all)
+  if (!found || (!only && !children)) return items
+  let list = items
+  // What was found inside something keeps its parents in sight.
+  if (children && items !== all) {
+    const keep = new Set(items.flatMap((i) => [i, ...found.above(i)]).map((i) => i.id))
+    list = all.filter((i) => keep.has(i.id))
+  }
+  if (only) list = list.filter((i) => found.typeOf(i)?.id === only)
+  if (!children) return list
+  // Shown inside its parent, so not again beside it.
+  const here = new Set(list.map((i) => i.id))
+  return list.filter((i) => !found.above(i).some((a) => here.has(a.id)))
+}
+
+/** What a new item of a part starts with: the part's type, and what its lane stands for. */
+export function starting({ only, children }: { only?: string; children?: boolean }, columns: Column[], by?: Column, set?: unknown) {
+  const found = family(columns, [])
+  const type = only ?? (children ? found?.types.find((t) => !t.inside)?.id : undefined)
+  const values: Record<string, unknown> = { ...(found && type && { [found.column.id]: { type } }), ...(by && set !== undefined && set !== null && { [by.id]: set }) }
+  const made = found && (values[found.column.id] as LevelValue | undefined)
+  /** The type's name, for "Add course". */
+  return { values, name: found?.types.find((t) => t.id === made?.type)?.name.toLowerCase() }
+}
+
+/** The new value of a card dropped on a parent lane, or undefined when it cannot go there. It keeps its type. */
+export function moved(by: Column, items: Item[], itemId: string, laneId: string): LevelValue | undefined {
+  const found = family([by], items)!
+  const item = items.find((i) => i.id === itemId)
+  const type = item && found.typeOf(item)
+  if (!item || !type) return undefined
+  if (!laneId) return found.parentOf(item) ? { type: type.id } : undefined
+  const parent = items.find((i) => i.id === laneId)
+  if (!parent || !type.inside || found.typeOf(parent)?.id !== type.inside || found.parentOf(item)?.id === laneId) return undefined
+  return { type: type.id, parent: laneId }
+}
+
+/** With one parent chosen in the filter, a new item of the fitting type goes into it. */
+export function intoChosen(columns: Column[], items: Item[], chosen: Record<string, string[]>, values: Record<string, unknown>) {
+  const found = family(columns, items)
+  if (!found) return values
+  const value = values[found.column.id] as LevelValue | undefined
+  const picked = chosen[found.column.id]
+  const parent = picked?.length === 1 ? items.find((i) => i.id === picked[0]) : undefined
+  const into = found.types.find((t) => t.id === value?.type)?.inside
+  if (!value || value.parent || !parent || !into || found.typeOf(parent)?.id !== into) return values
+  return { ...values, [found.column.id]: { ...value, parent: parent.id } }
 }

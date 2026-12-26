@@ -24,9 +24,17 @@ function options(words: unknown[]) {
     const id = String(o.id ?? name).slice(0, 64)
     if (!name || found.has(id)) continue
     const color = Number.isInteger(o.color) ? Math.abs(o.color as number) % TAG_COLORS : i % TAG_COLORS
-    found.set(id, { id, name, color, ...(STAGES.includes(o.progress as string) && { progress: o.progress }) })
+    // What a type of the `level` column goes into. Tag settings leave it out.
+    const inside = o.inside ?? o.parent ?? o.in
+    found.set(id, { id, name, color, ...(STAGES.includes(o.progress as string) && { progress: o.progress }), ...(typeof inside === 'string' && inside && { inside }) })
   }
-  return { options: [...found.values()].slice(0, 100) }
+  const list = [...found.values()].slice(0, 100)
+  // Often given as the other type's name.
+  for (const o of list) {
+    const into = o.inside as string | undefined
+    if (into && !found.has(into)) o.inside = list.find((x) => String(x.name).toLowerCase() === into.toLowerCase())?.id ?? into
+  }
+  return { options: list }
 }
 
 /** Some models answer in the form of the schema they were shown, with the app under `properties`. */
@@ -65,12 +73,15 @@ export function tolerate(answer: unknown, before: Loose[] = []): unknown {
       const c: Loose = { ...raw, do: raw.do ?? (raw.type ? 'add' : raw.options ? 'options' : undefined) }
       if (c.do === 'add') c.as ??= c.id ?? c.name
       const names = given(c)
+      const follow = (isObject(c.settings) ? c.settings.follow : undefined) ?? c.follow
+      const withFollow = (settings: object) => ({ ...settings, ...(typeof follow === 'boolean' && { follow }) })
       if (c.do === 'add' && (c.type === 'tag' || c.type === 'tags')) {
         const used = samples.flatMap((s) => (isObject(s) && isObject(s.values) ? [s.values[String(c.as)] ?? []].flat() : []))
         c.settings = options(names ?? used)
       }
+      if (c.do === 'add' && c.type === 'level') c.settings = withFollow(options(names ?? []))
       // Changing a list without giving one would empty it.
-      if (c.do === 'options' && names) c.settings = options(names)
+      if (c.do === 'options' && names) c.settings = withFollow(options(names))
       return c
     })
     .filter((c) => c.do !== 'options' || c.settings !== undefined)

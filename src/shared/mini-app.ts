@@ -5,18 +5,20 @@ const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
 const label = z.string().trim().min(1).max(80)
 const columnIds = z.array(id).max(20)
 const measure = z.enum(['count', 'sum', 'average', 'min', 'max'])
-const values = z.record(id, z.union([z.string().max(2000), z.number(), z.boolean(), z.array(z.string().max(64)).max(20), z.strictObject({ amount: z.number(), currency: z.string().max(3) })]))
+const values = z.record(id, z.union([z.string().max(2000), z.number(), z.boolean(), z.array(z.string().max(64)).max(20), z.strictObject({ amount: z.number(), currency: z.string().max(3) }), z.strictObject({ type: id })]))
+// Just the items of one type of the `level` column.
+const only = id.optional()
 const part = <T extends string, S extends z.ZodRawShape>(type: T, shape: S) => z.strictObject({ id, type: z.literal(type), ...shape })
 
 export const PART = z.discriminatedUnion('type', [
-  part('cards', { groupBy: id, drag: z.boolean().optional(), fields: columnIds.optional(), total: z.strictObject({ measure, column: id.optional() }).optional() }),
-  part('list', { groupBy: id.optional(), drag: z.boolean().optional(), fields: columnIds.optional() }),
-  part('table', { columns: columnIds }),
-  part('number', { label, measure, column: id.optional(), times: id.optional() }),
-  part('progress', {}),
+  part('cards', { groupBy: id, only, children: z.boolean().optional(), drag: z.boolean().optional(), fields: columnIds.optional(), total: z.strictObject({ measure, column: id.optional() }).optional() }),
+  part('list', { groupBy: id.optional(), only, children: z.boolean().optional(), drag: z.boolean().optional(), fields: columnIds.optional() }),
+  part('table', { columns: columnIds, only }),
+  part('number', { label, measure, column: id.optional(), times: id.optional(), only }),
+  part('progress', { only }),
   part('text', { text: z.string().max(500), style: z.enum(['heading', 'note']).optional() }),
-  part('calendar', { date: id, colorBy: id.optional() }),
-  part('chart', { kind: z.enum(['bar', 'line', 'ring']), groupBy: id, measure, column: id.optional(), times: id.optional() }),
+  part('calendar', { date: id, colorBy: id.optional(), only }),
+  part('chart', { kind: z.enum(['bar', 'line', 'ring']), groupBy: id, measure, column: id.optional(), times: id.optional(), only }),
   part('filters', { columns: columnIds.min(1) }),
   part('show-hide', { for: id }),
   part('add', { label: label.optional(), values: values.optional() }),

@@ -27,8 +27,10 @@ export function useLaneDrag<T extends HTMLElement>(onDrop: (itemId: string, lane
     let lifted = false
 
     const down = (e: PointerEvent) => {
-      const card = (e.target as Element).closest<HTMLElement>('[data-item]')
-      if (!card || e.button !== 0 || !e.isPrimary) return
+      const pressed = e.target as Element
+      const card = pressed.closest<HTMLElement>('[data-item]')
+      // A card can hold a line to type in.
+      if (!card || pressed.closest('input') || e.button !== 0 || !e.isPrimary) return
       end?.()
       const finger = e.pointerType === 'touch'
       const start = { x: e.clientX, y: e.clientY }
@@ -98,7 +100,7 @@ export function useLaneDrag<T extends HTMLElement>(onDrop: (itemId: string, lane
         window.addEventListener('click', swallow, { capture: true, once: true })
         setTimeout(() => window.removeEventListener('click', swallow, true))
         // Held and let go without moving: that asks for the menu.
-        if (!moved) card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: at.x, clientY: at.y }))
+        if (!moved) pressed.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: at.x, clientY: at.y }))
         else if (lane) drop.current(card.dataset.item!, lane.dataset.lane!)
       }
       const escape = (k: KeyboardEvent) => k.key === 'Escape' && stop()

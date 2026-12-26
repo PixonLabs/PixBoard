@@ -18,7 +18,7 @@ import { ChatMessages, Steps, type ChatActions } from './chat-messages'
 import { changesBetween, KeepSheet } from './keep-sheet'
 import { endRun, runOf, startRun, useRun, type Typed } from './runs'
 import { turn } from './turn'
-import { useDraft, type Said, type Saved } from './use-draft'
+import { keptItems, useDraft, type Said, type Saved } from './use-draft'
 
 const REMEMBERED = 'Remembered for your next apps. You can see it in Settings.'
 
@@ -221,7 +221,6 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
       const old = changes.renamed.find((r) => r.column.id === c.id)
       return old && !agreed.has(c.id) ? { ...c, name: old.from } : c
     })
-    const own = saved.items.filter((i) => !i.id.startsWith('sample-'))
     setBusy(true)
     try {
       await api.keepApp({
@@ -230,7 +229,7 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
         app: { id: saved.appId, name: saved.app!.name, definition: saved.app },
         columns: columns.map(({ id, type, name, settings, position }) => ({ id, type, name, settings, position })),
         removed: changes.removed.filter((c) => agreed.has(c.id)).map((c) => c.id),
-        items: board ? [] : own.map(({ id, name, position, values }) => ({ id, name, position, values })),
+        items: board ? [] : keptItems(columns, saved.items).map(({ id, name, position, values }) => ({ id, name, position, values })),
       })
       forget()
       await client.invalidateQueries({ queryKey: ['boards'] })
@@ -398,7 +397,7 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
           {preview}
         </div>
       )}
-      {current && <ItemPanel key={current.id} data={data} item={current} actions={actions} onClose={() => setOpenItem(null)} />}
+      {current && <ItemPanel key={current.id} data={data} item={current} actions={actions} onClose={() => setOpenItem(null)} onOpen={setOpenItem} />}
       {keeping && <KeepSheet changes={changesBetween(board?.columns ?? [], saved.columns)} busy={busy} newBoard={!board} onKeep={(agreed) => void keep(agreed)} onClose={() => setKeeping(false)} />}
     </main>
   )

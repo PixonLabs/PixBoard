@@ -140,7 +140,7 @@ function Board({ data, actions }: { data: BoardData; actions: AllBoardActions })
   )
   const panels = (
     <>
-      {current && <ItemPanel key={current.id} data={data} item={current} actions={actions} onClose={() => setOpenItem(null)} />}
+      {current && <ItemPanel key={current.id} data={data} item={current} actions={actions} onClose={() => setOpenItem(null)} onOpen={setOpenItem} />}
       {showColumns && <ColumnsPanel data={data} actions={actions} onClose={() => setShowColumns(false)} onRemoveBoard={() => void boardMenu.remove(data.board)} />}
     </>
   )

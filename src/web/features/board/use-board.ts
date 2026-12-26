@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useRef } from 'react'
+import { family, followed } from '../../../blocks/columns/family'
 import { findColumnType, progressColumn } from '../../../blocks/columns/registry'
 import type { BoardActions } from '../../../blocks/views/contract'
 import { positionAfter } from '../../../shared/position'
-import type { BoardData, BoardSummary } from '../../../shared/types'
+import type { BoardData, BoardSummary, Item } from '../../../shared/types'
 import { api, ApiError } from '../../api'
 import { useToast } from '../../ui/overlays'
 import * as to from './changes'
@@ -53,7 +54,18 @@ export function useBoard(boardId: string) {
       mutate(send)
     }
     const id = () => crypto.randomUUID()
-    const setValue = (itemId: string, columnId: string, value: unknown) => run(to.setCell(itemId, columnId, value), () => api.setValue(boardId, itemId, columnId, value))
+    const put = (itemId: string, columnId: string, value: unknown) => run(to.setCell(itemId, columnId, value), () => api.setValue(boardId, itemId, columnId, value))
+    const setValue = (itemId: string, columnId: string, value: unknown) => {
+      const d = now()
+      // Worked out from the board as it was before this change.
+      const more = d ? followed(d.columns, d.items, itemId, columnId, value) : []
+      put(itemId, columnId, value)
+      for (const [id, v] of more) put(id, columnId, v)
+    }
+    const removeItems = (list: Item[]) => {
+      for (const item of list) run(to.dropItem(item.id), () => api.updateItem(boardId, item.id, { removed: true }))
+      toast({ text: `${list.length} items deleted`, undo: () => list.forEach((item) => run(to.putItem(item), () => api.updateItem(boardId, item.id, { removed: false }))) })
+    }
 
     return {
       setValue,
@@ -62,7 +74,7 @@ export function useBoard(boardId: string) {
       addItem(groupId, name, values = {}) {
         const item = { id: id(), groupId, name, position: positionAfter(now().items) }
         run(to.putItem({ ...item, notes: '', values: {} }), () => api.addItem(boardId, item))
-        for (const [columnId, value] of Object.entries(values)) setValue(item.id, columnId, value)
+        for (const [columnId, value] of Object.entries(values)) put(item.id, columnId, value)
         return item.id
       },
       renameItem: (itemId, name) => run(to.editItem(itemId, { name }), () => api.updateItem(boardId, itemId, { name })),
@@ -76,14 +88,14 @@ export function useBoard(boardId: string) {
         if (column) setValue(item.id, column.id, findColumnType(column.type)!.progress!.next(item.values[column.id] ?? null, column.settings))
       },
       removeItem(item) {
+        const d = now()
+        const inside = (d && family(d.columns, d.items)?.inside(item)) ?? []
+        if (inside.length) return removeItems([item, ...inside])
         run(to.dropItem(item.id), () => api.updateItem(boardId, item.id, { removed: true }))
         toast({ text: `${item.name} deleted`, undo: () => run(to.putItem(item), () => api.updateItem(boardId, item.id, { removed: false })) })
       },
 
-      removeItems(list) {
-        for (const item of list) run(to.dropItem(item.id), () => api.updateItem(boardId, item.id, { removed: true }))
-        toast({ text: `${list.length} items deleted`, undo: () => list.forEach((item) => run(to.putItem(item), () => api.updateItem(boardId, item.id, { removed: false }))) })
-      },
+      removeItems,
       trash: () => api.trash(boardId),
       restore: (item) => run(to.putItem(item), () => api.updateItem(boardId, item.id, { removed: false })),
       purge: (ids) => api.purge(boardId, { ids }),

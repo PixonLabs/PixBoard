@@ -25,3 +25,4 @@
   - [ ] 3.6 Custom screens on Android
   - [x] 3.7 The builder checks what its answers really changed, and people can rate an answer
   - [x] 3.8 The builder remembers your newest ratings in your other apps. Settings shows them and can forget them
+  - [x] 3.9 Types inside types: a lesson in a course in a path, with status that follows

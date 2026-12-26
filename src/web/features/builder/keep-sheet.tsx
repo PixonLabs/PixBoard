@@ -47,7 +47,7 @@ export function KeepSheet({ changes, busy, newBoard, onKeep, onClose }: { change
       {(changes.renamed.length > 0 || changes.removed.length > 0) && <p>Tick what you also agree to:</p>}
       {changes.renamed.map(({ column, from }) => ask(column.id, `Rename "${from}" to "${column.name}"`))}
       {changes.removed.map((c) => ask(c.id, `Remove the column "${c.name}"`))}
-      {newBoard && <p className="text-soft">Items you added stay. The samples are removed.</p>}
+      {newBoard && <p className="text-soft">Items you added stay. The samples are removed{changes.added.some((c) => c.type === 'level') && ', except the ones that hold your items'}.</p>}
       <button type="button" disabled={busy} onClick={() => onKeep(agreed)} className="h-12 flex-none rounded-full bg-accent text-center font-semibold text-on-accent disabled:opacity-60">
         Keep
       </button>
