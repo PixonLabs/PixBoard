@@ -78,6 +78,9 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
+### 0.9.0
+- Linux and Windows: when PixBoard's parts can't make what you ask for, the app builder can write its own screen. It runs locked, with no internet, and can only work with its own board. On Android such a screen says it works on the computer.
+
 ### 0.8.5
 - Mini apps can let you drag cards from one lane to another: ask the app's chat for it. On a phone, hold a card first.
 - The app builder no longer claims what its apps can't do, and reads one more shape of answer.
