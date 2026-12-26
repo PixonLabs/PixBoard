@@ -9,8 +9,8 @@ const values = z.record(id, z.union([z.string().max(2000), z.number(), z.boolean
 const part = <T extends string, S extends z.ZodRawShape>(type: T, shape: S) => z.strictObject({ id, type: z.literal(type), ...shape })
 
 export const PART = z.discriminatedUnion('type', [
-  part('cards', { groupBy: id, fields: columnIds.optional(), total: z.strictObject({ measure, column: id.optional() }).optional() }),
-  part('list', { groupBy: id.optional(), fields: columnIds.optional() }),
+  part('cards', { groupBy: id, drag: z.boolean().optional(), fields: columnIds.optional(), total: z.strictObject({ measure, column: id.optional() }).optional() }),
+  part('list', { groupBy: id.optional(), drag: z.boolean().optional(), fields: columnIds.optional() }),
   part('table', { columns: columnIds }),
   part('number', { label, measure, column: id.optional(), times: id.optional() }),
   part('progress', {}),

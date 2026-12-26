@@ -73,7 +73,7 @@ Each part is a folder in `src/blocks/parts/` with one line in a registry, like c
 
 | Part | Shows | Main settings |
 |---|---|---|
-| `cards` | Cards in lanes. Sideways on a phone, side by side on a desktop | group by, card fields, lane total, order |
+| `cards` | Cards in lanes. Sideways on a phone, side by side on a desktop | group by, card fields, lane total, order, drag between lanes |
 | `list` | Rows with a tick | group by, fields, order |
 | `table` | A compact table | columns, order |
 | `calendar` | A month with dots, and the chosen day's items | date column, color by |

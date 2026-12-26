@@ -5,15 +5,16 @@ import { TAG_FILL } from '../../web/ui/tag-colors'
 import { itemProgress, progressColumn } from '../columns/registry'
 import { Badges } from '../columns/ui-registry'
 import type { PartProps, Screen } from './contract'
+import { useLaneDrag } from './drag'
 import { lanes, measure, type Lane } from './data'
 import { Missing } from './missing'
 
 const fill = (color: Lane['color']) => (typeof color === 'number' ? TAG_FILL[color] : PROGRESS_FILL[color])
 
 /** One item: its square, its name and the chosen fields. */
-export function Card({ item, fields, data, actions, onOpen }: Screen & { item: Item; fields: Column[] }) {
+export function Card({ item, fields, data, actions, onOpen, drag }: Screen & { item: Item; fields: Column[]; drag?: boolean }) {
   return (
-    <div className="glass flex items-start gap-1 !rounded-2xl p-2">
+    <div data-item={drag ? item.id : undefined} className={`glass flex items-start gap-1 !rounded-2xl p-2 ${drag ? 'cursor-grab select-none [-webkit-touch-callout:none]' : ''}`}>
       {progressColumn(data.columns) && <SquareButton state={itemProgress(data.columns, item)} name={item.name} onTap={() => actions.tapSquare(item)} />}
       <button type="button" onClick={() => onOpen(item.id)} className="flex min-w-0 flex-1 flex-col gap-2 py-2.5 pe-1">
         <span dir="auto" className={`max-w-full font-medium wrap-anywhere ${itemProgress(data.columns, item) === 'done' ? 'text-soft line-through' : ''}`}>
@@ -27,6 +28,19 @@ export function Card({ item, fields, data, actions, onOpen }: Screen & { item: I
     </div>
   )
 }
+
+/** Dropping a card in a lane gives it what the lane stands for. */
+function useDrop(screen: Screen, by: Column | undefined) {
+  return useLaneDrag<HTMLDivElement>((itemId, laneId) => {
+    if (!by) return
+    const found = lanes(by, screen.data.items)
+    const to = found.find((l) => l.id === laneId)
+    const from = found.find((l) => l.items.some((i) => i.id === itemId))
+    if (to && to.set !== undefined && to.id !== from?.id) screen.actions.setValue(itemId, by.id, to.set)
+  })
+}
+
+const over = 'rounded-md data-over:outline-2 data-over:outline-offset-4 data-over:outline-soft data-over:outline-dashed'
 
 /** A new line at the bottom of a lane lands in that lane. */
 function add(screen: Screen, column: Column | undefined, lane: Lane | undefined) {
@@ -49,13 +63,14 @@ const visible = (screen: Screen, part: string, list: Lane[]) => list.filter((l) 
 export function Cards(screen: PartProps<'cards'>) {
   const { spec, data, items } = screen
   const by = data.columns.find((c) => c.id === (screen.groupBy[spec.id] ?? spec.groupBy))
+  const box = useDrop(screen, by)
   if (!by) return <Missing />
   const fields = chosen(screen, spec.id, spec.fields)
   const total = spec.total && data.columns.find((c) => c.id === spec.total!.column)
   return (
-    <div className="flex items-start gap-3 overflow-x-auto pb-2">
+    <div ref={box} className="flex gap-3 overflow-x-auto p-1.5 pb-2">
       {visible(screen, spec.id, lanes(by, items)).map((lane) => (
-        <section key={lane.id} aria-label={lane.name} className="flex w-[260px] flex-none flex-col gap-2.5 md:min-w-[200px] md:flex-1">
+        <section key={lane.id} data-lane={lane.id} aria-label={lane.name} className={`flex min-h-60 w-[260px] flex-none flex-col gap-2.5 md:min-w-[200px] md:flex-1 ${over}`}>
           <h2 className={`flex min-h-11 items-center justify-between gap-2 rounded-md px-3.5 font-semibold ${fill(lane.color)}`}>
             <span className="min-w-0 truncate">{lane.name}</span>
             <span className="flex-none">
@@ -64,7 +79,7 @@ export function Cards(screen: PartProps<'cards'>) {
             </span>
           </h2>
           {lane.items.map((item) => (
-            <Card key={item.id} {...screen} item={item} fields={fields} />
+            <Card key={item.id} {...screen} item={item} fields={fields} drag={spec.drag} />
           ))}
           {add(screen, by, lane)}
         </section>
@@ -77,15 +92,16 @@ export function List(screen: PartProps<'list'>) {
   const { spec, data, items } = screen
   const groupBy = screen.groupBy[spec.id] ?? spec.groupBy
   const by = groupBy ? data.columns.find((c) => c.id === groupBy) : undefined
+  const box = useDrop(screen, by)
   if (groupBy && !by) return <Missing />
   const fields = chosen(screen, spec.id, spec.fields)
   return (
-    <div className="flex flex-col gap-4">
+    <div ref={box} className="flex flex-col gap-4">
       {(by ? visible(screen, spec.id, lanes(by, items)) : [undefined]).map((lane) => (
-        <section key={lane?.id ?? 'all'} aria-label={lane?.name ?? 'Items'} className="flex flex-col gap-2">
+        <section key={lane?.id ?? 'all'} data-lane={lane?.id} aria-label={lane?.name ?? 'Items'} className={`flex flex-col gap-2 ${over}`}>
           {lane && <h2 className={`w-fit rounded-md px-3 py-1.5 font-semibold ${fill(lane.color)}`}>{lane.name}</h2>}
           {(lane?.items ?? items).map((item) => (
-            <Card key={item.id} {...screen} item={item} fields={fields} />
+            <Card key={item.id} {...screen} item={item} fields={fields} drag={spec.drag} />
           ))}
           {add(screen, by, lane)}
         </section>

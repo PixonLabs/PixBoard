@@ -29,9 +29,16 @@ function options(words: unknown[]) {
   return { options: [...found.values()].slice(0, 100) }
 }
 
+/** Some models answer in the form of the schema they were shown, with the app under `properties`. */
+function unschema(data: Loose): Loose {
+  const app = data.app
+  if (!isObject(app) || app.screens || !isObject(app.properties)) return data
+  return { ...data, app: app.properties, columns: data.columns ?? app.columns, samples: data.samples ?? app.samples }
+}
+
 export function tolerate(answer: unknown): unknown {
   if (!isObject(answer)) return answer
-  const data = noNulls(answer) as Loose
+  const data = unschema(noNulls(answer) as Loose)
   const samples = list(data.samples)
     .map((s) => (typeof s === 'string' ? { name: s } : s))
     .slice(0, 12)

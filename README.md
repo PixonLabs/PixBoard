@@ -78,6 +78,10 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
+### 0.8.5
+- Mini apps can let you drag cards from one lane to another: ask the app's chat for it. On a phone, hold a card first.
+- The app builder no longer claims what its apps can't do, and reads one more shape of answer.
+
 ### 0.8.4
 - The app builder keeps working when you leave the chat. Come back to see its progress or the answer.
 

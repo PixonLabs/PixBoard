@@ -352,3 +352,22 @@ describe('a request in the background', () => {
     expect(JSON.parse(kept.get('d')!).name).toBe('new')
   })
 })
+
+describe('an answer shaped like the schema', () => {
+  it('reads the app from under "properties"', () => {
+    const properties = { name: 'N', screens: [{ id: 's', name: 'S', parts: ['t'] }], parts: [{ id: 't', type: 'text', text: 'hi' }] }
+    const app = { $schema: 'x', type: 'object', properties, columns: [{ do: 'add', as: 'a', type: 'text', name: 'A' }], samples: [] }
+    const { draft } = apply({ app: null, columns: [], samples: [] }, JSON.stringify({ say: 'ok', app }), 'g')
+    expect(draft.app!.name).toBe('N')
+    expect(draft.columns).toHaveLength(1)
+  })
+})
+
+describe('dragging', () => {
+  it('is an option of the lane parts that the model is told about', () => {
+    expect(systemPrompt('b', [], null)).toContain('"drag": true')
+    const app = { format: 1, name: 'N', screens: [{ id: 's', name: 'S', parts: ['c'] }], parts: [{ id: 'c', type: 'cards', groupBy: 'st', drag: true }] }
+    const { draft } = apply({ app: null, columns: [{ id: 'st', type: 'status', name: 'S', settings: {}, position: 'a0' }], samples: [] }, JSON.stringify({ say: 'ok', app }), 'g')
+    expect(draft.app!.parts[0]).toMatchObject({ drag: true })
+  })
+})
