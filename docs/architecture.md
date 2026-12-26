@@ -184,6 +184,7 @@ Signing in is optional. It lets a person keep their boards in their own Google D
 **One sync** has three steps: read the file from Drive and merge it into the device, take a snapshot of the device, and write it to Drive if it differs.
 
 - The file is one compressed JSON snapshot in Drive's hidden app folder. PixBoard asks only for that folder (`drive.appdata`), so it can't see anything else in the person's Drive.
+- AI models and their keys are a second file, `pixboard-models.json.gz`, merged by the same "newer wins" rule (`src/shared/model-sync.ts`). The keys are in it unencrypted apart from Google's own protection, since the devices share no other secret. The screens read a key only during this sync.
 - Boards, columns, groups and items each carry the time of their last change. **The newer row wins.** Removed rows stay as hidden rows, so a removal also reaches the other devices.
 - A changed row always gets a later time than it had, even on a device whose clock is behind.
 - Merging gives the same result in any order. If two devices write at the same moment, the next sync of each one repairs it.

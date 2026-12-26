@@ -59,14 +59,26 @@ test('checks for updates, offers the newer one, and says so when it can\'t', asy
 
 /** One pretend Google Drive for several devices, and a desktop window that is already able to sign in. */
 function pretendDrive() {
-  const files: { id: string; body: Buffer }[] = []
-  const boards = () => (files[0]?.body.length ? gunzipSync(files[0].body).toString() : '')
+  const files: { id: string; name: string; body: Buffer }[] = []
+  const boards = () => {
+    const file = files.find((f) => f.name === 'pixboard.json.gz')
+    return file?.body.length ? gunzipSync(file.body).toString() : ''
+  }
   async function connect(context: BrowserContext) {
     await context.addInitScript(() => {
+      // Stands in for the window's model store, which keeps the keys.
+      const models = (): { id: string; key: string }[] => JSON.parse(localStorage.getItem('stand-in-models') ?? '[]')
+      const keep = (list: object[]) => localStorage.setItem('stand-in-models', JSON.stringify(list))
       Object.assign(window, {
         pixboardDesktop: {
           onProgress: () => {},
           windowButtons: () => {},
+          ai: {
+            list: async () => models().map(({ key: _, ...model }) => model),
+            save: async (model: { id: string }, key: string) => keep([...models(), { ...model, key }]),
+            export: async () => models(),
+            replace: async (list: object[]) => keep(list),
+          },
           google: { signIn: async () => 'a-token', token: async () => 'a-token', signOut: async () => {} },
         },
       })
@@ -82,12 +94,12 @@ function pretendDrive() {
         return answer({})
       }
       if (request.method() === 'POST') {
-        const made = { id: `file-${files.length + 1}`, body: Buffer.alloc(0) }
+        const made = { id: `file-${files.length + 1}`, name: (request.postDataJSON() as { name: string }).name, body: Buffer.alloc(0) }
         files.push(made)
         return answer({ id: made.id })
       }
       if (searchParams.get('alt') === 'media') return route.fulfill({ body: file!.body, headers: { 'access-control-allow-origin': '*' } })
-      return answer({ files: files.map(({ id }) => ({ id })) })
+      return answer({ files: files.filter((f) => searchParams.get('q') === `name='${f.name}'`).map(({ id }) => ({ id })) })
     })
     return context.newPage()
   }
@@ -106,6 +118,12 @@ test('keeps the boards in Google Drive, the same on two devices', async ({ brows
   await expect(first.getByText('dana@example.com', { exact: true })).toBeVisible()
   await expect(first.getByText(saved)).toBeVisible()
 
+  const form = first.getByRole('form', { name: 'Add a model' })
+  await form.getByLabel(/^Name/).fill('From the first')
+  await form.getByLabel(/^Model/).fill('some-model')
+  await form.getByLabel('API key').fill('not-a-real-key')
+  await form.getByRole('button', { name: 'Add model' }).click()
+
   await first.goto('/new')
   await first.getByRole('button', { name: /^Shopping list/ }).click()
   await first.getByLabel('New item').fill('Tomatoes')
@@ -116,6 +134,9 @@ test('keeps the boards in Google Drive, the same on two devices', async ({ brows
   await second.goto('/settings')
   await second.getByRole('radio', { name: /^Google Drive/ }).click()
   await expect(second.getByText(saved)).toBeVisible()
+  // The model, with its key, came along.
+  await expect(second.getByText('From the first')).toBeVisible()
+  expect(await second.evaluate(() => localStorage.getItem('stand-in-models'))).toContain('not-a-real-key')
   await second.goto(board)
   await second.getByLabel('New item').fill('Cucumbers')
   await expect(second.getByRole('button', { name: 'Tomatoes: To do. Change' })).toBeVisible()

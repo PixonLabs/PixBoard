@@ -81,6 +81,7 @@ The first release makes the Android signing key and keeps it in a draft release,
 ### Unreleased
 - On a wide window, Settings spreads into columns, and the scrollbar is slim and matches the look.
 - Editing an AI model shows dots for the saved key.
+- With Google Drive chosen, your AI models and their keys sync between your devices.
 
 ### 0.8.0
 - Mini apps can now have a calendar, charts, filters, show and hide, and a trash. Ask for them in the app's chat.

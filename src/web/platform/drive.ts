@@ -1,6 +1,8 @@
-// The only file that knows where in the cloud the boards go: one compressed text in Drive's hidden app folder.
+// The only file that knows where in the cloud things go: compressed texts in Drive's hidden app folder.
 const API = 'https://www.googleapis.com'
-const NAME = 'pixboard.json.gz'
+const BOARDS = 'pixboard.json.gz'
+/** A file of its own, so an older app reads the boards as before. */
+export const MODELS = 'pixboard-models.json.gz'
 
 export class SignInNeeded extends Error {}
 export class Unreadable extends Error {
@@ -23,7 +25,7 @@ export async function whoIs(token: string): Promise<{ name: string; email: strin
   return { name: user.displayName, email: user.emailAddress }
 }
 
-export function drive(token: (refused?: string) => Promise<string | null>) {
+export function drive(token: (refused?: string) => Promise<string | null>, name = BOARDS) {
   async function request(path: string, init: RequestInit = {}): Promise<Response> {
     let refused: string | undefined
     for (let tries = 0; tries < 2; tries++) {
@@ -38,7 +40,7 @@ export function drive(token: (refused?: string) => Promise<string | null>) {
 
   /** The oldest one, so two devices that make the file at once still agree. */
   async function find(): Promise<string | undefined> {
-    const query = new URLSearchParams({ spaces: 'appDataFolder', q: `name='${NAME}'`, orderBy: 'createdTime', pageSize: '1', fields: 'files(id)' })
+    const query = new URLSearchParams({ spaces: 'appDataFolder', q: `name='${name}'`, orderBy: 'createdTime', pageSize: '1', fields: 'files(id)' })
     return ((await (await request(`/drive/v3/files?${query}`)).json()) as { files: { id: string }[] }).files[0]?.id
   }
 
@@ -62,7 +64,7 @@ export function drive(token: (refused?: string) => Promise<string | null>) {
         const made = await request('/drive/v3/files', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ name: NAME, parents: ['appDataFolder'] }),
+          body: JSON.stringify({ name, parents: ['appDataFolder'] }),
         })
         id = ((await made.json()) as { id: string }).id
       }

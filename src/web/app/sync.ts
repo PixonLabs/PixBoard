@@ -2,7 +2,9 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { useEffect, useSyncExternalStore } from 'react'
 import { api, ApiError } from '../api'
-import { drive, SignInNeeded, Unreadable, whoIs } from '../platform/drive'
+import { syncModels } from '../../shared/model-sync'
+import { ai, modelTimes, onModelsChanged } from '../platform/ai'
+import { drive, MODELS, SignInNeeded, Unreadable, whoIs } from '../platform/drive'
 import { google } from '../platform/google'
 
 export type Place = 'device' | 'drive'
@@ -73,13 +75,15 @@ async function once() {
   const stillOn = () => state.place === 'drive' && state.account?.email === account.email
   set({ status: 'Saving to Google Drive…' })
   try {
-    const files = drive((refused) => google!.token(account.email, refused))
+    const token = (refused?: string) => google!.token(account.email, refused)
+    const files = drive(token)
     const theirs = await files.read()
     if (!stillOn()) return
     if (theirs !== null && (await api.merge(theirs)).changed) refresh()
     const mine = await api.snapshot()
     if (!stillOn()) return
     if (mine !== theirs) await files.write(mine)
+    if (ai && stillOn() && (await syncModels(ai, drive(token, MODELS), modelTimes))) void client?.invalidateQueries({ queryKey: ['models'] })
     set({ status: `Saved to Google Drive at ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`, needsSignIn: false })
   } catch (error) {
     if (!stillOn()) return
@@ -152,10 +156,12 @@ export function useSync(queries: QueryClient, onSignedOut: () => void) {
     // Going to the back may be the last chance to save what is waiting.
     const seen = () => (document.visibilityState === 'visible' || timer) && now()
     addEventListener('online', now)
+    onModelsChanged(now)
     document.addEventListener('visibilitychange', seen)
     void sync()
     return () => {
       clearTimeout(timer)
+      onModelsChanged(() => {})
       stopWatching()
       removeEventListener('online', now)
       document.removeEventListener('visibilitychange', seen)

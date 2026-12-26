@@ -27,7 +27,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * The person's AI models. Keys are encrypted with a Keystore key and never go back to the screens.
+ * The person's AI models. Keys are encrypted with a Keystore key. The screens get them only to sync them to Drive.
  * The same rules as src/desktop/ai.ts.
  */
 @CapacitorPlugin(name = "AiModels")
@@ -175,6 +175,35 @@ public class AiModels extends Plugin {
             call.resolve();
         } catch (Exception error) {
             call.reject("Could not change the order");
+        }
+    }
+
+    /** With the keys, for the sync to the person's own Drive. */
+    @PluginMethod
+    public synchronized void export(PluginCall call) {
+        try {
+            JSObject result = new JSObject();
+            result.put("models", new JSArray(saved().toString()));
+            call.resolve(result);
+        } catch (JSONException error) {
+            call.reject("Could not read the models");
+        }
+    }
+
+    /** What Drive brought is checked like what a person types. */
+    @PluginMethod
+    public synchronized void replace(PluginCall call) {
+        try {
+            JSArray models = call.getArray("models");
+            JSONArray out = new JSONArray();
+            for (int i = 0; i < models.length(); i++) {
+                JSONObject m = models.getJSONObject(i);
+                if (safe(m.getString("url")) && !m.getString("key").isEmpty()) out.put(m);
+            }
+            store(out);
+            call.resolve();
+        } catch (Exception error) {
+            call.reject("Could not save the models");
         }
     }
 

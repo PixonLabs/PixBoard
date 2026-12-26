@@ -10,6 +10,9 @@ export interface SavedModel {
   url: string
 }
 
+/** A model with its key. Only for the sync between a person's own devices. */
+export type KeyedModel = SavedModel & { key: string }
+
 /** What the Linux and Windows window and the Android app offer the screens. */
 export interface AiNative {
   /** In fallback order: the first one is in use. */
@@ -18,6 +21,9 @@ export interface AiNative {
   save(model: SavedModel, key?: string): Promise<void>
   remove(id: string): Promise<void>
   order(ids: string[]): Promise<void>
+  /** Everything with its keys, and putting it back, so the sync can carry it to Drive. */
+  export(): Promise<KeyedModel[]>
+  replace(models: KeyedModel[]): Promise<void>
   /** Sends `body` to the model's address plus `path`, with the key. */
   post(id: string, path: string, body: string): Promise<{ status: number; text: string }>
 }

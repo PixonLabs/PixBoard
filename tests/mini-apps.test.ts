@@ -5,6 +5,7 @@ import { desktopAi } from '../src/desktop/ai'
 import { progressColumn } from '../src/blocks/columns/registry'
 import type { BoardData, Column, Item } from '../src/shared/types'
 import { apply, systemPrompt } from '../src/web/features/builder/turn'
+import { mergeModels, NO_TIMES, syncModels, type ModelTimes } from '../src/shared/model-sync'
 import { ask } from '../src/shared/ai-swap'
 import type { AiNative } from '../src/shared/ai'
 import { newId, startApp } from './helpers'
@@ -197,5 +198,44 @@ describe('the trash', () => {
     expect((await dana('GET', `${base}/trash`)).body).toEqual([])
     expect((await dana('PATCH', `${base}/items/${gone}`, { removed: false })).status).toBe(404)
     expect(((await dana('GET', base)).body as BoardData).items.map((i) => i.name)).toEqual(['Live'])
+  })
+})
+
+describe('models across devices', () => {
+  const device = () => {
+    let kept: string | null = null
+    let times: ModelTimes = NO_TIMES
+    return {
+      ai: desktopAi({ fetch, store: { read: async () => kept, write: async (t) => void (kept = t) } }),
+      times: { read: () => times, write: (next: ModelTimes) => void (times = next) },
+    }
+  }
+  const model = (id: string) => ({ id, name: id, provider: 'openai' as const, model: 'm', url: 'https://up.example' })
+  let file: string | null = null
+  const drive = { read: async () => file, write: async (t: string) => void (file = t) }
+
+  it('brings models and keys to a device without them, and removals too', async () => {
+    const [phone, linux] = [device(), device()]
+    expect(await syncModels(linux.ai, drive, linux.times)).toBe(false)
+    expect(file).toBeNull()
+    await phone.ai.save(model('a'), 'key-a')
+    await phone.ai.save(model('b'), 'key-b')
+    await syncModels(phone.ai, drive, phone.times)
+    expect(await syncModels(linux.ai, drive, linux.times)).toBe(true)
+    expect((await linux.ai.export()).map((m) => [m.id, m.key])).toEqual([['a', 'key-a'], ['b', 'key-b']])
+
+    await linux.ai.remove('a')
+    linux.times.write({ ...linux.times.read(), removed: { a: 5 } })
+    await syncModels(linux.ai, drive, linux.times)
+    expect(await syncModels(phone.ai, drive, phone.times)).toBe(true)
+    expect((await phone.ai.list()).map((m) => m.id)).toEqual(['b'])
+    expect(await syncModels(phone.ai, drive, phone.times)).toBe(false)
+  })
+  it('keeps the newer edit and the newer order', () => {
+    const keyed = (id: string, name = id) => ({ ...model(id), name, key: 'k' })
+    const one = { format: 1 as const, models: [keyed('a', 'old'), keyed('b')], times: { at: { a: 1 }, removed: {}, order: 2 } }
+    const two = { format: 1 as const, models: [keyed('b'), keyed('a', 'new')], times: { at: { a: 3 }, removed: {}, order: 1 } }
+    // The order of `one` is newer, and the edit of `two`.
+    for (const merged of [mergeModels(one, two), mergeModels(two, one)]) expect(merged.models.map((m) => m.name)).toEqual(['new', 'b'])
   })
 })

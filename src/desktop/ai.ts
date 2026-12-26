@@ -1,9 +1,5 @@
-// The person's AI models on Linux and Windows. Keys are encrypted by the system and never go back to the screens.
-import { safeUrl, type AiNative, type SavedModel } from '../shared/ai'
-
-interface Stored extends SavedModel {
-  key: string
-}
+// The person's AI models on Linux and Windows. Keys are encrypted by the system. The screens get them only to sync them to Drive.
+import { safeUrl, type AiNative, type KeyedModel } from '../shared/ai'
 
 export interface Settings {
   fetch: typeof fetch
@@ -12,8 +8,8 @@ export interface Settings {
 }
 
 export function desktopAi({ fetch, store }: Settings): AiNative {
-  const load = async (): Promise<Stored[]> => JSON.parse((await store.read()) ?? '[]')
-  const save = (list: Stored[]) => store.write(JSON.stringify(list))
+  const load = async (): Promise<KeyedModel[]> => JSON.parse((await store.read()) ?? '[]')
+  const save = (list: KeyedModel[]) => store.write(JSON.stringify(list))
   return {
     list: async () => (await load()).map(({ key: _, ...model }) => model),
     async save({ id, name, provider, model, url }, key) {
@@ -32,6 +28,9 @@ export function desktopAi({ fetch, store }: Settings): AiNative {
       const list = await load()
       await save([...ids.flatMap((id) => list.find((m) => m.id === id) ?? []), ...list.filter((m) => !ids.includes(m.id))])
     },
+    export: load,
+    // What Drive brought is checked like what a person types.
+    replace: (list) => save(list.filter((m) => safeUrl(m.url) && m.key)),
     async post(id, path, body) {
       const m = (await load()).find((x) => x.id === id)
       if (!m || !/^\/(?!\/)/.test(path) || path.includes('..')) throw new Error('No such model')

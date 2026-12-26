@@ -136,6 +136,8 @@ function offerAi() {
   ipcMain.handle('ai:save', (_, model, key?: string) => ai.save(model, key))
   ipcMain.handle('ai:remove', (_, id: string) => ai.remove(id))
   ipcMain.handle('ai:order', (_, ids: string[]) => ai.order(ids))
+  ipcMain.handle('ai:export', () => ai.export())
+  ipcMain.handle('ai:replace', (_, models) => ai.replace(models))
   ipcMain.handle('ai:post', (_, id: string, path: string, body: string) => ai.post(id, path, body))
 }
 

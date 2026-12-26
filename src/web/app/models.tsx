@@ -4,6 +4,7 @@ import { DEFAULT_URL, SERVICES, toRequest, type Provider, type SavedModel, type 
 import { restingFor } from '../../shared/ai-swap'
 import { ai } from '../platform/ai'
 import { Panel } from '../ui/overlays'
+import { useStorage } from './sync'
 
 const SWAP = 'ai-swap'
 export const swapOn = () => localStorage.getItem(SWAP) !== 'off'
@@ -21,6 +22,7 @@ function Form({ edit, from, onDone, onExample }: { edit?: SavedModel; from?: Ser
   const [key, setKey] = useState('')
   const [error, setError] = useState('')
   const set = (change: Partial<typeof form>) => setForm({ ...form, ...change })
+  const onDrive = useStorage().place === 'drive'
   // The saved key stays on the native side, and only for the same address. Dots stand for it.
   const saved = edit && edit.provider === form.provider && edit.url === (form.url.trim() || DEFAULT_URL[form.provider]).replace(/\/+$/, '')
   return (
@@ -67,7 +69,7 @@ function Form({ edit, from, onDone, onExample }: { edit?: SavedModel; from?: Ser
       </label>
       {error && <p role="alert">{error}</p>}
       <p className="text-sm text-soft">
-        The key stays on this device, encrypted. When you chat, the service gets your messages and the board's name, columns and options. It never gets your items.
+        {onDrive ? 'Your models and keys are also saved in PixBoard\'s hidden folder in your Google Drive, for your other devices.' : 'The key stays on this device, encrypted.'} When you chat, the service gets your messages and the board's name, columns and options. It never gets your items.
       </p>
       <div className="flex flex-wrap gap-3">
         <button type="submit" className="h-11 rounded-full bg-accent px-5 font-semibold text-on-accent">

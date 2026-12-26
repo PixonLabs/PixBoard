@@ -161,7 +161,7 @@ A mini app is stored as data. One zod schema in `src/shared/mini-app.ts` describ
 | Apps | New table `mini_apps`: `id`, `board_id`, `name`, `definition`, `created_at`, `removed_at`, `updated_at`, with the same touch trigger as the others | Yes |
 | Draft, chat and earlier versions | On the device. The last 20 versions per app | No |
 | What you last filtered, hid or grouped by, shown currency, trash setting | On the device | No |
-| AI keys | On the device, encrypted by the system, outside the database | Never |
+| AI keys | On the device, encrypted by the system, outside the database | Only to the person's own Drive, when they chose it |
 
 - `mini_apps` joins the Drive snapshot, which raises its format number to 2. Today's code accepts only format 1, so the new version must read both. Older apps already refuse a newer file and leave it alone.
 - `boards.view` holds `app:<id>`. With our ids that is exactly the 40 characters allowed today.
@@ -181,7 +181,7 @@ There is no code to lock in, so the sandbox is what the format can't say and wha
 8. **A broken part stays small.** An error shows in that part's place. The table view always opens.
 9. **Every answer is untrusted.** It passes both checks before it is shown, again on Keep, and again when read, because Drive can bring in a changed file.
 10. **Board text is data.** Column names and options go to the AI marked as data. If they contain instructions, the worst result is a wrong preview.
-11. **Keys stay out of the screens.** A screen can save a key but never read one. It asks the native side to "send this to saved model 3", and that side adds the key and the address.
+11. **Keys stay out of the screens.** A screen can save a key, and reads them only to sync them to the person's own Drive. It asks the native side to "send this to saved model 3", and that side adds the key and the address.
 12. **Addresses.** Only `https`, except this computer itself on Linux and Windows for local models. A redirect is never followed with a key.
 
 If we ever let the AI write code, that needs its own design and approval: an isolated frame with no network, no keys, and only messages to talk to the board.
