@@ -151,7 +151,7 @@ export function Settings() {
   const card = 'glass flex flex-col gap-4 p-[22px] max-md:p-[18px]'
   const developer = useDeveloper()
   return (
-    <main className="mx-auto flex w-full max-w-[720px] flex-col gap-5 px-10 pt-8 pb-14 max-md:gap-4 max-md:px-5 max-md:pt-[max(1.25rem,env(safe-area-inset-top))] max-md:text-base">
+    <main className="mx-auto flex w-full max-w-[760px] min-[1600px]:[zoom:1.25] flex-col gap-5 px-10 pt-8 pb-14 max-md:gap-4 max-md:px-5 max-md:pt-[max(1.25rem,env(safe-area-inset-top))] max-md:text-base">
       <div className="flex items-center gap-1">
         <Link href="/" aria-label="Home" className="-ms-2.5 grid size-11 place-items-center md:hidden">
           <Back size={22} />

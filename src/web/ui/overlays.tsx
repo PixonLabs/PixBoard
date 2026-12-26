@@ -102,7 +102,8 @@ export function Panel({ label, head, onClose, children }: { label: string; head:
       </dialog>
     )
   }
-  return (
+  // Outside the page, so a page that is zoomed does not zoom the panel.
+  return createPortal(
     <aside
       ref={aside}
       tabIndex={-1}
@@ -111,7 +112,8 @@ export function Panel({ label, head, onClose, children }: { label: string; head:
       className="fixed top-[var(--bar)] bottom-0 end-0 z-30 flex w-[400px] max-w-full flex-col gap-5 overflow-y-auto border-s border-line bg-card px-6 pt-5 pb-8 shadow-[-24px_0_48px_rgb(0_0_0/0.14)] focus-visible:outline-none"
     >
       {inside}
-    </aside>
+    </aside>,
+    document.body,
   )
 }
 
