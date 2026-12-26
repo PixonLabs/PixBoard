@@ -69,9 +69,7 @@ function App() {
           <Route path="/new">
             <NewBoard />
           </Route>
-          <Route path="/settings">
-            <Settings />
-          </Route>
+          <Route path="/settings/:page?">{(p) => <Settings key={p.page} page={p.page} />}</Route>
           <Route path="/developer">
             <Developer />
           </Route>

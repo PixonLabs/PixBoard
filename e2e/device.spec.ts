@@ -21,6 +21,7 @@ test('the installed app needs no sign-in, works offline and keeps its boards', a
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0)
   await page.getByRole('link', { name: 'Settings' }).click()
+  await page.getByRole('link', { name: /^Version/ }).click()
   await expect(page.getByRole('heading', { name: /^Version \d+\.\d+\.\d+$/ })).toBeVisible()
 })
 
@@ -43,7 +44,7 @@ test('checks for updates, offers the newer one, and says so when it can\'t', asy
       },
     })
   })
-  await page.goto('/settings')
+  await page.goto('/settings/version')
   await page.getByRole('button', { name: 'Check for updates' }).click()
   await expect(page.getByText('PixBoard could not check for the update.')).toBeVisible()
   await page.getByRole('button', { name: 'Check for updates' }).click()
@@ -114,11 +115,12 @@ test('keeps the boards in Google Drive, the same on two devices', async ({ brows
   const second = await drive.connect(await browser.newContext())
   const saved = /^Saved to Google Drive at/
 
-  await first.goto('/settings')
+  await first.goto('/settings/boards')
   await first.getByRole('radio', { name: /^Google Drive/ }).click()
   await expect(first.getByText('dana@example.com', { exact: true })).toBeVisible()
   await expect(first.getByText(saved)).toBeVisible()
 
+  await first.goto('/settings/models')
   const form = first.getByRole('form', { name: 'Add a model' })
   await form.getByLabel(/^Name/).fill('From the first')
   await form.getByLabel(/^Model/).fill('some-model')
@@ -132,10 +134,11 @@ test('keeps the boards in Google Drive, the same on two devices', async ({ brows
   const board = new URL(first.url()).pathname
   await expect.poll(drive.boards).toContain('Tomatoes')
 
-  await second.goto('/settings')
+  await second.goto('/settings/boards')
   await second.getByRole('radio', { name: /^Google Drive/ }).click()
   await expect(second.getByText(saved)).toBeVisible()
   // The model, with its key, came along.
+  await second.goto('/settings/models')
   await expect(second.getByText('From the first')).toBeVisible()
   expect(await second.evaluate(() => localStorage.getItem('stand-in-models'))).toContain('not-a-real-key')
   await second.goto(board)
@@ -144,17 +147,17 @@ test('keeps the boards in Google Drive, the same on two devices', async ({ brows
   await second.getByLabel('New item').press('Enter')
   // An edit goes up by itself, a few seconds later.
   await expect.poll(drive.boards).toContain('Cucumbers')
-  await second.goto('/settings')
+  await second.goto('/settings/boards')
   await second.getByRole('button', { name: 'Sync now' }).click()
   await expect(second.getByText(saved)).toBeVisible()
 
-  await first.goto('/settings')
+  await first.goto('/settings/boards')
   await first.getByRole('button', { name: 'Sync now' }).click()
   await expect(first.getByText(saved)).toBeVisible()
   await first.goto(board)
   await expect(first.getByRole('button', { name: 'Cucumbers: To do. Change' })).toBeVisible()
 
-  await first.goto('/settings')
+  await first.goto('/settings/boards')
   await first.getByRole('button', { name: 'Sign out' }).click()
   await expect(first.getByRole('radio', { name: /^This device/ })).toBeChecked()
   await first.context().close()
@@ -218,7 +221,7 @@ test('a rating is remembered for the next app, until it is forgotten', async ({ 
   await expect(page.getByText('Made it.')).toBeVisible()
   expect(await request()).toContain('prices beside every item')
 
-  await page.goto('/settings')
+  await page.goto('/settings/memory')
   await expect(page.getByText('You wanted: prices beside every item')).toBeVisible()
   await page.getByRole('button', { name: /^Forget the rating/ }).click()
   await expect(page.getByText('Nothing yet. Rate an answer')).toBeVisible()
@@ -244,7 +247,7 @@ test('imports a model list after showing what changes, and exports it again', as
       },
     })
   })
-  await page.goto('/settings')
+  await page.goto('/settings/models')
   const pick = async (text: string) => {
     await page.getByRole('button', { name: 'Import…' }).click()
     await page.getByLabel('Model list file').setInputFiles({ name: 'models.md', mimeType: 'text/markdown', buffer: Buffer.from(text) })

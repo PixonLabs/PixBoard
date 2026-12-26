@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { DEFAULT_URL, isVision, SERVICES, type Provider, type SavedModel, type Service } from '../../shared/ai'
 import { restingFor, testModel } from '../../shared/ai-swap'
 import { ai } from '../platform/ai'
+import { Back } from '../ui/icons'
 import { Panel } from '../ui/overlays'
 import { ModelFiles } from './model-file'
 import { useStorage } from './sync'
@@ -184,43 +185,54 @@ export function Models() {
       </p>
       <ul className="flex flex-col gap-3 empty:hidden">
         {list.map((m, i) => (
-          <li key={m.id} className="rounded-2xl border border-line p-3 wrap-anywhere">
-            <p className="font-semibold">{m.name + (m.id === inUse ? '  ·  in use' : m.enabled === false ? '  ·  off' : '')}</p>
-            <p>
-              {m.model}
-              {isVision(m) && <span className="ms-2 inline-block rounded-full border border-line px-2 text-sm font-semibold">Vision</span>}
-            </p>
-            {m.url !== DEFAULT_URL[m.provider] && <p className="text-sm text-soft">{m.url}</p>}
-            {restingFor(m.id) > 0 && <p className="text-sm text-soft">Failed recently, skipped for {restingFor(m.id)} min</p>}
-            <div className="flex flex-wrap gap-x-2">
-              {m.enabled !== false && m.id !== inUse && (
-                <button type="button" className={link} onClick={() => change(ai!.order([m.id]), `Now using ${m.name}.`)}>
-                  Use
-                </button>
-              )}
-              <button type="button" className={link} onClick={() => void test(m)}>
-                Test
-              </button>
-              <button type="button" className={link} onClick={() => fill({ edit: m })}>
-                Edit
-              </button>
-              {i > 0 && (
-                <button type="button" className={link} onClick={() => up(i)}>
-                  Up
-                </button>
-              )}
-              <button type="button" className={link} onClick={() => change(ai!.save({ ...m, enabled: m.enabled === false }), m.enabled === false ? `${m.name} is on.` : `${m.name} is off.`)}>
-                {m.enabled === false ? 'Turn on' : 'Turn off'}
-              </button>
-              <button type="button" className={link} onClick={() => change(ai!.remove(m.id), 'Deleted.')}>
-                Delete
-              </button>
-            </div>
-            {tested?.id === m.id && (
-              <p role="status" className="text-soft">
-                {tested.text}
-              </p>
-            )}
+          <li key={m.id} className="rounded-2xl border border-line wrap-anywhere">
+            <details className="group">
+              <summary className="flex cursor-pointer list-none items-center gap-3 p-3 [&::-webkit-details-marker]:hidden">
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">{m.name + (m.id === inUse ? '  ·  in use' : m.enabled === false ? '  ·  off' : '')}</span>
+                  <span className="block">
+                    {m.model}
+                    {isVision(m) && <span className="ms-2 inline-block rounded-full border border-line px-2 text-sm font-semibold">Vision</span>}
+                  </span>
+                </span>
+                <span aria-hidden className="-rotate-90 text-soft group-open:rotate-90">
+                  <Back />
+                </span>
+              </summary>
+              <div className="px-3 pb-2">
+                {m.url !== DEFAULT_URL[m.provider] && <p className="text-sm text-soft">{m.url}</p>}
+                {restingFor(m.id) > 0 && <p className="text-sm text-soft">Failed recently, skipped for {restingFor(m.id)} min</p>}
+                <div className="flex flex-wrap gap-x-2">
+                  {m.enabled !== false && m.id !== inUse && (
+                    <button type="button" className={link} onClick={() => change(ai!.order([m.id]), `Now using ${m.name}.`)}>
+                      Use
+                    </button>
+                  )}
+                  <button type="button" className={link} onClick={() => void test(m)}>
+                    Test
+                  </button>
+                  <button type="button" className={link} onClick={() => fill({ edit: m })}>
+                    Edit
+                  </button>
+                  {i > 0 && (
+                    <button type="button" className={link} onClick={() => up(i)}>
+                      Up
+                    </button>
+                  )}
+                  <button type="button" className={link} onClick={() => change(ai!.save({ ...m, enabled: m.enabled === false }), m.enabled === false ? `${m.name} is on.` : `${m.name} is off.`)}>
+                    {m.enabled === false ? 'Turn on' : 'Turn off'}
+                  </button>
+                  <button type="button" className={link} onClick={() => change(ai!.remove(m.id), 'Deleted.')}>
+                    Delete
+                  </button>
+                </div>
+                {tested?.id === m.id && (
+                  <p role="status" className="text-soft">
+                    {tested.text}
+                  </p>
+                )}
+              </div>
+            </details>
           </li>
         ))}
       </ul>

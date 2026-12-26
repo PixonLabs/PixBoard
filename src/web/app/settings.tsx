@@ -1,12 +1,13 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'wouter'
+import { google } from '../platform/google'
 import { onDevice } from '../platform/server'
 import { changesOf, history, updater, version, type Updater } from '../platform/updates'
 import { debugOn } from '../debug/log'
 import { Back } from '../ui/icons'
 import { ai } from '../platform/ai'
 import { useDeveloper } from './developer'
-import { Models } from './models'
+import { Models, useModels } from './models'
 import { Ratings } from './ratings'
 import { Storage } from './storage'
 import { LOOKS, useClearness, useLook } from './theme'
@@ -161,53 +162,84 @@ function Appearance() {
   )
 }
 
-export function Settings() {
-  const card = 'glass flex flex-col gap-4 p-[22px] max-md:p-[18px]'
+const card = 'glass flex flex-col gap-4 p-[22px] max-md:p-[18px]'
+
+function Row({ to, title, children }: { to: string; title: string; children: ReactNode }) {
+  return (
+    <Link href={to} className="glass flex min-h-[76px] items-center gap-3 px-[22px] py-3 max-md:px-[18px]">
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="text-[19px] font-semibold">{title}</span>
+        <span className="truncate text-soft">{children}</span>
+      </span>
+      <span aria-hidden className="rotate-180 text-soft rtl:rotate-0">
+        <Back size={20} />
+      </span>
+    </Link>
+  )
+}
+
+/** The sub-menus, each on its own screen. */
+function Menu() {
   const developer = useDeveloper()
+  const [look] = useLook()
+  const models = useModels().data
+  const inUse = models?.find((m) => m.enabled !== false)
+  return (
+    <nav aria-label="Settings" className="flex flex-col gap-3">
+      <Row to="/settings/appearance" title="Appearance">
+        {LOOKS.find((l) => l.id === look)?.name}
+      </Row>
+      {onDevice && (
+        <Row to="/settings/boards" title={google ? 'Account and boards' : 'Where boards are saved'}>
+          {google ? 'Google account and where boards are saved' : 'This device'}
+        </Row>
+      )}
+      {ai && (
+        <Row to="/settings/models" title="AI models">
+          {inUse ? `${inUse.name} in use` : 'Add the models you use'}
+        </Row>
+      )}
+      {ai && (
+        <Row to="/settings/memory" title="What the AI remembers">
+          Your ratings of its answers
+        </Row>
+      )}
+      <Row to="/settings/version" title="Version">
+        {version}
+      </Row>
+      {developer && (
+        <Row to="/developer" title="Developer options">
+          Self-test and debug log. Debug mode is {debugOn() ? 'on' : 'off'}.
+        </Row>
+      )}
+    </nav>
+  )
+}
+
+export function Settings({ page }: { page?: string }) {
+  const [title, body] =
+    page === 'appearance'
+      ? ['Appearance', <div className={card}><Appearance /></div>]
+      : page === 'boards' && onDevice
+        ? [google ? 'Account and boards' : 'Boards', <Storage card={card} />]
+        : page === 'models' && ai
+          ? ['AI models', <div className={card}><Models /></div>]
+          : page === 'memory' && ai
+            ? ['What the AI remembers', <div className={card}><Ratings /></div>]
+            : page === 'version'
+              ? [`Version ${version}`, <div className={card}><Version /></div>]
+              : ['Settings', <Menu />]
+  const sub = title !== 'Settings'
   return (
     <main className="mx-auto flex w-full max-w-[760px] min-[1600px]:[zoom:1.25] flex-col gap-5 px-10 pt-8 pb-14 max-md:gap-4 max-md:px-5 max-md:pt-[max(1.25rem,env(safe-area-inset-top))] max-md:text-base">
       <div className="flex items-center gap-1">
-        <Link href="/" aria-label="Home" className="-ms-2.5 grid size-11 place-items-center md:hidden">
+        {/* The menu's own way back is the sidebar, which a phone does not have. */}
+        <Link href={sub ? '/settings' : '/'} aria-label={sub ? 'Back to Settings' : 'Home'} className={`-ms-2.5 grid size-11 flex-none place-items-center ${sub ? '' : 'md:hidden'}`}>
           <Back size={22} />
         </Link>
-        <h1 className="text-[34px] leading-tight font-bold tracking-tight max-md:text-[28px]">Settings</h1>
+        <h1 className="text-[34px] leading-tight font-bold tracking-tight max-md:text-[28px]">{title}</h1>
       </div>
-      <section aria-labelledby="look" className={card}>
-        <h2 id="look" className="text-[19px] font-semibold">
-          Appearance
-        </h2>
-        <Appearance />
-      </section>
-      {onDevice && <Storage card={card} />}
-      {ai && (
-        <section aria-labelledby="models" className={card}>
-          <h2 id="models" className="text-[19px] font-semibold">
-            AI models
-          </h2>
-          <Models />
-        </section>
-      )}
-      {ai && (
-        <section aria-labelledby="ratings" className={card}>
-          <h2 id="ratings" className="text-[19px] font-semibold">
-            What the AI remembers
-          </h2>
-          <Ratings />
-        </section>
-      )}
-      <section aria-labelledby="version" className={card}>
-        <h2 id="version" className="flex items-baseline justify-between gap-3 text-[19px] font-semibold">
-          Version
-          <span className="font-normal text-soft">{version}</span>
-        </h2>
-        <Version />
-      </section>
-      {developer && (
-        <Link href="/developer" className={card}>
-          <h2 className="text-[19px] font-semibold">Developer options</h2>
-          <span className="text-soft">Self-test and debug log. Debug mode is {debugOn() ? 'on' : 'off'}.</span>
-        </Link>
-      )}
+      {body}
     </main>
   )
 }

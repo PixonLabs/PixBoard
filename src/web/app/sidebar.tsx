@@ -13,7 +13,7 @@ import { useTheme } from './theme'
 export function Sidebar() {
   const boards = useQuery({ queryKey: ['boards'], queryFn: api.boards })
   const [onBoard, params] = useRoute('/b/:id')
-  const [onSettings] = useRoute('/settings')
+  const [onSettings] = useRoute('/settings/*?')
   const [theme, flipTheme] = useTheme()
   const menu = useMenu()
   const boardMenu = useBoardMenu()
