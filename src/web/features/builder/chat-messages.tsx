@@ -55,6 +55,15 @@ export function ChatMessages({ chat, working, on }: { chat: Said[]; working: boo
         <p dir="auto" className={mine ? 'max-w-[85%] rounded-[20px] rounded-ee-md bg-ink px-4 py-2.5 text-card wrap-anywhere' : 'wrap-anywhere'}>
           {m.text}
         </p>
+        {m.changed &&
+          (m.changed.length ? (
+            <p className="mt-1 text-sm font-semibold wrap-anywhere">
+              Changed: {m.changed.slice(0, 4).join(', ')}
+              {m.changed.length > 4 && ` and ${m.changed.length - 4} more`}
+            </p>
+          ) : (
+            <p className="mt-1 rounded-full bg-ink/8 px-3 py-1.5 text-sm">Nothing in the app changed</p>
+          ))}
         {m.steps && <Steps steps={m.steps} title={`Took ${m.took} s. Steps`} />}
         <div className="flex items-center">
           {action('Reply', Reply, () => on.reply(i))}

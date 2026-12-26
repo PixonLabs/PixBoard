@@ -8,6 +8,7 @@ import { CODE_SIZE } from '../../../shared/mini-app'
 import { miniApp, type MiniApp } from '../../../shared/mini-app'
 import { positionAfter } from '../../../shared/position'
 import type { Column, Item } from '../../../shared/types'
+import { changed } from './changed'
 import { tolerate } from './tolerate'
 
 const answer = z.object({
@@ -127,8 +128,8 @@ function renamed(node: unknown, ids: Map<string, string>, key = ''): unknown {
   return Object.fromEntries(Object.entries(node).map(([k, v]) => [key === 'values' ? (ids.get(k) ?? k) : k, renamed(v, ids, k)]))
 }
 
-/** What the draft becomes. Throws with a reason the model can act on. */
-export function apply(draft: Draft, text: string, groupId: string, custom = false): { draft: Draft; say: string } {
+/** What the draft becomes, and whether the answer sent app or column changes. Throws with a reason the model can act on. */
+export function apply(draft: Draft, text: string, groupId: string, custom = false): { draft: Draft; say: string; sent: boolean } {
   // New columns get real ids everywhere they are named.
   const said = answer.parse(tolerate(jsonIn(text)))
   const ids = new Map<string, string>()
@@ -189,7 +190,7 @@ export function apply(draft: Draft, text: string, groupId: string, custom = fals
     position = positionAfter([item])
     return item
   })
-  return { draft: { app, columns, samples: samples.length ? samples : draft.samples }, say: data.say }
+  return { draft: { app, columns, samples: samples.length ? samples : draft.samples }, say: data.say, sent: Boolean(data.app) || data.columns.length > 0 }
 }
 
 /** A reason short enough to show. The full one goes to the debug log. */
@@ -200,6 +201,8 @@ export function why(error: unknown): string {
 }
 
 const TRIES = 3
+
+const UNCHANGED = 'PixBoard compared the app before and after your answer: nothing changed. If a change was asked for, make it and send the whole JSON. If the parts cannot do it, or it was a question, send "app": null and say so plainly, without claiming a change.'
 
 /** The page in an answer: some models wrap it in words or a code fence. */
 export function pageIn(text: string): string {
@@ -240,10 +243,14 @@ async function writePages(ai: AiNative, draft: Draft, before: Draft, board: stri
   return { ...draft, app: { ...draft.app, parts } }
 }
 
-/** Sends the chat, and sends a wrong answer back with what was wrong. */
-export async function turn(ai: AiNative, draft: Draft, board: { name: string; groupId: string; wantSamples: boolean; custom: boolean }, chat: Message[], swap: boolean, step?: (text: string) => void): Promise<{ draft: Draft; say: string }> {
+/** Sends the chat, and sends a wrong answer back with what was wrong. `onBoard`: the board exists, so samples are thrown away. */
+export async function turn(ai: AiNative, draft: Draft, board: { name: string; groupId: string; wantSamples: boolean; custom: boolean; onBoard?: boolean }, chat: Message[], swap: boolean, step?: (text: string) => void): Promise<{ draft: Draft; say: string; changed: string[] }> {
   const system = systemPrompt(board.name, draft.columns, draft.app, board.custom) + (board.wantSamples ? '\nThis is a new, empty board: include a few samples.' : '')
   const messages = chat.slice(-8)
+  const finish = async ({ draft: read, say }: ReturnType<typeof apply>) => {
+    const next = await writePages(ai, read, draft, board.name, swap, step)
+    return { draft: next, say, changed: changed(draft, board.onBoard ? { ...next, samples: draft.samples } : next) }
+  }
   for (let attempt = 1; ; attempt++) {
     const text = await ask(ai, system, messages, swap, { json: true, step })
     let read: ReturnType<typeof apply>
@@ -257,6 +264,16 @@ export async function turn(ai: AiNative, draft: Draft, board: { name: string; gr
       messages.push({ role: 'assistant', text }, { role: 'user', text: `That answer was refused: ${(error as Error).message.slice(0, 500)}. Send the whole corrected JSON only.` })
       continue
     }
-    return { ...read, draft: await writePages(ai, read.draft, draft, board.name, swap, step) }
+    const first = await finish(read)
+    if (first.changed.length || !read.sent) return first
+    step?.('Nothing in the app changed. Asking once more')
+    try {
+      const again = await ask(ai, system, [...messages, { role: 'assistant', text }, { role: 'user', text: UNCHANGED }], swap, { json: true, step })
+      return await finish(apply(draft, again, board.groupId, board.custom))
+    } catch (error) {
+      // A bonus: the first answer was usable, so it stays.
+      console.error(error)
+      return first
+    }
   }
 }

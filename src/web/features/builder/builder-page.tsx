@@ -95,9 +95,9 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
     setQuote(undefined)
     setEditing(undefined)
     const before = { app: base.app, columns: base.columns, samples: base.items.filter((i) => i.id.startsWith('sample-')) }
-    const about = { name: base.name, groupId: data.groups[0]!.id, wantSamples: !board && !base.app, custom: customScreens() }
+    const about = { name: base.name, groupId: data.groups[0]!.id, wantSamples: !board && !base.app, custom: customScreens(), onBoard: Boolean(board) }
     void startRun(key, { pending: at === undefined ? undefined : chat, typed }, async (step, took, done) => {
-      const { draft, say } = await turn(ai!, before, about, forModel(chat), swapOn(), step)
+      const { draft, say, changed } = await turn(ai!, before, about, forModel(chat), swapOn(), step)
       return (s) => {
         const own = (board ? base.items : s.items).filter((i) => !i.id.startsWith('sample-'))
         return {
@@ -106,7 +106,7 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
           columns: draft.columns,
           name: board ? s.name : (draft.app?.name ?? s.name),
           items: board ? own : [...draft.samples, ...own],
-          chat: [...chat, { role: 'assistant', text: say, before, steps: done, took: took() }],
+          chat: [...chat, { role: 'assistant', text: say, changed, before, steps: done, took: took() }],
         }
       }
     })

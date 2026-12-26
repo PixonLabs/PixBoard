@@ -20,6 +20,8 @@ export interface Said extends Message {
   /** What it took to get this answer. */
   steps?: Step[]
   took?: number
+  /** What this answer really changed. Older saved chats do not have it. */
+  changed?: string[]
   /** The draft as it was before this answer, so it can be undone. */
   before?: { app: MiniApp | null; columns: Column[]; samples: Item[] }
 }

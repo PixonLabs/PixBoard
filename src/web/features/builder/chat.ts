@@ -18,5 +18,13 @@ export function exchange(chat: Said[], at: number): [from: number, to: number] {
   return [from, chat[from]?.role === 'user' && chat[from + 1]?.role === 'assistant' ? from + 2 : from + 1]
 }
 
-/** What the model reads: a reply carries the words it answers. */
-export const forModel = (chat: Said[]): Message[] => chat.map(({ role, text, replyTo }) => ({ role, text: replyTo ? `About "${replyTo.slice(0, 500)}": ${text}` : text }))
+/** What the model reads: a reply carries the words it answers, and after an answer, what that one really did. */
+export const forModel = (chat: Said[]): Message[] =>
+  chat.map(({ role, text, replyTo }, i) => {
+    const said = replyTo ? `About "${replyTo.slice(0, 500)}": ${text}` : text
+    // In the person's message, not the answer: weak models copy what their own answers look like.
+    const last = chat[i - 1]
+    const did = role === 'user' && last?.role === 'assistant' ? last.changed : undefined
+    const note = did ? `[PixBoard: your last answer changed${did.length ? `: ${did.join(', ')}` : ' nothing in the app'}]\n` : ''
+    return { role, text: note + said }
+  })

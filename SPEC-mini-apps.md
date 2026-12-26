@@ -243,6 +243,8 @@ Windows was not tried. These attempts are tests in `e2e/window.spec.ts`, except 
 
 - The app is sent whole each time. It is small, and this avoids half-applied changes.
 - New columns get a temporary name (`new_price`). Real ids are made on Keep.
+- PixBoard compares the app before and after and shows what really changed under the answer, or that nothing did. It never takes the model's word, and the model is told the same with the next message.
+- An answer that sends changes but changes nothing is asked about once more. If that fails, the first answer stays.
 - A wrong answer goes back once with the error. If it is wrong again: "That didn't work. Nothing changed."
 - `app` is empty when the wish can't be built, and `say` explains what is missing and the closest thing possible.
 - Use the provider's own structured output where it has one, and ask for plain JSON elsewhere. Providers differ in what they enforce, so our check always decides.

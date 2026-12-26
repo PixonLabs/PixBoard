@@ -7,7 +7,8 @@ import type { BoardData, Column, Item } from '../src/shared/types'
 import { exchange, forModel, rewind } from '../src/web/features/builder/chat'
 import type { Saved } from '../src/web/features/builder/use-draft'
 import { endRun, runOf, startRun } from '../src/web/features/builder/runs'
-import { apply, systemPrompt } from '../src/web/features/builder/turn'
+import { changed } from '../src/web/features/builder/changed'
+import { apply, systemPrompt, turn } from '../src/web/features/builder/turn'
 import { mergeModels, NO_TIMES, syncModels, type ModelTimes } from '../src/shared/model-sync'
 import { ask, testModel } from '../src/shared/ai-swap'
 import type { AiNative } from '../src/shared/ai'
@@ -369,5 +370,62 @@ describe('dragging', () => {
     const app = { format: 1, name: 'N', screens: [{ id: 's', name: 'S', parts: ['c'] }], parts: [{ id: 'c', type: 'cards', groupBy: 'st', drag: true }] }
     const { draft } = apply({ app: null, columns: [{ id: 'st', type: 'status', name: 'S', settings: {}, position: 'a0' }], samples: [] }, JSON.stringify({ say: 'ok', app }), 'g')
     expect(draft.app!.parts[0]).toMatchObject({ drag: true })
+  })
+})
+
+describe('what really changed', () => {
+  const tags = column('tags', 'tag', stage.settings, 'Path')
+  const parts = [{ id: 'f', type: 'filters', columns: ['tags'] }, { id: 'c', type: 'cards', groupBy: 'tags' }]
+  const none: Item[] = []
+  const whole = (list: object[] = parts) => ({ app: app(list), columns: [tags], samples: none }) as unknown as Parameters<typeof changed>[0]
+  const said = (out: object) => JSON.stringify({ say: 'ok', app: null, ...out })
+
+  it('names the differences, and never loses one', () => {
+    const before = whole()
+    expect(changed(before, whole(parts.slice(1)))).toEqual(['removed a Filters button'])
+    expect(changed(before, apply(before, said({ columns: [{ do: 'options', column: 'tags' }] }), 'g').draft)).toEqual([])
+    expect(changed(before, { ...before, app: { ...before.app!, parts: [...before.app!.parts].reverse() } })).toEqual([])
+    const row = (inside: string[]) => whole([...parts, { id: 'r', type: 'row', parts: inside }])
+    expect(changed(row(['f', 'c']), row(['c', 'f']))).toEqual(['changed the layout'])
+    expect(changed(before, apply(before, said({ samples: [{ name: 'a' }] }), 'g').draft)).toEqual(['added sample items'])
+  })
+
+  const board = { name: 'B', groupId: 'g', wantSamples: false, custom: false }
+  let models = 0
+  /** A model that gives these answers in turn. Its id is fresh: a failed model rests. */
+  function standIn(...answers: string[]) {
+    const asked: string[] = []
+    const id = `changed-${++models}`
+    const ai = {
+      list: async () => [{ id, name: 'M', provider: 'openai', model: 'm', url: 'https://x' }],
+      post: async (_: string, __: string, body: string) => {
+        asked.push(body)
+        const content = answers.shift()
+        return content ? { status: 200, text: JSON.stringify({ choices: [{ message: { content } }] }) } : { status: 429, text: '' }
+      },
+    } as unknown as AiNative
+    return { ai, asked }
+  }
+  const same = said({ app: app(parts) })
+  const fixed = said({ app: app(parts.slice(1)) })
+  const run = async (...answers: string[]) => {
+    const { ai, asked } = standIn(...answers)
+    return { ...(await turn(ai, whole(), board, [{ role: 'user', text: 'no filters' }], false)), requests: asked.length }
+  }
+
+  it('asks once more when changes were sent and nothing changed', async () => {
+    expect(await run(same, same)).toMatchObject({ requests: 2, changed: [] })
+    const better = await run(same, fixed)
+    expect(better.changed).toEqual(['removed a Filters button'])
+    expect(better.draft.app!.parts).toHaveLength(1)
+    expect(await run(same)).toMatchObject({ requests: 2, say: 'ok', changed: [] })
+    expect(await run(said({}))).toMatchObject({ requests: 1, changed: [] })
+  })
+
+  it('tells the model in the next message of the person', () => {
+    const chat = (did?: string[]) => forModel([{ role: 'assistant', text: 'Done', changed: did }, { role: 'user', text: 'and?' }])
+    expect(chat([]).map((m) => m.text)).toEqual(['Done', '[PixBoard: your last answer changed nothing in the app]\nand?'])
+    expect(chat(['removed a button'])[1]!.text).toBe('[PixBoard: your last answer changed: removed a button]\nand?')
+    expect(chat()[1]!.text).toBe('and?')
   })
 })
