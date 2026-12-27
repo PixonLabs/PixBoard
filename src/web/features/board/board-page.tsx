@@ -159,10 +159,10 @@ function Board({ data, actions }: { data: BoardData; actions: AllBoardActions })
               <Columns />
             </button>
           </div>
-          <div className="flex items-center justify-between gap-3">
+          {!app && <div className="flex items-center justify-between gap-3">
             <Squares states={states} size={20} max={36} />
             <span className="flex-none text-[15px]">{progressText(states)}</span>
-          </div>
+          </div>}
         </header>
         <div className="mx-2.5 mt-2.5 mb-1.5 flex flex-none items-center gap-2">
           {switcher}
@@ -177,10 +177,10 @@ function Board({ data, actions }: { data: BoardData; actions: AllBoardActions })
   return (
     <main className="flex flex-col gap-6 px-10 pt-8 pb-14">
       <div className="flex">{name('text-[34px] tracking-tight')}</div>
-      <div className="flex flex-wrap items-center gap-4">
+      {!app && <div className="flex flex-wrap items-center gap-4">
         <Squares states={states} size={28} />
         <span className="text-soft">{progressText(states)}</span>
-      </div>
+      </div>}
       <div className="flex flex-wrap items-center gap-3">
         <div role="group" aria-label="View" className="glass flex gap-1 p-1">
           {tabs}
