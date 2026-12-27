@@ -1,6 +1,6 @@
 # Mini apps
 
-Status: plan, nothing is built yet.
+Status: the parts and the builder below are released (0.7.0 to 0.15.0). [Pages in React](#pages-in-react) replaces how the AI makes an app. It waits for the owner's go-ahead.
 
 A **mini app** is a screen made for one job, on top of a board. You describe it in a chat, and it appears next to the chat while you talk. The board still holds the data, so the same items also show in the table, kanban and checklist.
 
@@ -12,6 +12,7 @@ The flow follows monday's vibe apps. The look is our own.
 
 | Decision | From |
 |---|---|
+| AI apps work like monday's: the data goes in our table, the screens are React. The AI works in two steps, first the data, then the page. Replaces the row below once built | Owner, 2026-12-27 |
 | The AI arranges our own parts first. It writes HTML only for a screen they can't make, in a locked frame, on the computer first. See [Custom screens](#custom-screens) | Owner, 2026-12-26 |
 | Each person uses their own AI key, from any provider. No server of ours, no cost to us | Owner's notes |
 | It starts from a new board: chat, then live changes you can play with | Owner |
@@ -23,6 +24,122 @@ The flow follows monday's vibe apps. The look is our own.
 | No example app ships in PixBoard. The Priority Shopper test stays out of the repository | Owner |
 
 Until custom screens are built, a wish that no part covers can't be made. The builder says so plainly, and we add the part in a release.
+
+## Pages in React
+
+Asked for on 2026-12-27: "change the whole ai apps to be like Monday", with an AI in two parts, one that puts the data in the table and one that builds the React page. Where this section and an older one differ, this one wins once it is built.
+
+| | Today | New |
+|---|---|---|
+| The AI makes | A list of our parts, and HTML when they can't do it | A React page (TSX with Tailwind) for every screen |
+| Our parts | The only building blocks | Ready pieces the page can use: `Cards`, `List`, `Calendar`, `Chart` and so on |
+| Requests | One for everything | Data, then one for each page that changes |
+| Items in your message | Only samples on a new board | Put in the table |
+| Phone | Parts only | The same pages |
+
+**Same as monday, as far as its apps show:** items in board tables, screens in React and Tailwind, a helper made for the board, a locked frame that talks by messages. **Not in this version:** more than one board in an app, data outside the board, server code, schedules, files and email. How monday instructs its AI is not known, so that part is our own.
+
+### The two steps
+
+**1. Data.** Gets the messages, the board's columns, and each screen's name and description. Never the items on the board. Answers JSON:
+
+```json
+{ "say": "…", "columns": [], "items": [{ "name": "Flight", "values": { "cost": { "amount": 240, "currency": "EUR" } } }],
+  "screens": [{ "id": "trip", "name": "Trip", "about": "Days as a timeline…", "write": true }] }
+```
+
+- `columns` works as today, plus a `key` for each new column: the name the page's code uses.
+- `items` are the ones the person wrote or pasted. On a new board with none, a few are marked "Sample", as today.
+- Only screens with `write` go to step 2. "Add these five items" or a question needs one request only.
+- The table shows at once, under **Data**, while the page is being written.
+
+**2. Page.** One request for each screen to write. Gets the page rules, the list of pieces, the board as TypeScript types, `about`, and the page as it is now. Answers TSX only.
+
+**3. Check, without AI.** PixBoard compiles the page and runs it hidden, twice: with made-up items that fit the columns, and with none. A mistake goes back with its reason, up to 3 tries. The last working page stays until a new one passes. Real items are never used here, so an error text can't carry one to the AI service.
+- Caught: code that does not compile, a crash, a column that does not exist (the error lists those that do), an import that is not ours, a loop that never ends, an empty page.
+- Not caught: a page that works but isn't what was asked. That is what rating is for.
+- A crash later, while the person uses the page, shows the reason and **Fix it**, which asks the AI.
+
+**Size.** Free services count tokens by the minute (Groq listed 8,000 for gpt-oss-120b on 2026-12-27, and 100 requests a day). So each request, answer included, should stay under 6,000. Ready pieces keep pages short: the test page, with a timeline, a calendar and a dialog, is 4,500 characters. A change costs two requests instead of one.
+
+### What the page's code sees
+
+```tsx
+import { useState } from 'react'
+import { useBoard, Cards, Calendar, Button, money } from 'pixboard'
+
+export default function Trip() {
+  const { items, columns, add, update, remove, open } = useBoard()
+  // items[0].booking → { id: 'booked', name: 'Booked', color: 3 } or null
+  // update(items[0].id, { booking: 'idea' })
+}
+```
+
+- Only `react` and `pixboard` can be imported.
+- The pieces are the components of `src/blocks/parts/`, bundled for the frame, so they look and drag exactly like the rest of PixBoard. The page can also draw anything of its own.
+- Tailwind works, with our color names (`bg-card`, `text-soft`, `bg-tag-0`). The frame gets the look, light or dark, and direction.
+- A column keeps its key when it is renamed. When a column is removed, its value reads as empty, and PixBoard says above the page which column is missing.
+
+### Format 2
+
+```json
+{ "format": 2, "name": "Lisbon", "keys": { "booking": "<column id>" }, "screens": [{ "id": "trip", "name": "Trip", "about": "…", "code": "…TSX…" }] }
+```
+
+- Limits: 6 screens, 100 KB of code. PixBoard draws the tabs between screens.
+- Only the TSX is saved. It is compiled on the device each time it opens (about 65 ms in the test), so the freeze guard is always in and a changed file from Drive can't skip it.
+- A PixBoard before this version shows "Update PixBoard to open this".
+
+### Apps people already have
+
+- They open with today's code and look the same, on every device.
+- The first change in the chat turns the app into pages, without AI: `cards` grouped by Stage becomes `<Cards groupBy="stage" />`, the same component. The AI then changes that. Undo brings the old app back.
+- An old custom HTML screen goes to the AI as the page to rebuild.
+
+### The frame
+
+The messages, the checks on them and the sign of life stay as in [Custom screens](#custom-screens). What changes:
+
+- `mini.html` loads one file of ours, `mini-kit.js` (React, the pieces, the helper). Its rules become `script-src <that file> 'unsafe-eval'`, without `'unsafe-inline'`. No other script can start, also not in a frame inside the frame, unless our file ran there first.
+- `mini-kit.js` removes WebRTC before anything else. The window's own policy stays on Linux and Windows.
+- **Freeze guard.** The compiler adds a check to every loop and function. Code that runs for 1.5 seconds without a pause is stopped, and the app keeps working.
+- `index.html` gets the strict network rules on Android too, as a `<meta>` tag in the device build.
+- Two more messages from the page: `error` and `warn`. Both are text for the chat, cut to 500 characters.
+- The compiler (Sucrase, Acorn, Tailwind) is 0.65 MB and loads only when an app opens. `mini-kit.js` is 0.7 MB.
+
+**What was tried** (2026-12-27, a throwaway prototype)
+
+| Tried | Electron 45.8.2, Linux | Chromium with one process, like a phone |
+|---|---|---|
+| A React page with our calendar, a tap that changes an item | Page shows | Works |
+| 18 ways out: app page, storage, native, fetch, socket, image, style, pop-up, moving the window, WebRTC, inline script, inner frames, worker | All blocked | All blocked, nothing reached the test server |
+| Form, beacon, prefetch, preload, leaving, refreshing to another address | Not tried | Nothing reached the test server |
+| Endless loop, endless promises, endless recursion | Not tried | Stopped within 2 seconds |
+| Wrong column name, code that does not compile | Not tried | Clear reason to send back |
+
+**Not known:** a real Android phone, Windows, and how well real models, mainly small free ones, write these pages: the test page was written by Claude. Whether a page can make the device look up an address name (DNS) could not be tested.
+
+**What the guard can't stop:** one single slow built-in call, such as a bad text pattern. On Linux and Windows the frame's process is ended. On a phone PixBoard may have to be reopened, so PixBoard notes which app was opening and then asks before opening it again.
+
+**Phone check, before the release:** a test APK on a real phone. The page opens and changes an item, the attacks above are blocked, an endless loop is stopped. On an old WebView, where every frame can reach native code, pages stay off. If the check fails, phones keep today's apps and the release goes out for computers.
+
+### On the screen
+
+- The preview has two tabs, **App** and **Data**. On a phone: Chat, App, Data.
+- The chat shows the two steps with what each did.
+- **Keep** lists the new columns, and the items from the message with one tick. On an existing board they are added to the real items.
+
+### Build order
+
+Coding by Sonnet 5.6 at medium effort, design and review by Opus at high effort. One release at the end.
+
+| Step | What | Done when |
+|---|---|---|
+| 1 | Frame, `mini-kit.js`, compiler with the guard | The attacks and loops above are committed tests, in Electron and in the phone build |
+| 2 | Format 2: check, save, sync, board files, Keep with items | A hand-written page works on a computer and a phone size |
+| 3 | The two steps, the check, chat and Data tab | With a stand-in AI: a new app, a follow-up change, items only, a question, three bad answers in a row |
+| 4 | Old apps turned into pages | Every part type gives a page that shows the same |
+| 5 | Phone check, and real models with the owner's key | See above |
 
 ## User flow
 
