@@ -78,6 +78,13 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
+### 0.17.0
+- Apps the AI makes are now built like on monday: it first fills the table from your message, then writes each page in React. This works on computer and phone.
+- Each page is run hidden before you see it, and mistakes go back to the AI, up to 3 tries. A page that freezes is stopped, and pages can't reach the internet or your files.
+- The builder has a Data tab, shows the two steps as it works, takes longer messages, and Keep can add the items from your message to the board.
+- Apps you already have open as before, and become React pages the first time you change them.
+- A slow AI model no longer holds up the build: the next one is asked too. A lost connection is waited for instead of failing every model.
+
 ### 0.16.0
 - Exporting and importing boards and AI models asks "this device" or "Google Drive" on Linux and Windows.
 - When the copy in Google Drive can't be read, Settings can delete it and save again.
