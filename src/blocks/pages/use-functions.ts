@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactApp } from '../../shared/mini-app'
 import type { BoardData } from '../../shared/types'
 import type { Change } from '../views/contract'
-import { openFunctions, runFunction, valuesOf, workedColumns, workedKeys, type Functions, type Values } from './functions'
+import { openFunctions, runFunction, valuesOf, workedColumns, workedKeys, type Functions, type Sources, type Values } from './functions'
 
 export interface Worked {
   /** The board as a page gets it, with a column for each value function. */
@@ -23,10 +23,12 @@ function combine(app: ReactApp, data: BoardData, made: Values): Omit<Worked, 'ru
 }
 
 /** Undefined until the first values are there. An app without functions gets the board as it is. */
-export function useFunctions(app: ReactApp, data: BoardData): Worked | undefined {
+export function useFunctions(app: ReactApp, data: BoardData, sources: Sources = {}): Worked | undefined {
   const [made, setMade] = useState<Omit<Worked, 'run'>>()
-  const now = useRef({ app, data })
-  now.current = { app, data }
+  const now = useRef({ app, data, sources })
+  now.current = { app, data, sources }
+  // What the addresses answered changes rarely, but can be big: compared once for each new answer.
+  const read = useMemo(() => JSON.stringify(sources), [sources])
   const box = useRef<{ fns: Functions; js: Promise<string>; work(): void }>(undefined)
   const code = app.functions?.code
   const shape = JSON.stringify([app.keys, app.functions?.list])
@@ -49,8 +51,8 @@ export function useFunctions(app: ReactApp, data: BoardData): Worked | undefined
       busy = true
       while (again && !gone) {
         again = false
-        const { app, data } = now.current
-        const values = await js.then((js) => valuesOf(fns, app, js, data)).catch((error: Error): Values => ({ values: {}, totals: {}, problems: [`The app's functions do not work: ${error.message}`] }))
+        const { app, data, sources } = now.current
+        const values = await js.then((js) => valuesOf(fns, app, js, data, undefined, sources)).catch((error: Error): Values => ({ values: {}, totals: {}, problems: [`The app's functions do not work: ${error.message}`] }))
         if (!gone) setMade(combine(app, data, values))
       }
       busy = false
@@ -63,15 +65,15 @@ export function useFunctions(app: ReactApp, data: BoardData): Worked | undefined
   }, [code, shape])
   useEffect(() => {
     if (stamp) box.current?.work()
-  }, [stamp, shape])
+  }, [stamp, shape, read])
 
   const run: Worked['run'] = async (name, input) => {
-    const { app, data } = now.current
+    const { app, data, sources } = now.current
     const f = app.functions?.list.find((x) => x.name === name && x.kind === 'action')
     if (!f || !box.current) throw new Error(`There is no action "${name}"`)
     try {
       const { fns, js } = box.current
-      return { title: f.title, changes: await runFunction(fns, app, await js, data, f, { input }) }
+      return { title: f.title, changes: await runFunction(fns, app, await js, data, f, { input, sources }) }
     } catch (error) {
       throw new Error(`${f.title} does not work: ${(error as Error).message}`)
     }

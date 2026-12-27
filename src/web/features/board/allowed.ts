@@ -10,13 +10,20 @@ export interface Thing {
   label: string
   /** The rule's name, when it is a rule. */
   rule?: string
+  /** The address, when it is one: shown whole, with its host standing out. */
+  source?: { about: string; url: string; every: string }
 }
+
+const sourceId = (url: string) => `source:${url}`
+export const mayRead = (appId: string, url: string) => isAllowed(appId, { id: sourceId(url), label: '' })
 
 export const ruleThing = (f: AppFunction): Thing => ({ id: `rule:${f.name}:${f.title}|${f.about}|${f.changes?.join() ?? ''}|${f.on?.join() ?? ''}`, label: `${f.title}: ${f.about}`, rule: f.name })
 
+export const every = (often: string) => (often === 'hour' ? 'once an hour' : 'once a day')
+
 export const thingsOf = (app: ReactApp): Thing[] => [
   ...(app.functions?.list ?? []).filter((f) => f.kind === 'rule').map(ruleThing),
-  ...(app.sources ?? []).map((s) => ({ id: `source:${s.url}`, label: `${s.about}: reads ${s.url} once a ${s.every}` })),
+  ...(app.sources ?? []).map((s) => ({ id: sourceId(s.url), label: `${s.about}: reads ${s.url} ${every(s.every)}`, source: s })),
 ]
 
 const get = <T>(store: Storage, key: string, empty: T): T => {

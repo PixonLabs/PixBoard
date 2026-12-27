@@ -52,7 +52,7 @@ const key = z.string().regex(/^[a-z][A-Za-z0-9]{0,39}$/).refine((k) => k !== 'id
 
 const cells = z.record(z.string(), z.unknown())
 /** One function of an app. Which of the optional fields a kind needs is checked on the board: see check.ts. */
-const fn = z.strictObject({
+export const appFunction = z.strictObject({
   name: key,
   title: label,
   about: z.string().trim().min(1).max(500),
@@ -75,7 +75,7 @@ export const reactApp = z
     name: label,
     keys: z.record(key, id),
     screens: z.array(z.strictObject({ id, name: label, about: z.string().trim().min(1).max(1500), code: z.string().max(100_000).optional() })).min(1).max(6),
-    functions: z.strictObject({ code: z.string().max(30 * 1024), list: z.array(fn).max(20) }).optional(),
+    functions: z.strictObject({ code: z.string().max(30 * 1024), list: z.array(appFunction).max(20) }).optional(),
     sources: z
       .array(z.strictObject({ as: key, about: z.string().trim().min(1).max(200), url: z.string().max(500).refine((u) => sourceUrl(u) !== undefined, 'Not a web address PixBoard may read'), every: z.enum(['hour', 'day']) }))
       .max(3)
@@ -98,7 +98,7 @@ export const CODE_SIZE = 100 * 1024
 
 export type MiniApp = z.infer<typeof miniApp>
 export type ReactApp = z.infer<typeof reactApp>
-export type AppFunction = z.infer<typeof fn>
+export type AppFunction = z.infer<typeof appFunction>
 export type AnyApp = z.infer<typeof anyApp>
 export type Part = z.infer<typeof PART>
 export type PartOf<T extends Part['type']> = Extract<Part, { type: T }>

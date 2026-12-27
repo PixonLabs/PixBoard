@@ -78,6 +78,12 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
+### Unreleased
+- The AI can write an app's logic too: values and totals it works out, buttons that change items, and rules that act by themselves after your change. Before, it said it couldn't.
+- A new Functions tab shows each one in plain words with its examples and code. When the AI's example and its code disagree, you pick which is right.
+- An app can read a few internet addresses, only reading, and only after you allow each one. Your items are never sent there.
+- Keep asks which rules and addresses the app may use by itself.
+
 ### 0.17.0
 - Apps the AI makes are now built like on monday: it first fills the table from your message, then writes each page in React. This works on computer and phone.
 - Each page is run hidden before you see it, and mistakes go back to the AI, up to 3 tries. A page that freezes is stopped, and pages can't reach the internet or your files.

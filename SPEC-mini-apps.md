@@ -149,7 +149,7 @@ Coding by Sonnet 5.6 at medium effort, design and review by Opus at high effort.
 
 ## Functions
 
-Status: approved on 2026-12-27, with internet by permission. Being built.
+Status: approved on 2026-12-27, with internet by permission. Built, except the currency helper. Not tried with a real model or a phone.
 
 Asked for on 2026-12-27: "add an option for the ai to write code … don't make his job ui only" and "so it can write functions on the backend". Where this section and an older one differ, this one wins once it is built.
 
@@ -282,6 +282,13 @@ A converter is being built into PixBoard itself: it reads the rates, converts, a
 - **Ready first, own code for the rest**, as with pieces and pages. Rates are a fixed job that every app needs right, so PixBoard does it. The AI uses `convert(amount, 'EUR')` in a function when a sum also needs something else, such as splitting the cost between people.
 - The rates reach a function as data, as an address does. They need no permission, because PixBoard reads them, not the app.
 - When a ready helper is missing, the AI writes its own instead of refusing. What many apps write again becomes a helper later.
+
+### Where the build differs
+
+- The builder takes examples on the last try even when some are unusable, and leaves those out.
+- A total, action or rule named like a new column is renamed. Only a value takes the column's place.
+- A change to any function, or to a column or address its code names, writes the whole file again.
+- The last answer of an address is kept in IndexedDB.
 
 ### Format 3
 

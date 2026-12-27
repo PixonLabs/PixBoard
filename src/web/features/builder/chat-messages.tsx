@@ -39,12 +39,13 @@ function Step({ n, title, note, done }: { n: number; title: string; note?: strin
   )
 }
 
-/** The two steps of an answer. A step is done when it has its words, the second only with the whole answer. */
-export function TwoSteps({ data, page, done }: { data?: string; page?: string; done?: boolean }) {
+/** The steps of an answer. Functions show only when some are written. They are done once the page step starts, the page only with the whole answer. */
+export function AnswerSteps({ data, functions, page, done }: { data?: string; functions?: string; page?: string; done?: boolean }) {
   return (
     <ol aria-label="Steps of the answer" className="mb-2 flex w-full flex-col gap-3 rounded-2xl border border-line p-3">
       <Step n={1} title="Data" note={data ?? 'Working out the table…'} done={data !== undefined} />
-      <Step n={2} title="Page" note={page} done={Boolean(done)} />
+      {functions !== undefined && <Step n={2} title="Functions" note={functions} done={Boolean(done || page || /written/.test(functions))} />}
+      <Step n={functions === undefined ? 2 : 3} title="Page" note={page} done={Boolean(done)} />
     </ol>
   )
 }
@@ -78,7 +79,7 @@ export function ChatMessages({ chat, working, on }: { chat: Said[]; working: boo
             {m.replyTo}
           </p>
         )}
-        {m.card && <TwoSteps {...m.card} done />}
+        {m.card && <AnswerSteps {...m.card} done />}
         <p dir="auto" className={mine ? 'max-w-[85%] rounded-[20px] rounded-ee-md bg-ink px-4 py-2.5 text-card whitespace-pre-wrap wrap-anywhere' : 'wrap-anywhere'}>
           {m.text}
         </p>

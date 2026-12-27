@@ -82,6 +82,26 @@ const entries = (x: unknown, most: number) =>
     .map((s) => (typeof s === 'string' ? { name: s } : s))
     .slice(0, most)
 
+const many = (x: unknown) => (typeof x === 'string' ? [x] : x)
+/** Without the nulls at the top only: inside an example, null says "empty". */
+const top = (x: Loose) => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== null))
+/** An example's item may hold its values apart, as the items of an answer do. */
+const flat = (x: unknown) => {
+  if (!isObject(x) || !isObject(x.values)) return x
+  const { values, ...rest } = x
+  return { ...rest, ...values }
+}
+
+function examples(f: Loose) {
+  return [f.examples ?? f.example ?? []]
+    .flat()
+    .filter(isObject)
+    .map((e) => {
+      const gives = Array.isArray(e.gives) && e.gives.every((g) => isObject(g) && typeof g.name === 'string') ? Object.fromEntries((e.gives as Loose[]).map((g) => [g.name, flat(Object.fromEntries(Object.entries(g).filter(([k]) => k !== 'name')))])) : isObject(e.gives) ? Object.fromEntries(Object.entries(e.gives).map(([k, v]) => [k, flat(v)])) : e.gives
+      return { items: [e.items ?? e.item ?? []].flat().map(flat), ...(isObject(e.was) && { was: flat(e.was) }), gives }
+    })
+}
+
 export function tolerate(answer: unknown): unknown {
   if (!isObject(answer)) return answer
   const data = noNulls(answer) as Loose
@@ -111,5 +131,17 @@ export function tolerate(answer: unknown): unknown {
   const screens = list(data.screens ?? app.screens)
     .filter(isObject)
     .map((s) => ({ ...s, id: String(s.id ?? s.name ?? ''), name: String(s.name ?? s.id ?? '') }))
-  return { ...data, say: data.say ?? '', name: data.name ?? app.name, columns, items, samples, screens }
+  const functions = list(answer.functions)
+    .filter(isObject)
+    .map((raw) => {
+      const f = top(raw)
+      return { ...f, name: String(f.name ?? f.title ?? ''), ...(f.changes !== undefined && { changes: many(f.changes) }), ...(f.on !== undefined && { on: many(f.on) }), examples: examples(f) }
+    })
+  const sources = list(answer.sources)
+    .filter(isObject)
+    .map((raw) => {
+      const s = top(raw)
+      return { ...s, as: String(s.as ?? s.name ?? '') }
+    })
+  return { ...data, say: data.say ?? '', name: data.name ?? app.name, columns, functions, sources, items, samples, screens }
 }

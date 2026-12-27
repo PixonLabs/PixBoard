@@ -11,8 +11,10 @@ import { ai } from '../../platform/ai'
 import { AppBadge } from '../../ui/app-badge'
 import { More } from '../../ui/icons'
 import { Popover, useToast } from '../../ui/overlays'
+import { mayRead } from './allowed'
 import type { AllBoardActions } from './use-board'
 import { AllowBox } from './use-rules'
+import { useSources } from './use-sources'
 
 /** A board seen as one of its mini apps. */
 export function AppView({ saved, data, actions, onOpen }: { saved: SavedApp; data: BoardData; actions: AllBoardActions; onOpen(itemId: string): void }) {
@@ -24,6 +26,8 @@ export function AppView({ saved, data, actions, onOpen }: { saved: SavedApp; dat
   const app = anyApp.safeParse(saved.definition).data
   // Pages fill what is left of the screen and scroll inside their frame.
   const paged = app && app.format !== 1
+  const [, answered] = useState(0)
+  const sources = useSources(app && app.format !== 1 && locked() ? app.sources : undefined, (url) => mayRead(saved.id, url))
   const builder = `/build/${data.board.id}/${saved.id}`
   const change = async (body: { name?: string; removed?: boolean }) => {
     try {
@@ -81,8 +85,8 @@ export function AppView({ saved, data, actions, onOpen }: { saved: SavedApp; dat
         </Popover>
       )}
       {trash && <TrashPanel actions={actions} onClose={() => setTrash(false)} />}
-      {app && app.format !== 1 && locked() && <AllowBox key={saved.id} appId={saved.id} app={app} />}
-      {app ? <Screens app={app} appKey={saved.id} data={data} actions={actions} onOpen={onOpen} onProblem={ai && ((text) => go(builder, { state: { prompt: `The page has an error: ${text.replace(/\.$/, '')}. Fix it.` } }))} /> : <p>Update PixBoard to open this app.</p>}
+      {app && app.format !== 1 && locked() && <AllowBox key={saved.id} appId={saved.id} app={app} onAnswer={() => answered((n) => n + 1)} />}
+      {app ? <Screens app={app} appKey={saved.id} sources={sources} data={data} actions={actions} onOpen={onOpen} onProblem={ai && ((text) => go(builder, { state: { prompt: `The page has an error: ${text.replace(/\.$/, '')}. Fix it.` } }))} /> : <p>Update PixBoard to open this app.</p>}
       {ai && (
         <button type="button" aria-label="Change this app" onClick={() => go(builder)} className={`fixed end-4 z-20 rounded-full shadow-[0_8px_24px_rgb(0_0_0/0.35)] md:bottom-6 ${app && app.format !== 1 ? 'bottom-6' : 'bottom-24'}`}>
           <AppBadge size={56} />

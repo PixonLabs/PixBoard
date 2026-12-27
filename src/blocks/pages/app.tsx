@@ -15,6 +15,8 @@ interface Props {
   actions: BoardActions
   onOpen(itemId: string): void
   onProblem?(text: string): void
+  /** What the app's addresses answered, read by the screen around: blocks reach no network. */
+  sources?: { data: Record<string, unknown>; problems: string[] }
 }
 
 export function AppView({ app, ...props }: Props & { app: AnyApp }) {
@@ -22,11 +24,11 @@ export function AppView({ app, ...props }: Props & { app: AnyApp }) {
   return <Pages app={app} {...props} />
 }
 
-function Pages({ app, ...props }: Props & { app: ReactApp }) {
+function Pages({ app, sources, ...props }: Props & { app: ReactApp }) {
   const [screenId, setScreen] = useState(app.screens[0]!.id)
   const screen = app.screens.find((s) => s.id === screenId) ?? app.screens[0]!
   // Functions run only where pages do.
-  const worked = useFunctions(locked() ? app : { ...app, functions: undefined }, props.data)
+  const worked = useFunctions(locked() ? app : { ...app, functions: undefined }, props.data, sources?.data)
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
       <Tabs screens={app.screens} current={screen.id} onPick={setScreen} />
@@ -37,7 +39,7 @@ function Pages({ app, ...props }: Props & { app: ReactApp }) {
       ) : !worked ? (
         <p className="text-soft">Opening…</p>
       ) : (
-        <Page key={screen.id} {...props} code={screen.code} label={screen.about} keys={app.keys} worked={worked} onScreen={setScreen} />
+        <Page key={screen.id} {...props} code={screen.code} label={screen.about} keys={app.keys} worked={{ ...worked, problems: [...(sources?.problems ?? []), ...worked.problems] }} onScreen={setScreen} />
       )}
     </div>
   )

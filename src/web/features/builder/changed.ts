@@ -49,6 +49,24 @@ export function changed(before: State, after: State): string[] {
     ...compare(old, pages, (s) => `the page "${s.name}"`, (a, b) => a.code !== b.code),
     ...pages.flatMap((s) => (old.some((o) => o.id === s.id && o.name !== s.name) ? [`renamed the page "${s.name}"`] : [])),
   ]
+  const logic = (state: State) => (state.app && state.app.format !== 1 ? state.app : undefined)
+  const [was, now] = [logic(before), logic(after)]
+  const functions = compare(
+    (was?.functions?.list ?? []).map((f) => ({ ...f, id: f.name })),
+    (now?.functions?.list ?? []).map((f) => ({ ...f, id: f.name })),
+    (f) => `the function "${f.title}"`,
+    (a, b) => key(a) !== key(b),
+  )
+  list.push(...functions)
+  if (!functions.length && was?.functions && now?.functions && was.functions.code !== now.functions.code) list.push('changed the code of the functions')
+  list.push(
+    ...compare(
+      (was?.sources ?? []).map((s) => ({ ...s, id: s.as })),
+      (now?.sources ?? []).map((s) => ({ ...s, id: s.as })),
+      (s) => `the address "${s.about}"`,
+      (a, b) => key(a) !== key(b),
+    ),
+  )
   if (before.app && after.app && before.app.name !== after.app.name) list.push('renamed the app')
   return list
 }

@@ -1,6 +1,7 @@
 // Requests to the model that are on their way. They live here, not in the chat screen, so leaving it does not drop them.
 import { useSyncExternalStore } from 'react'
 import { AiError } from '../../../shared/ai-swap'
+import type { Source } from '../board/use-sources'
 import type { Pending, Said, Saved, Step } from './use-draft'
 
 /** What the person had typed, to hand back when an edit does not go through. */
@@ -21,8 +22,10 @@ export interface Run {
   pending?: Said[]
   typed?: Typed
   data?: Pending
-  /** The two steps so far. */
-  card?: { data?: string; page?: string }
+  /** The steps so far. */
+  card?: { data?: string; functions?: string; page?: string }
+  /** The run waits for the person: may the app read these addresses? */
+  ask?: { sources: Source[]; answer(yes: boolean): void }
 }
 
 const runs = new Map<string, Run>()
@@ -48,13 +51,20 @@ export const useRun = (key: string) =>
   )
 
 /** Forgets a run. One that is still on its way is stopped: its answer is thrown away. */
-export const endRun = (key: string) => set(key)
+export const endRun = (key: string) => {
+  const waiting = runs.get(key)?.ask
+  set(key)
+  // After the run is gone, so that the stopped turn changes nothing.
+  waiting?.answer(false)
+}
 
 export interface Telling {
   step(line: string): void
   show(next: Pick<Run, 'data' | 'card'>): void
   took(): number
   steps: Step[]
+  /** Asks the person in the chat, also when they come back to it later. */
+  allow(sources: Source[]): Promise<boolean>
 }
 
 /**
@@ -74,8 +84,21 @@ export async function startRun(key: string, from: Pick<Run, 'pending' | 'typed'>
     steps.push({ at: took(), text })
     change({ steps: [...steps] })
   }
+  const allow = (sources: Source[]) =>
+    new Promise<boolean>((done) => {
+      if (!current()) return done(false)
+      change({
+        ask: {
+          sources,
+          answer(yes) {
+            change({ ask: undefined })
+            done(yes)
+          },
+        },
+      })
+    })
   try {
-    const apply = await ask({ step, show: change, took, steps })
+    const apply = await ask({ step, show: change, took, steps, allow })
     if (!current()) return
     // A thrown-away draft has nothing to change.
     const saved = localStorage.getItem(key)

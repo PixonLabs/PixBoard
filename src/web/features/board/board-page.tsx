@@ -12,6 +12,7 @@ import { AddLine, EditableText } from '../../ui/fields'
 import { ai } from '../../platform/ai'
 import { AppBadge } from '../../ui/app-badge'
 import { Back, Check, Columns, More, Plus, Search } from '../../ui/icons'
+import { mayRead } from './allowed'
 import { AppView } from './app-view'
 import { useMenu } from '../../ui/menu'
 import { Popover, useIsPhone } from '../../ui/overlays'
@@ -49,7 +50,7 @@ function Board({ data, actions: plain }: { data: BoardData; actions: AllBoardAct
       locked()
         ? data.apps.flatMap((a) => {
             const app = anyApp.safeParse(a.definition).data
-            return app && app.format !== 1 && app.functions ? [{ id: a.id, app }] : []
+            return app && app.format !== 1 && app.functions ? [{ id: a.id, app, mayRead: (url: string) => mayRead(a.id, url) }] : []
           })
         : [],
     [data.apps],
@@ -72,7 +73,7 @@ function Board({ data, actions: plain }: { data: BoardData; actions: AllBoardAct
   const view = choices.find((v) => v.id === data.board.view) ?? choices.find((v) => v.id === 'checklist') ?? choices[0]!
   const app = data.apps.find((a) => `app:${a.id}` === data.board.view)
   // A page app fills the screen under the header.
-  const paged = [2, 3].includes((app?.definition as { format?: number } | undefined)?.format ?? 0)
+  const paged = ((app?.definition as { format?: number } | undefined)?.format ?? 1) !== 1
   const [picking, setPicking] = useState<HTMLElement | null>(null)
   const missing = !app && view.needs && !data.columns.some((c) => c.type === view.needs!.type) ? view.needs : null
   const current = data.items.find((i) => i.id === openItem)

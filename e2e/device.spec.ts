@@ -364,3 +364,85 @@ test('Fix it without an AI model says why it needs one, and keeps the message', 
   await page.getByRole('button', { name: 'Add model' }).click()
   await expect(page.getByLabel('Message')).toHaveValue(/^The page has an error: .*Fix it\.$/)
 })
+
+test('an address is read only after the person allows it, then kept for the app on the board', async ({ page }) => {
+  // Stands in for the desktop window, the AI service and the internet.
+  await page.addInitScript(() => {
+    const FUNCTIONS = `export const price = (item: any, { sources }: any) => (item.hours === null || !sources.rates ? null : { amount: item.hours * sources.rates.hour, currency: 'EUR' })`
+    const PAGE = `import { useBoard, money } from 'pixboard'
+export default function Jobs() {
+  const { items } = useBoard()
+  return <ul>{items.map((i) => <li key={i.id}>{i.name} {money(i.price) || 'no price'}</li>)}</ul>
+}`
+    const DATA = JSON.stringify({
+      say: 'Done.',
+      name: 'Rates',
+      columns: [{ do: 'add', as: 'hours', type: 'number', name: 'Hours' }],
+      functions: [{ name: 'price', title: 'Price', kind: 'value', gives: 'money', about: 'Hours times the hourly rate.', examples: [{ items: [{ name: 'A' }], gives: null }] }],
+      sources: [{ as: 'rates', about: 'The hourly rate', url: 'https://example.com/rates.json', every: 'day' }],
+      items: [{ name: 'Lamp', values: { hours: 2 } }],
+      screens: [{ id: 'jobs', name: 'Jobs', about: 'Jobs with prices', write: true }],
+    })
+    const reads: string[] = []
+    Object.assign(window, {
+      reads,
+      pixboardDesktop: {
+        onProgress: () => {},
+        windowButtons: () => {},
+        check: async () => null,
+        readSource: async (url: string) => {
+          reads.push(url)
+          return '{"hour":50}'
+        },
+        ai: {
+          list: async () => [{ id: 'm', name: 'Stand-in', provider: 'openai', model: 'stand-in', url: 'https://x' }],
+          post: async (_: string, __: string, body: string) => {
+            const system = (JSON.parse(body) as { messages: { content: string }[] }).messages[0]!.content
+            const content = system.startsWith('You write the functions') ? FUNCTIONS : system.startsWith('You write one page') ? PAGE : DATA
+            return { status: 200, text: JSON.stringify({ choices: [{ message: { content } }] }) }
+          },
+        },
+      },
+    })
+  })
+  const reads = () => page.evaluate(() => (window as unknown as { reads: string[] }).reads)
+  const say = async () => {
+    await page.getByLabel('Message').fill('Price my jobs by the hourly rate')
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+  }
+  const question = page.getByRole('region', { name: 'Allow reading from the internet' })
+
+  await page.goto('/build/new')
+  await say()
+  await expect(question).toContainText('example.com/rates.json')
+  await question.getByRole('button', { name: "Don't allow" }).click()
+  await expect(page.getByText('Without that address this can’t be made. Nothing changed.')).toBeVisible()
+  expect(await reads()).toEqual([])
+
+  await say()
+  await question.getByRole('button', { name: 'Allow', exact: true }).click()
+  await expect(page.getByText('1 written, 1 example right')).toBeVisible()
+  await page.getByRole('button', { name: 'app', exact: true }).click()
+  const frame = page.frameLocator('iframe[title="Jobs with prices"]')
+  await expect(frame.getByRole('listitem')).toHaveText(['Lamp €100'])
+  await page.getByRole('button', { name: 'functions', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'Addresses' })).toContainText('The hourly rate, once a day')
+
+  await page.getByRole('button', { name: 'Keep', exact: true }).click()
+  const sheet = page.getByLabel('Keep this app')
+  await expect(sheet.getByRole('checkbox', { name: /The hourly rate: reads/ })).toBeChecked()
+  await sheet.getByRole('button', { name: 'Keep' }).click()
+  await expect(page).toHaveURL(/\/b\//)
+  await expect(frame.getByRole('listitem')).toHaveText(['Lamp €100'])
+  await expect(page.getByRole('region', { name: 'Allow this app' })).toBeHidden()
+  // Kept on the device: the board did not ask the address again.
+  expect(await reads()).toEqual(['https://example.com/rates.json'])
+
+  // Taken back, the function gets nothing.
+  await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('allowed:')).forEach((k) => localStorage.removeItem(k)))
+  await page.waitForTimeout(2000)
+  await page.reload()
+  await expect(frame.getByRole('listitem')).toHaveText(['Lamp no price'])
+  await page.getByRole('region', { name: 'Allow this app' }).getByRole('button', { name: 'Allow', exact: true }).click()
+  await expect(frame.getByRole('listitem')).toHaveText(['Lamp €100'])
+})

@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'wouter'
 import { AppView } from '../../../blocks/pages/app'
 import { Table } from '../../../blocks/parts/basic'
-import { anyApp, withKeys } from '../../../shared/mini-app'
+import type { Doubt } from '../../../blocks/pages/try-functions'
+import { anyApp, withKeys, type ReactApp } from '../../../shared/mini-app'
 import type { BoardData, Item } from '../../../shared/types'
 import { api, ApiError } from '../../api'
 import { Models, swapOn, useModels } from '../../app/models'
@@ -12,11 +13,13 @@ import { ai } from '../../platform/ai'
 import { exportText } from '../../platform/export-file'
 import { Back, Close, Share } from '../../ui/icons'
 import { useIsPhone, useToast } from '../../ui/overlays'
-import { forgetFailures } from '../board/allowed'
+import { answer, every, forgetFailures, mayRead, thingsOf } from '../board/allowed'
 import { ItemPanel } from '../board/item-panel'
-import { useRules } from '../board/use-rules'
+import { Address, useRules } from '../board/use-rules'
+import { readNow, useSources } from '../board/use-sources'
+import { FunctionsTab, type Asked } from './functions-tab'
 import { exchange, forModel, mistake, ratedBy, reviewOf, rewind, transcript, userMessage } from './chat'
-import { ChatMessages, Steps, TwoSteps, type ChatActions } from './chat-messages'
+import { AnswerSteps, ChatMessages, Steps, type ChatActions } from './chat-messages'
 import { changesBetween, KeepSheet } from './keep-sheet'
 import { editRun, endRun, runOf, startRun, useRun, type Typed } from './runs'
 import { turn } from './turn'
@@ -48,6 +51,8 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
   const start = (): Saved => ({
     name: board?.board.name ?? 'New app',
     app: anyApp.safeParse(existing?.definition).data ?? null,
+    // What the person already agreed to for the app on the board.
+    allowed: ((existing?.definition as ReactApp | undefined)?.sources ?? []).map((s) => s.url).filter((url) => mayRead(appId!, url)),
     columns: board?.columns ?? [],
     items: [],
     chat: [],
@@ -57,7 +62,10 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
   const run = useRun(key)
   const { saved, data, preview: shownData, actions: plain, update, forget } = useDraft(key, start, board, run?.data, (change) => editRun(key, change))
   // Nothing is real here, so rules run without asking.
-  const { actions, dialog } = useRules(data, plain, saved.app && saved.app.format !== 1 && saved.app.functions ? [{ id: saved.appId, app: saved.app }] : [], false)
+  const pages = saved.app && saved.app.format !== 1 ? saved.app : undefined
+  const allowed = (url: string) => Boolean(saved.allowed?.includes(url))
+  const sources = useSources(pages?.sources, allowed)
+  const { actions, dialog } = useRules(data, plain, pages?.functions ? [{ id: saved.appId, app: pages, mayRead: allowed }] : [], false)
   // Opening an app to change it gives a rule that was switched off another go.
   useEffect(() => {
     if (appId) forgetFailures(appId)
@@ -69,7 +77,7 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
   /** On a phone, the chat is over the app and its data. */
   const [chatting, setChatting] = useState(true)
   /** The tab the person picked since their last message. */
-  const [picked, setPicked] = useState<'app' | 'data'>()
+  const [picked, setPicked] = useState<'app' | 'data' | 'functions'>()
   const [unseen, setUnseen] = useState(false)
   const [openItem, setOpenItem] = useState<string | null>(null)
   const [keeping, setKeeping] = useState(false)
@@ -104,7 +112,7 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
     endRun(key)
   }, [run])
   const current = data.items.find((i) => i.id === openItem)
-  const input = useRef<HTMLTextAreaElement>(null)
+  const field = useRef<HTMLTextAreaElement>(null)
 
   /** `at` asks again from that message on, replacing it and what came after. */
   const send = (said: string, { at, replyTo, review }: { at?: number; replyTo?: string; review?: Said['review'] } = {}) => {
@@ -126,8 +134,8 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
     setEditing(undefined)
     setReviewing(undefined)
     setPicked(undefined)
-    const table = { app: base.app, columns: base.columns, items: base.items }
-    const before = { app: base.app, columns: base.columns, samples: base.items.filter(fromAnswer) }
+    const table = { app: base.app, columns: base.columns, items: base.items, doubts: base.doubts, allowed: base.allowed }
+    const before = { app: base.app, columns: base.columns, samples: base.items.filter(fromAnswer), doubts: base.doubts }
     const about = { name: base.name, groupId: data.groups[0]!.id, wantSamples: !board && !base.app, onBoard: Boolean(board), lessons }
     const asSent = { columns: JSON.stringify(saved.columns), items: saved.items }
     /** What an answer's table does to the one there was when it was asked for. */
@@ -136,18 +144,22 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
       const has = new Set(next.items.map((i) => i.id))
       return { added: next.items.filter((i) => !had.has(i.id)), gone: asSent.items.filter((i) => fromAnswer(i) && !has.has(i.id)).map((i) => i.id) }
     }
-    void startRun(key, { pending: at === undefined ? undefined : chat, typed }, async ({ step, show, took, steps }) => {
+    void startRun(key, { pending: at === undefined ? undefined : chat, typed }, async ({ step, show, took, steps, allow }) => {
       let written = false
       let columnsAsBefore = false
-      const card: { data?: string; page?: string } = {}
+      const card: { data?: string; functions?: string; page?: string } = {}
       show({ card })
-      const answered = await turn(ai!, table, about, forModel(chat), swapOn(), {
+      const answered = await turn(ai!, table, { ...about, allow, read: readNow }, forModel(chat), swapOn(), {
         step,
         data(draft, words) {
           columnsAsBefore = JSON.stringify(draft.columns) === asSent.columns
           written = true
           card.data = words
           show({ card: { ...card }, data: { columns: draft.columns, ...diff(draft) } })
+        },
+        functions(words) {
+          card.functions = words
+          show({ card: { ...card } })
         },
         page: (words) => show({ card: { ...card, page: words } }),
       })
@@ -158,6 +170,8 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
         return {
           ...s,
           app: draft.app,
+          doubts: draft.doubts,
+          allowed: draft.allowed,
           // Columns the answer left alone keep what was done to them meanwhile.
           columns: columnsAsBefore ? s.columns : (live?.columns ?? draft.columns),
           name: board ? s.name : (draft.app?.name ?? s.name),
@@ -205,14 +219,14 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
       setEditing(undefined)
       setQuote(undefined)
       setReviewing(at)
-      input.current?.focus()
+      field.current?.focus()
     },
     reply: (at) => {
       if (editing !== undefined) setText('')
       setEditing(undefined)
       setReviewing(undefined)
       setQuote(saved.chat[at]!.text)
-      input.current?.focus()
+      field.current?.focus()
     },
     copy: (at) =>
       void Promise.resolve()
@@ -227,7 +241,7 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
       setEditing(at)
       setText(review ? (review.wanted ?? '') : text)
       setQuote(saved.chat[at]!.replyTo)
-      input.current?.focus()
+      field.current?.focus()
     },
     again: (at) => send(saved.chat[at]!.text, { at, replyTo: saved.chat[at]!.replyTo }),
     // Only the words go: the app keeps what they changed.
@@ -257,7 +271,7 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
   const unanswered = !working && !problem && shown.at(-1)?.role === 'user'
 
   const given = saved.items.filter((i) => i.id.startsWith('given-')).length
-  const keep = async (agreed: Set<string>, addItems: boolean) => {
+  const keep = async (agreed: Set<string>, addItems: boolean, off: Set<string>) => {
     const changes = changesBetween(board?.columns ?? [], saved.columns)
     // A rename without a tick keeps the old name.
     const columns = saved.columns.map((c) => {
@@ -280,6 +294,10 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
         removed,
         items: keptItems(after, saved.items, !board, addItems).map(({ id, name, position, values }) => ({ id, name, position, values })),
       })
+      if (definition.format !== 1) {
+        const things = thingsOf(definition)
+        answer(saved.appId, things.filter((t) => !off.has(t.id)), things.filter((t) => off.has(t.id)))
+      }
       forget()
       await client.invalidateQueries({ queryKey: ['boards'] })
       client.removeQueries({ queryKey: ['board', saved.boardId] })
@@ -288,6 +306,29 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
       console.error(error)
       toast({ text: error instanceof ApiError ? `Not kept: ${error.message}` : 'Not kept. Try again.' })
       setBusy(false)
+    }
+  }
+
+  const doubts = saved.doubts ?? []
+  /** Which of two results is right: the example's needs new code, the code's only a new example. */
+  const settle = (doubt: Doubt, pick: 'example' | 'code' | 'neither', said: Asked) => {
+    const { title, input, expected, got } = said
+    if (pick === 'example') {
+      setChatting(true)
+      const wish = `In the function "${title}", the example "${input}" is right: the result must be ${expected}. The code gave ${got}. Fix the code.`
+      if (noModel) setText(wish)
+      else send(wish)
+    } else if (pick === 'neither') {
+      setChatting(true)
+      setText(`In the function "${title}", for "${input}", neither ${expected} nor ${got} is right. It should be `)
+      // The chat may not be on screen yet.
+      setTimeout(() => field.current?.focus())
+    } else {
+      update((s) => {
+        const app = s.app as ReactApp
+        const list = app.functions!.list.map((f) => (f.name === doubt.name ? { ...f, examples: f.examples.map((e, i) => (i === doubt.at ? { ...e, gives: doubt.got } : e)) } : f))
+        return { ...s, app: { ...app, functions: { ...app.functions!, list } }, doubts: s.doubts?.filter((d) => d.name !== doubt.name || d.at !== doubt.at) }
+      })
     }
   }
 
@@ -300,7 +341,7 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
     // Braces matter: newer Chrome's scrollTo returns a promise, which React would call as a cleanup.
     list.current?.scrollTo({ top: list.current.scrollHeight })
     // Reviewing the last answer opens a line that would cover its buttons.
-  }, [shown.length, working, problem, steps.length, run?.card?.page, chatting, noModel, reviewing === shown.length - 1])
+  }, [shown.length, working, problem, steps.length, run?.card?.page, run?.card?.functions, run?.ask, chatting, noModel, reviewing === shown.length - 1])
   const chat = (
     <section aria-label="Chat" className="glass flex min-h-0 flex-1 flex-col p-3 md:w-[360px] md:flex-none">
       <div ref={list} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pb-3">
@@ -327,7 +368,31 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
           )
         )}
         <ChatMessages chat={shown} working={working} on={on} />
-        {working && run?.card && <TwoSteps {...run.card} />}
+        {working && run?.card && !run.ask && <AnswerSteps {...run.card} />}
+        {run?.ask && (
+          <section aria-label="Allow reading from the internet" className="flex w-full flex-col items-start gap-2 rounded-2xl border border-line p-3.5">
+            <p className="font-bold">Let this app read from the internet?</p>
+            {run.ask.sources.map((s) => (
+              <div key={s.url} className="flex w-full flex-col gap-1.5">
+                <p dir="auto">
+                  {s.about}, {every(s.every)}, from
+                </p>
+                <p className="rounded-xl bg-ink/8 px-3 py-2 text-sm">
+                  <Address url={s.url} />
+                </p>
+              </div>
+            ))}
+            <p className="text-sm text-soft">Only reading. Your items are never sent there.</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => run.ask!.answer(true)} className="h-11 rounded-full bg-accent px-5 font-semibold text-on-accent">
+                Allow
+              </button>
+              <button type="button" onClick={() => run.ask!.answer(false)} className="h-11 rounded-full border border-line px-5 font-semibold">
+                Don't allow
+              </button>
+            </div>
+          </section>
+        )}
         <p role="status" className="text-sm text-soft empty:hidden">
           {working ? (steps.at(-1)?.text ?? 'Working…') : unanswered ? 'No answer came. Send it again, or edit it.' : problem}
         </p>
@@ -362,7 +427,7 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
           }}
         >
           <textarea
-            ref={input}
+            ref={field}
             dir="auto"
             rows={1}
             aria-label="Message"
@@ -392,12 +457,13 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
     </section>
   )
   // The table shows by itself while the first page of an app is being written.
-  const view = picked ?? (!saved.app && (run?.data || saved.items.length) ? 'data' : 'app')
+  const view = (picked === 'functions' && !pages?.functions ? undefined : picked) ?? (!saved.app && (run?.data || saved.items.length) ? 'data' : 'app')
+  const named: ('app' | 'data' | 'functions')[] = pages?.functions ? ['app', 'data', 'functions'] : ['app', 'data']
   const seesApp = view === 'app' && !(isPhone && chatting)
   useEffect(() => {
     if (seesApp) setUnseen(false)
   }, [seesApp, unseen])
-  const tabs = (names: ('chat' | 'app' | 'data')[], className: string) => (
+  const tabs = (names: ('chat' | 'app' | 'data' | 'functions')[], className: string) => (
     <div role="group" aria-label="Builder" className={`glass flex flex-none gap-1 p-1 ${className}`}>
       {names.map((t) => {
         const on = isPhone && chatting ? t === 'chat' : t === view
@@ -410,7 +476,7 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
               setChatting(t === 'chat')
               if (t !== 'chat') setPicked(t)
             }}
-            className="h-11 flex-1 rounded-full px-5 text-center font-medium capitalize aria-pressed:bg-ink aria-pressed:text-card"
+            className={`h-11 flex-1 rounded-full ${names.length > 3 ? 'px-2' : 'px-5'} text-center font-medium capitalize aria-pressed:bg-ink aria-pressed:text-card`}
           >
             {t}
             {t === 'app' && isPhone && unseen && !on && <span aria-label="changed" className="ms-1.5 inline-block size-2 rounded-full bg-accent" />}
@@ -429,11 +495,13 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
     <section aria-label="Preview" className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto">
       {!isPhone && (
         <div className="flex flex-none flex-wrap items-center gap-3">
-          {tabs(['app', 'data'], 'w-fit')}
-          <p className="text-sm text-soft">{view === 'data' ? 'What is in your table. The app uses exactly this.' : 'Try anything: nothing is saved until you press Keep.'}</p>
+          {tabs(named, 'w-fit')}
+          <p className="text-sm text-soft">{view === 'data' ? 'What is in your table. The app uses exactly this.' : view === 'functions' ? 'What the app works out by itself. Check the examples.' : 'Try anything: nothing is saved until you press Keep.'}</p>
         </div>
       )}
-      {view === 'data' ? (
+      {view === 'functions' ? (
+        <FunctionsTab app={pages!} columns={data.columns} doubts={doubts} working={working} onSettle={settle} />
+      ) : view === 'data' ? (
         data.items.length || data.columns.length ? (
           <div className="flex-none">
             <Table spec={{ id: 'data', type: 'table', columns: data.columns.map((c) => c.id) }} data={data} items={data.items} actions={actions} onOpen={setOpenItem} />
@@ -442,7 +510,7 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
           <p className="text-soft">Your table shows here.</p>
         )
       ) : saved.app ? (
-        <AppView app={saved.app} appKey={`draft-${saved.appId}`} data={shownData} actions={actions} onOpen={setOpenItem} onProblem={working ? undefined : problemToAI} />
+        <AppView app={saved.app} appKey={`draft-${saved.appId}`} sources={sources} data={shownData} actions={actions} onOpen={setOpenItem} onProblem={working ? undefined : problemToAI} />
       ) : (
         <p className="text-soft">Your app shows here.</p>
       )}
@@ -484,11 +552,27 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
             Discard
           </button>
         )}
-        <button type="button" disabled={!saved.app || working} onClick={() => setKeeping(true)} className="h-11 flex-none rounded-full bg-accent px-5 font-semibold text-on-accent disabled:opacity-40">
+        <button type="button" disabled={!saved.app || working || doubts.length > 0} title={doubts.length ? 'Answer the question on the Functions tab first' : undefined} aria-describedby={doubts.length ? 'keep-waits' : undefined} onClick={() => setKeeping(true)} className="h-11 flex-none rounded-full bg-accent px-5 font-semibold text-on-accent disabled:opacity-40">
           Keep
         </button>
       </header>
-      {isPhone && tabs(['chat', 'app', 'data'], '')}
+      {doubts.length > 0 && !working && (
+        <p id="keep-waits" className="flex-none text-sm text-soft">
+          To keep the app, first answer the question on the{' '}
+          <button
+            type="button"
+            className="min-h-9 font-semibold text-ink underline"
+            onClick={() => {
+              setChatting(false)
+              setPicked('functions')
+            }}
+          >
+            Functions tab
+          </button>
+          .
+        </p>
+      )}
+      {isPhone && tabs(['chat', ...named], '')}
       {isPhone ? (
         chatting ? chat : preview
       ) : (
@@ -499,7 +583,7 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
       )}
       {dialog}
       {current && <ItemPanel key={current.id} data={data} item={current} actions={actions} onClose={() => setOpenItem(null)} onOpen={setOpenItem} />}
-      {keeping && <KeepSheet changes={changesBetween(board?.columns ?? [], saved.columns)} items={given} samples={saved.items.some((i) => i.id.startsWith('sample-'))} busy={busy} newBoard={!board} onKeep={(agreed, addItems) => void keep(agreed, addItems)} onClose={() => setKeeping(false)} />}
+      {keeping && <KeepSheet things={pages ? thingsOf(pages) : []} changes={changesBetween(board?.columns ?? [], saved.columns)} items={given} samples={saved.items.some((i) => i.id.startsWith('sample-'))} busy={busy} newBoard={!board} onKeep={(agreed, addItems, off) => void keep(agreed, addItems, off)} onClose={() => setKeeping(false)} />}
     </main>
   )
 }

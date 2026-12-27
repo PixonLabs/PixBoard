@@ -9,12 +9,40 @@ import type { BoardActions } from '../../../blocks/views/contract'
 import type { AppFunction, ReactApp } from '../../../shared/mini-app'
 import type { BoardData, Item } from '../../../shared/types'
 import { useToast } from '../../ui/overlays'
-import { answer, isAllowed, isOff, ran, ruleThing, toAsk } from './allowed'
+import { answer, every, isAllowed, isOff, ran, ruleThing, toAsk, type Thing } from './allowed'
 import * as to from './changes'
+import { sourcesOf } from './use-sources'
 
 export interface RuledApp {
   id: string
   app: ReactApp
+  /** Whether the person let it read this address. */
+  mayRead(url: string): boolean
+}
+
+/** An address in full, with the host standing out: the person reads it before agreeing. */
+export function Address({ url }: { url: string }) {
+  const { hostname, pathname, search } = new URL(url)
+  return (
+    <span dir="ltr" className="wrap-anywhere">
+      <b>{hostname}</b>
+      {pathname === '/' && !search ? '' : pathname + search}
+    </span>
+  )
+}
+
+export function ThingWords({ thing }: { thing: Thing }) {
+  return (
+    <span dir="auto" className="min-w-0 wrap-anywhere">
+      {thing.source ? (
+        <>
+          {thing.source.about}: reads <Address url={thing.source.url} /> {every(thing.source.every)}
+        </>
+      ) : (
+        thing.label
+      )}
+    </span>
+  )
 }
 
 interface Happened {
@@ -40,7 +68,7 @@ export function useRules<A extends BoardActions>(data: BoardData, actions: A, ap
     [],
   )
 
-  const one = async (appId: string, app: ReactApp, f: AppFunction, { before, after, columns }: Happened) => {
+  const one = async ({ id: appId, app, mayRead }: RuledApp, f: AppFunction, { before, after, columns }: Happened) => {
     try {
       let made = open.current.get(appId)
       if (made?.code !== app.functions!.code) {
@@ -54,7 +82,8 @@ export function useRules<A extends BoardActions>(data: BoardData, actions: A, ap
       // The screen may not have caught up with the change yet: what changed is laid over what it has.
       const item = found && before ? { ...found, values: { ...found.values, ...Object.fromEntries(columns.map((c) => [c, after.values[c]])) } } : (found ?? after)
       const board = { ...d, items: found ? d.items.map((i) => (i === found ? item : i)) : [...d.items, item] }
-      const changes = await runFunction(made.fns, app, await made.js, board, f, { item: item.id, before })
+      const { data: sources } = await sourcesOf(app.sources ?? [], mayRead)
+      const changes = await runFunction(made.fns, app, await made.js, board, f, { item: item.id, before, sources })
       if (ask) ran(appId, f.name, true)
       if (!changes.length) return
       const go = () => now.current.actions.applyChanges(changes, f.title, true)
@@ -70,12 +99,13 @@ export function useRules<A extends BoardActions>(data: BoardData, actions: A, ap
   }
 
   const fire = (happened: Happened[]) => {
-    for (const { id, app } of now.current.apps) {
+    for (const ruled of now.current.apps) {
+      const { id, app } = ruled
       for (const f of app.functions?.list ?? []) {
         if (f.kind !== 'rule' || (ask && (!isAllowed(id, ruleThing(f)) || isOff(id, f.name)))) continue
         for (const h of happened) {
           const hit = f.on?.some((word) => (h.before ? h.columns.includes(app.keys[word]!) : word === 'add'))
-          if (hit) queue.current = queue.current.then(() => one(id, app, f, h))
+          if (hit) queue.current = queue.current.then(() => one(ruled, f, h))
         }
       }
     }
@@ -123,15 +153,14 @@ export function useRules<A extends BoardActions>(data: BoardData, actions: A, ap
 }
 
 /** Shown above an app that wants to do things by itself. */
-export function AllowBox({ appId, app }: { appId: string; app: ReactApp }) {
-  const [, again] = useState(0)
+export function AllowBox({ appId, app, onAnswer }: { appId: string; app: ReactApp; onAnswer(): void }) {
   const [off, setOff] = useState<string[]>([])
   const things = toAsk(appId, app)
   if (!things.length) return null
   const done = (ticked: boolean) => {
     const yes = ticked ? things.filter((t) => !off.includes(t.id)) : []
     answer(appId, yes, things.filter((t) => !yes.includes(t)))
-    again((n) => n + 1)
+    onAnswer()
   }
   return (
     <section aria-label="Allow this app" className="glass flex flex-none flex-col items-start gap-2 p-4">
@@ -139,9 +168,7 @@ export function AllowBox({ appId, app }: { appId: string; app: ReactApp }) {
       {things.map((t) => (
         <label key={t.id} className="flex min-h-11 items-center gap-3">
           <input type="checkbox" className="size-5 flex-none" checked={!off.includes(t.id)} onChange={(e) => setOff((list) => (e.target.checked ? list.filter((x) => x !== t.id) : [...list, t.id]))} />
-          <span dir="auto" className="min-w-0 wrap-anywhere">
-            {t.label}
-          </span>
+          <ThingWords thing={t} />
         </label>
       ))}
       <div className="flex flex-wrap gap-2">

@@ -42,10 +42,54 @@ const plan = (about: string) => [{ id: 'trip', name: 'Trip', about, write: true 
 let wrong = true
 const sent: string[] = []
 
-/** Answers as a model would, in each of the two steps. */
+// An app with a value, a total, an action and a rule. The second example of the price is wrong on purpose: 1 hour is €40.
+const JOB_FUNCTIONS = `export const price = (item: any) => (item.hours === null ? null : { amount: item.hours * 40, currency: 'EUR' })
+export const spent = ({ items }: any) => items.reduce((n: number, i: any) => n + (i.hours ?? 0), 0)
+export const plan = ({ items, today }: any) => items.filter((i: any) => !i.day).map((i: any) => ({ item: i.id, set: { day: today } }))
+export const stamp = ({ item, today }: any) => (item.stage?.id === 'done' ? [{ item: item.id, set: { day: today } }] : [])`
+
+const JOB_PAGE = `import { useBoard, Button, money } from 'pixboard'
+
+export default function Jobs() {
+  const { items, totals, run } = useBoard()
+  return (
+    <div className="flex flex-col gap-2">
+      <p id="hours">Hours: {totals.spent}</p>
+      <ul>
+        {items.map((i) => (
+          <li key={i.id}>{i.name} {money(i.price)} {i.day ? 'planned' : 'no day'}</li>
+        ))}
+      </ul>
+      <Button onClick={() => run('plan')}>Plan</Button>
+    </div>
+  )
+}`
+
+const example = (items: object[], gives: unknown, was?: object) => ({ items, gives, ...(was && { was }) })
+const JOBS = JSON.stringify({
+  say: 'Your jobs are ready.',
+  name: 'Repairs',
+  columns: [
+    { do: 'add', as: 'hours', type: 'number', name: 'Hours' },
+    { do: 'add', as: 'day', type: 'date', name: 'Day' },
+    { do: 'add', as: 'stage', type: 'tag', name: 'Stage', settings: { options: [option('open', 'Open', 0), option('done', 'Done', 3)] } },
+  ],
+  functions: [
+    { name: 'price', title: 'Price', kind: 'value', gives: 'money', about: 'Hours times 40 euros.', examples: [example([{ name: 'A', hours: 3 }], 120), example([{ name: 'B', hours: 1 }], 50)] },
+    { name: 'spent', title: 'All hours', kind: 'total', gives: 'number', about: 'The hours of all jobs.', examples: [example([{ name: 'A', hours: 3 }, { name: 'B', hours: 2 }], 5)] },
+    { name: 'plan', title: 'Plan', kind: 'action', about: 'Gives each job without a day today.', changes: ['day'], examples: [example([{ name: 'A' }], { A: { day: '2027-01-04' } })] },
+    { name: 'stamp', title: 'Fill in the day', kind: 'rule', about: 'When a job is done, its day is today.', changes: ['day'], on: ['stage'], examples: [example([{ name: 'A', stage: 'done' }], { A: { day: '2027-01-04' } }, { stage: 'open' })] },
+  ],
+  items: [{ name: 'Lamp', values: { hours: 2, stage: 'open' } }, { name: 'Radio', values: { hours: 1, stage: 'open' } }],
+  screens: [{ id: 'jobs', name: 'Jobs', about: 'Repair jobs with their price', write: true }],
+})
+
+/** Answers as a model would, in each step. */
 function pretend(messages: { role: string; content: string }[]): string {
   sent.push(messages[0]!.content)
   const last = messages.at(-1)!.content
+  if (messages[0]!.content.startsWith('You write the functions')) return '```ts\n' + JOB_FUNCTIONS + '\n```'
+  if (messages[0]!.content.startsWith('You write one page') && messages[1]!.content.includes('Repair jobs')) return JOB_PAGE
   if (messages[0]!.content.startsWith('You write one page')) {
     if (wrong) {
       wrong = false
@@ -53,6 +97,7 @@ function pretend(messages: { role: string; content: string }[]): string {
     }
     return '```tsx\n' + TRIP(messages[1]!.content.includes('booked first') ? 'Booked first' : 'All plans') + '\n```'
   }
+  if (last.includes('repair jobs') || last.includes('PixBoard ran your functions')) return JOBS
   if (last.includes('booked plans first')) return JSON.stringify({ say: 'Booked plans come first now.', items: [{ name: 'Fado night', values: { cost: { amount: 80, currency: 'EUR' } } }], screens: plan('All plans, booked first') })
   return JSON.stringify({
     say: 'Your trip is ready.',
@@ -215,6 +260,53 @@ test('the builder fills the table, builds the page, and keeps both', async () =>
   await expect(page.frameLocator('iframe[title="All plans, booked first"]').getByRole('listitem')).toHaveCount(4)
   await page.getByRole('button', { name: 'Change this app' }).click()
   await expect(page.getByText('What should change?')).toBeVisible()
+})
+
+test('the builder writes functions, asks which example is right, and the rule works after Keep', async () => {
+  // Saves of the test before end first: leaving during one asks.
+  await page.waitForTimeout(2000)
+  await page.goto('app://pixboard/build/new')
+  await page.getByLabel('Message').fill('My repair jobs')
+  await page.getByLabel('Message').press('Enter')
+  const frame = page.frameLocator('iframe[title="Repair jobs with their price"]')
+  await expect(frame.getByRole('listitem')).toHaveText([/Lamp €80 no day/, /Radio €40 no day/])
+  await expect(frame.locator('#hours')).toHaveText('Hours: 3')
+  await expect(page.getByText('4 written, 1 example to check')).toBeVisible()
+  await frame.getByRole('button', { name: 'Plan' }).click()
+  await expect(frame.getByRole('listitem').filter({ hasText: 'planned' })).toHaveCount(2)
+  await page.getByRole('status').getByRole('button', { name: 'Undo' }).click()
+  await expect(frame.getByRole('listitem').filter({ hasText: 'no day' })).toHaveCount(2)
+
+  const keep = page.getByRole('button', { name: 'Keep', exact: true })
+  await expect(keep).toBeDisabled()
+  await page.getByRole('button', { name: 'Functions tab' }).click()
+  const question = page.getByRole('region', { name: 'Which one is right?' })
+  await expect(question).toContainText('Price, for: Hours 1')
+  await expect(page.getByRole('article', { name: 'Price' })).toContainText('For each item')
+  await expect(page.getByRole('article', { name: 'Fill in the day' })).toContainText('By itself, when Stage changes')
+  await expect(page.getByRole('article', { name: 'All hours' })).toContainText('2 items')
+  await page.getByRole('button', { name: 'Code of Price' }).click()
+  await expect(page.getByLabel('Code of the functions').locator('pre')).toContainText('export const price')
+  await page.getByLabel('Code of the functions').getByRole('button', { name: 'Close' }).click()
+  await question.getByRole('button', { name: '€40' }).click()
+  await expect(question).toBeHidden()
+
+  await keep.click()
+  const sheet = page.getByLabel('Keep this app')
+  await expect(sheet).toContainText('This app may do these by itself:')
+  await expect(sheet.getByRole('checkbox', { name: /Fill in the day/ })).toBeChecked()
+  await sheet.getByRole('button', { name: 'Keep' }).click()
+  await expect(page).toHaveURL(/\/b\//)
+  // Agreed on Keep: nothing is asked, and the rule runs.
+  await expect(page.frameLocator('iframe[title="Repair jobs with their price"]').getByRole('listitem')).toHaveCount(2)
+  await expect(page.getByRole('region', { name: 'Allow this app' })).toBeHidden()
+  await page.getByRole('button', { name: 'Table', exact: true }).click()
+  await expect(page.getByLabel('Day for Lamp')).toHaveValue('')
+  await page.getByRole('button', { name: 'Stage for Lamp: Open' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
+  await expect(page.getByLabel('Day for Lamp')).toHaveValue(/^\d{4}-\d\d-\d\d$/)
+  // Saves end before the next test leaves this page, which would ask otherwise.
+  await page.waitForTimeout(2000)
 })
 
 test("an app's React page reaches nothing, and a loop in one is stopped", async () => {

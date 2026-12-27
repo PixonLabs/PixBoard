@@ -48,3 +48,12 @@ export function isPublic(ip: string): boolean {
   if (g[0] === 0x2001 && (g[1]! < 0x200 || g[1] === 0xdb8)) return false
   return g[0] !== 0x2002 && g[0] !== 0x3ffe && !(g[0] === 0x3fff && g[1]! < 0x1000)
 }
+
+/** What an address answered, as a function gets it: data when it is JSON, else the text. */
+export function sourceData(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return text
+  }
+}

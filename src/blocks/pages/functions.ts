@@ -89,7 +89,8 @@ export function openFunctions(): Functions {
 /** The value functions of an app. An app from a file was not checked: a name a column already has is left out. */
 const valueFunctions = (app: ReactApp) => (app.functions?.list ?? []).filter((f) => f.kind === 'value' && f.gives && !Object.hasOwn(app.keys, f.name))
 
-const columnOf = (f: AppFunction): Column => ({ id: `fn:${f.name}`, type: f.gives!, name: f.title, settings: findColumnType(f.gives!)!.defaultSettings, position: '~' })
+/** A function's result as a column would hold it. */
+export const columnOf = (f: AppFunction): Column => ({ id: `fn:${f.name}`, type: f.gives!, name: f.title, settings: findColumnType(f.gives!)!.defaultSettings, position: '~' })
 
 /** What pages see of the value functions: columns that are not stored, and their names. */
 export const workedColumns = (app: ReactApp) => valueFunctions(app).map(columnOf)
@@ -119,13 +120,15 @@ export interface Values {
   problems: string[]
 }
 
+export type Sources = Record<string, unknown>
+
 /** Works out every value and total of an app. */
-export async function valuesOf(fns: Functions, app: ReactApp, js: string, data: Pick<BoardData, 'columns' | 'items'>, today = day(new Date())): Promise<Values> {
+export async function valuesOf(fns: Functions, app: ReactApp, js: string, data: Pick<BoardData, 'columns' | 'items'>, today = day(new Date()), sources: Sources = {}): Promise<Values> {
   const each = valueFunctions(app)
   const whole = (app.functions?.list ?? []).filter((f) => f.kind === 'total' && f.gives)
   const made: Values = { values: {}, totals: {}, problems: [] }
   if (!each.length && !whole.length) return made
-  const said = await fns.ask({ js, call: 'values', args: { items: itemsOf(app, data), today, sources: {}, values: each.map((f) => f.name), totals: whole.map((f) => f.name) } })
+  const said = await fns.ask({ js, call: 'values', args: { items: itemsOf(app, data), today, sources, values: each.map((f) => f.name), totals: whole.map((f) => f.name) } })
   if (!('values' in said)) throw new Error('error' in said ? said.error : 'No values came back')
   const got = (f: AppFunction, from: { ok?: unknown; error?: string } | undefined) => {
     if (!from) throw new Error('No value came back')
@@ -209,10 +212,10 @@ export function changesOf(app: ReactApp, data: Pick<BoardData, 'columns' | 'item
 }
 
 /** Runs an action, or a rule for one item, and checks what it asks for. */
-export async function runFunction(fns: Functions, app: ReactApp, js: string, data: Pick<BoardData, 'columns' | 'items'>, f: AppFunction, given: { input?: unknown; item?: string; before?: Item | null }): Promise<Change[]> {
+export async function runFunction(fns: Functions, app: ReactApp, js: string, data: Pick<BoardData, 'columns' | 'items'>, f: AppFunction, given: { input?: unknown; item?: string; before?: Item | null; today?: string; sources?: Sources }): Promise<Change[]> {
   const { before } = given
   const was = before && itemsOf(app, { columns: data.columns, items: data.items.map((i) => (i.id === before.id ? before : i)) }).find((i) => i.id === before.id)
-  const said = await fns.ask({ js, call: 'run', args: { name: f.name, kind: f.kind, items: itemsOf(app, data), today: day(new Date()), sources: {}, input: given.input, item: given.item, before: was ?? null } })
+  const said = await fns.ask({ js, call: 'run', args: { name: f.name, kind: f.kind, items: itemsOf(app, data), today: given.today ?? day(new Date()), sources: given.sources ?? {}, input: given.input, item: given.item, before: was ?? null } })
   if ('error' in said) throw new Error(said.error)
   return changesOf(app, data, f, 'ok' in said ? said.ok : null)
 }

@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react'
 import { family, followed } from '../../../blocks/columns/family'
 import { cleanValue, findColumnType, progressColumn } from '../../../blocks/columns/registry'
+import type { Doubt } from '../../../blocks/pages/try-functions'
 import type { Message } from '../../../shared/ai'
 import type { AnyApp } from '../../../shared/mini-app'
 import { positionAfter } from '../../../shared/position'
@@ -30,10 +31,10 @@ export interface Said extends Message {
   lesson?: string
   /** This message reviews an earlier answer as not right. */
   review?: { asked: string; answered: string; changed?: string[]; wanted?: string; lesson?: string }
-  /** What each of the two steps did. Older saved chats do not have it. */
-  card?: { data: string; page: string }
+  /** What each step did. Older saved chats do not have it. */
+  card?: { data: string; functions?: string; page: string }
   /** The draft as it was before this answer, so it can be undone. `samples`: the items answers had added, made up or not. */
-  before?: { app: AnyApp | null; columns: Column[]; samples: Item[] }
+  before?: { app: AnyApp | null; columns: Column[]; samples: Item[]; doubts?: Doubt[] }
 }
 
 export interface Saved {
@@ -46,6 +47,10 @@ export interface Saved {
   /** The ids the board and the app will get. */
   boardId: string
   appId: string
+  /** Examples the code does not agree with, until the person says which is right. */
+  doubts?: Doubt[]
+  /** The addresses agreed to while building. Keep asks again for the board. */
+  allowed?: string[]
 }
 
 /** What the first step did to the table, while the pages are written. The person's edits go in here too. */
