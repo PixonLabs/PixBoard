@@ -78,6 +78,15 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
+### 0.14.2
+- When an AI model is at its limit or busy, the builder asks another one at once instead of waiting.
+- A cut-off or unusable answer is handed to another model, with what was wrong with it.
+- Fewer refused answers: broken JSON is repaired where possible.
+- Losing the network no longer rests your AI models for 5 minutes.
+- Adding a second hierarchy or list no longer replaces the first one.
+- Money takes any currency. A new money column starts with your region's.
+- The date lane "Overdue" is now "Before today".
+
 ### 0.14.1
 - Asking the builder to change a column no longer adds a second copy of it, which left screens empty.
 - "To do, Working, Done" now counts as progress: cards get status squares and "1 of 2 done".
