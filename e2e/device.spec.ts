@@ -62,6 +62,8 @@ test('checks for updates, offers the newer one, and says so when it can\'t', asy
 /** One pretend Google Drive for several devices, and a desktop window that is already able to sign in. */
 function pretendDrive() {
   const files: { id: string; name: string; body: Buffer }[] = []
+  // Ids are never used again, also after a delete.
+  let count = 0
   const boards = () => {
     const file = files.find((f) => f.name === 'pixboard.json.gz')
     return file?.body.length ? gunzipSync(file.body).toString() : ''
@@ -91,12 +93,17 @@ function pretendDrive() {
       const file = files.find((f) => pathname.endsWith(`/files/${f.id}`))
       const answer = (json: unknown) => route.fulfill({ json, headers: { 'access-control-allow-origin': '*' } })
       if (pathname === '/drive/v3/about') return answer({ user: { displayName: 'Dana', emailAddress: 'dana@example.com' } })
+      if (request.method() === 'DELETE') {
+        files.splice(files.indexOf(file!), 1)
+        return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } })
+      }
+      if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'DELETE, PATCH', 'access-control-allow-headers': '*' } })
       if (request.method() === 'PATCH') {
         file!.body = request.postDataBuffer()!
         return answer({})
       }
       if (request.method() === 'POST') {
-        const made = { id: `file-${files.length + 1}`, name: (request.postDataJSON() as { name: string }).name, body: Buffer.alloc(0) }
+        const made = { id: `file-${++count}`, name: (request.postDataJSON() as { name: string }).name, body: Buffer.alloc(0) }
         files.push(made)
         return answer({ id: made.id })
       }
@@ -105,7 +112,11 @@ function pretendDrive() {
     })
     return context.newPage()
   }
-  return { boards, connect }
+  /** A copy no PixBoard can read. */
+  const spoil = () => {
+    files.find((f) => f.name === 'pixboard.json.gz')!.body = Buffer.from('not a saved copy')
+  }
+  return { boards, connect, spoil }
 }
 
 test('keeps the boards in Google Drive, the same on two devices', async ({ browser }) => {
@@ -158,6 +169,15 @@ test('keeps the boards in Google Drive, the same on two devices', async ({ brows
   await expect(first.getByRole('button', { name: 'Cucumbers: To do. Change' })).toBeVisible()
 
   await first.goto('/settings/boards')
+  // An unreadable copy stays until the person asks twice.
+  drive.spoil()
+  await first.getByRole('button', { name: 'Sync now' }).click()
+  await expect(first.getByText(/can't be read/)).toBeVisible()
+  if (process.env.SHOTS) await first.screenshot({ path: `${process.env.SHOTS}/broken.png` })
+  await first.getByRole('button', { name: 'Delete it and save again' }).click()
+  await first.getByRole('button', { name: 'Press again to delete' }).click()
+  await expect(first.getByText(saved)).toBeVisible()
+  expect(drive.boards()).toContain('Cucumbers')
   await first.getByRole('button', { name: 'Sign out' }).click()
   await expect(first.getByRole('radio', { name: /^This device/ })).toBeChecked()
   await first.context().close()

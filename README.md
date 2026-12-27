@@ -78,6 +78,11 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
+### 0.16.0
+- Exporting and importing boards and AI models asks "this device" or "Google Drive" on Linux and Windows.
+- When the copy in Google Drive can't be read, Settings can delete it and save again.
+- Files of the wrong type are hidden when picking a file to import, and a wrong file is refused with a clear message.
+
 ### 0.15.1
 - Kanban columns have a visible background behind their cards, on boards and in mini apps.
 

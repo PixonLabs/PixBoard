@@ -24,7 +24,7 @@ interface Tokens {
   error?: string
 }
 
-export function desktopGoogle({ clientId, clientSecret, openBrowser, fetch, store }: Settings): Google & { pickFile(): Promise<string | null>; saveFile(name: string, text: string): Promise<void> } {
+export function desktopGoogle({ clientId, clientSecret, openBrowser, fetch, store }: Settings): Google & { pickFile(types: string): Promise<string | null>; saveFile(name: string, text: string, type: string): Promise<void> } {
   let cached: { token: string; until: number } | undefined
   let refreshing: Promise<string | null> | undefined
   let cancel: (() => void) | undefined
@@ -133,8 +133,9 @@ export function desktopGoogle({ clientId, clientSecret, openBrowser, fetch, stor
     })
 
   /** Google's own file chooser. PixBoard may read only the file picked, and keeps no key to it. */
-  const pickFile = () =>
-    consent({ scope: PICK_SCOPE, prompt: 'consent', trigger_onepick: 'true' }, 'You can close this tab and go back to PixBoard.', async (answer, grant) => {
+  /** Files of other types than these do not show. */
+  const pickFile = (types: string) =>
+    consent({ scope: PICK_SCOPE, prompt: 'consent', trigger_onepick: 'true', mimetypes: types }, 'You can close this tab and go back to PixBoard.', async (answer, grant) => {
       const id = answer.get('picked_file_ids')?.split(',')[0]
       if (!id) return null
       const { ok, status, tokens } = await ask(grant)
@@ -145,16 +146,16 @@ export function desktopGoogle({ clientId, clientSecret, openBrowser, fetch, stor
     })
 
   /** A new file in the person's Drive. The same narrow scope as picking: PixBoard reaches only files it made or was given. */
-  const saveFile = (name: string, text: string) =>
+  const saveFile = (name: string, text: string, type: string) =>
     consent({ scope: PICK_SCOPE, prompt: 'consent select_account' }, 'Saving to your Drive. You can close this tab and go back to PixBoard.', async (_, grant) => {
       const { ok, status, tokens } = await ask(grant)
       if (!ok) throw new Error(`Google answered ${status} ${tokens.error ?? ''}`)
       const edge = randomBytes(16).toString('hex')
-      const part = (body: string) => `--${edge}\r\ncontent-type: application/json; charset=utf-8\r\n\r\n${body}\r\n`
+      const part = (kind: string, body: string) => `--${edge}\r\ncontent-type: ${kind}; charset=utf-8\r\n\r\n${body}\r\n`
       const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
         method: 'POST',
         headers: { authorization: `Bearer ${tokens.access_token}`, 'content-type': `multipart/related; boundary=${edge}` },
-        body: `${part(JSON.stringify({ name, mimeType: 'application/json' }))}${part(text)}--${edge}--`,
+        body: `${part('application/json', JSON.stringify({ name, mimeType: type }))}${part(type, text)}--${edge}--`,
       })
       if (!res.ok) throw new Error(`Google Drive answered ${res.status}`)
     })

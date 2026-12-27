@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { google } from '../platform/google'
-import { pick, signIn, signOut, sync, useStorage, type Account, type Place } from './sync'
+import { pick, signIn, signOut, startOver, sync, useStorage, type Account, type Place } from './sync'
 
 function GoogleMark() {
   return (
@@ -47,6 +47,19 @@ export function AccountCard({ account, busy, error, onSignIn, onSignOut }: { acc
   )
 }
 
+/** Takes a second press: what is only in that copy goes with it. */
+function StartOver({ onPress }: { onPress(): void }) {
+  const [sure, setSure] = useState(false)
+  return (
+    <>
+      <button type="button" onClick={() => (sure ? onPress() : setSure(true))} className="h-11 self-start rounded-full border border-line px-5 font-semibold">
+        {sure ? 'Press again to delete' : 'Delete it and save again'}
+      </button>
+      <p className="text-sm text-soft">Deletes only PixBoard's unreadable copy in Drive, then saves what is on this device. What was only in that copy is lost.</p>
+    </>
+  )
+}
+
 function Choice({ value, checked, disabled, onPick, title, children }: { value: Place; checked: boolean; disabled?: boolean; onPick(): void; title: string; children: ReactNode }) {
   return (
     <label className="flex cursor-pointer gap-3 rounded-2xl border border-line p-4 has-checked:border-mark has-checked:bg-ink/5 has-disabled:cursor-default has-disabled:opacity-60">
@@ -59,7 +72,7 @@ function Choice({ value, checked, disabled, onPick, title, children }: { value: 
   )
 }
 
-export function StorageCard({ available, place, account, status, busy, onPick, onSync }: { available: boolean; place: Place; account: Account | null; status: string; busy: boolean; onPick(place: Place): void; onSync(): void }) {
+export function StorageCard({ available, place, account, status, busy, broken, onPick, onSync, onStartOver }: { available: boolean; place: Place; account: Account | null; status: string; busy: boolean; broken?: boolean; onPick(place: Place): void; onSync(): void; onStartOver(): void }) {
   return (
     <>
       <div role="radiogroup" aria-labelledby="storage" className="flex flex-col gap-3">
@@ -82,13 +95,14 @@ export function StorageCard({ available, place, account, status, busy, onPick, o
           </button>
         </div>
       )}
+      {place === 'drive' && broken && !busy && <StartOver onPress={onStartOver} />}
     </>
   )
 }
 
 /** The two sections of Settings in the installed apps. `card` is how Settings draws a section. */
 export function Storage({ card }: { card: string }) {
-  const { place, account, status, needsSignIn, signingIn, syncing, error } = useStorage()
+  const { place, account, status, needsSignIn, signingIn, syncing, error, broken } = useStorage()
   return (
     <>
       {google && (
@@ -103,7 +117,7 @@ export function Storage({ card }: { card: string }) {
         <h2 id="storage" className="text-[19px] font-semibold">
           Where boards are saved
         </h2>
-        <StorageCard available={Boolean(google)} place={google ? place : 'device'} account={account} status={status} busy={syncing} onPick={(next) => void pick(next)} onSync={() => void sync()} />
+        <StorageCard available={Boolean(google)} place={google ? place : 'device'} account={account} status={status} busy={syncing} broken={broken} onStartOver={startOver} onPick={(next) => void pick(next)} onSync={() => void sync()} />
       </section>
     </>
   )

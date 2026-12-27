@@ -45,6 +45,12 @@ export function drive(token: (refused?: string) => Promise<string | null>, name 
   }
 
   return {
+    /** Deletes the copy for good. Only ever one of PixBoard's own, in its hidden folder. */
+    async remove(): Promise<void> {
+      const id = await find()
+      if (id) await request(`/drive/v3/files/${id}`, { method: 'DELETE' })
+    },
+
     /** Null when there is nothing there yet. */
     async read(): Promise<string | null> {
       const id = await find()

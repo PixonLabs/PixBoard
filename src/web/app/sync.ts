@@ -2,7 +2,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { useEffect, useSyncExternalStore } from 'react'
 import { api, ApiError } from '../api'
-import { syncModels } from '../../shared/model-sync'
+import { BadModels, syncModels } from '../../shared/model-sync'
 import { ai, modelTimes, onModelsChanged } from '../platform/ai'
 import { drive, MODELS, SignInNeeded, Unreadable, whoIs } from '../platform/drive'
 import { google } from '../platform/google'
@@ -21,6 +21,8 @@ interface State {
   signingIn: boolean
   syncing: boolean
   error?: string
+  /** A copy in Drive can't be read, so saving is stuck until it is deleted. */
+  broken?: boolean
 }
 
 const KEY = 'storage'
@@ -47,6 +49,11 @@ let client: QueryClient | undefined
 let tellSignedOut = () => {}
 let again = false
 let stale = false
+/** The person asked to delete what can't be read. */
+let replace = false
+
+/** Never a copy from a newer PixBoard: that one has another message, and is kept. */
+const cantUse = (error: unknown) => error instanceof Unreadable || error instanceof BadModels || (error as Error).message === new Unreadable().message
 
 /** Shows what a merge brought, but never over edits that are still being saved. */
 function refresh() {
@@ -77,24 +84,54 @@ async function once() {
   try {
     const token = (refused?: string) => google!.token(account.email, refused)
     const files = drive(token)
-    const theirs = await files.read()
-    if (!stillOn()) return
-    if (theirs !== null && (await api.merge(theirs)).changed) refresh()
+    /** False when a copy was deleted, so the sync starts over: another one may be behind it. */
+    const usable = async (file: { remove(): Promise<void> }, take: () => Promise<void>) => {
+      try {
+        await take()
+        return true
+      } catch (error) {
+        if (!replace || !cantUse(error) || !stillOn()) throw error
+        await file.remove()
+        again = true
+        return false
+      }
+    }
+    let theirs: string | null = null
+    const read = await usable(files, async () => {
+      theirs = await files.read()
+      if (stillOn() && theirs !== null && (await api.merge(theirs)).changed) refresh()
+    })
+    if (!read || !stillOn()) return
     const mine = await api.snapshot()
     if (!stillOn()) return
     if (mine !== theirs) await files.write(mine)
-    if (ai && stillOn() && (await syncModels(ai, drive(token, MODELS), modelTimes))) void client?.invalidateQueries({ queryKey: ['models'] })
-    set({ status: `Saved to Google Drive at ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`, needsSignIn: false })
+    if (ai && stillOn()) {
+      const models = drive(token, MODELS)
+      const done = await usable(models, async () => {
+        if (await syncModels(ai!, models, modelTimes)) void client?.invalidateQueries({ queryKey: ['models'] })
+      })
+      if (!done) return
+    }
+    replace = false
+    set({ broken: false, status: `Saved to Google Drive at ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`, needsSignIn: false })
   } catch (error) {
+    replace = false
     if (!stillOn()) return
     console.error(error)
+    set({ broken: cantUse(error) })
     if (error instanceof SignInNeeded) {
       if (!state.needsSignIn) tellSignedOut()
       set({ status: 'Google needs you to sign in again.', needsSignIn: true })
     } else {
-      set({ status: error instanceof ApiError || error instanceof Unreadable ? error.message : 'Not saved to Google Drive yet. PixBoard will try again.' })
+      set({ status: error instanceof ApiError || cantUse(error) ? (error as Error).message : 'Not saved to Google Drive yet. PixBoard will try again.' })
     }
   }
+}
+
+/** Deletes the Drive copy that can't be read and saves this device's in its place. */
+export function startOver() {
+  replace = true
+  void sync()
 }
 
 let attempt = 0

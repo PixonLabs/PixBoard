@@ -96,16 +96,17 @@ it('forgets the account when signing out, and a second sign-in cancels the first
 it('reads the one file the person picks in Drive, and keeps no key from it', async () => {
   const t = setup({ picked: '&picked_file_ids=abc' })
   // The same stand-in answers the token and the download.
-  expect(await t.google.pickFile()).toContain('access_token')
+  expect(await t.google.pickFile('application/json')).toContain('access_token')
   const url = t.opened().searchParams
   expect([url.get('scope'), url.get('trigger_onepick'), url.get('access_type')]).toEqual(['https://www.googleapis.com/auth/drive.file', 'true', null])
   expect(t.key()).toBeNull()
-  expect(await setup().google.pickFile()).toBeNull()
+  expect(url.get('mimetypes')).toBe('application/json')
+  expect(await setup().google.pickFile('application/json')).toBeNull()
 })
 
 it('puts an exported file in Drive with the same narrow scope', async () => {
   const t = setup()
-  await t.google.saveFile('Shop.pixboard.json', '{"pixboard":1}')
+  await t.google.saveFile('Shop.pixboard.json', '{"pixboard":1}', 'application/json')
   expect(t.opened().searchParams.get('scope')).toBe('https://www.googleapis.com/auth/drive.file')
   expect(t.key()).toBeNull()
 })

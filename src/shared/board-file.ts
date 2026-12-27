@@ -23,6 +23,19 @@ export type BoardFile = z.infer<typeof boardFile>
 
 export const BOARD_FILE_SIZE = 5 * 1024 * 1024
 
+/** Refused here, before anything is sent, so a wrong file gets plain words. */
+export function readBoardFile(text: string): BoardFile {
+  let data: unknown
+  try {
+    data = JSON.parse(text)
+  } catch {
+    data = undefined
+  }
+  const read = boardFile.safeParse(data)
+  if (!read.success) throw new Error('This file is not a PixBoard board. Nothing was changed.')
+  return read.data
+}
+
 export function writeBoardFile({ board, columns, groups, items, apps }: BoardData): string {
   const has = new Set(columns.map((c) => c.id))
   return JSON.stringify(

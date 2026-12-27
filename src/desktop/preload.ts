@@ -29,7 +29,7 @@ contextBridge.exposeInMainWorld('pixboardDesktop', {
   windowButtons: (dark) => ipcRenderer.send('window:buttons', dark),
   stopFrames: () => ipcRenderer.invoke('frames:stop'),
   google: __GOOGLE_CLIENT_ID__ ? google : undefined,
-  pickDriveFile: __GOOGLE_CLIENT_ID__ ? () => ipcRenderer.invoke('google:pickFile') : undefined,
-  saveDriveFile: __GOOGLE_CLIENT_ID__ ? (name, text) => ipcRenderer.invoke('google:saveFile', name, text) : undefined,
+  pickDriveFile: __GOOGLE_CLIENT_ID__ ? (types) => ipcRenderer.invoke('google:pickFile', types) : undefined,
+  saveDriveFile: __GOOGLE_CLIENT_ID__ ? (name, text, type) => ipcRenderer.invoke('google:saveFile', name, text, type) : undefined,
   ai,
 } satisfies DesktopBridge)

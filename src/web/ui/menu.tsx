@@ -8,6 +8,8 @@ export interface MenuAction {
   run?(): void
   /** Asks in the menu for new text. */
   rename?: { value: string; max?: number; save(text: string): unknown }
+  /** Shown in place of the menu, to pick one. */
+  choices?: { label: string; run(): void }[]
   /** Takes a second press, with these words. */
   sure?: string
   disabled?: boolean
@@ -65,14 +67,14 @@ export function MenuProvider({ children }: { children: ReactNode }) {
               </button>
             </form>
           ) : (
-            menu.actions.map((a) => (
+            (chosen?.choices ?? menu.actions).map((a: MenuAction) => (
               <button
                 key={a.label}
                 type="button"
                 disabled={a.disabled}
                 className={row}
                 onClick={() => {
-                  if (a.rename || (a.sure && chosen !== a)) return setChosen(a)
+                  if (a.rename || a.choices || (a.sure && chosen !== a)) return setChosen(a)
                   close()
                   a.run?.()
                 }}
