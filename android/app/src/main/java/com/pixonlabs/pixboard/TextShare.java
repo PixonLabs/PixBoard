@@ -21,7 +21,7 @@ public class TextShare extends Plugin {
     public void save(PluginCall call) {
         Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
-            .setType("text/markdown")
+            .setType(call.getString("type", "text/markdown"))
             .putExtra(Intent.EXTRA_TITLE, call.getString("name", ""));
         try {
             startActivityForResult(call, create, "saved");

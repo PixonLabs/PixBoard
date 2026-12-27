@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { HTTPException } from 'hono/http-exception'
 import { createBoard, createColumn, createGroup, updateBoard, updateColumn, updateGroup } from '../../../shared/api'
+import { boardFile } from '../../../shared/board-file'
 import { notFound, readBody, type Env } from '../../platform/http'
 import type { Boards } from './service'
 
@@ -15,6 +16,13 @@ export const boardAccess = (boards: Boards) =>
   })
 
 const json = (text: string) => new Response(text, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
+
+/** Its own address: everything under /boards/ asks for a board that exists. */
+export function importRoutes(boards: Boards) {
+  const app = new Hono<Env>()
+  app.post('/', async (c) => json(await boards.importFile(c.get('userId'), await readBody(c, boardFile))))
+  return app
+}
 
 export function boardRoutes(boards: Boards) {
   const app = new Hono<Env>()

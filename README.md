@@ -78,6 +78,9 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
+### Unreleased
+- Export a board to a file from its menu, and import it from the New board screen.
+
 ### 0.14.2
 - When an AI model is at its limit or busy, the builder asks another one at once instead of waiting.
 - A cut-off or unusable answer is handed to another model, with what was wrong with it.

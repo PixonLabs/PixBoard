@@ -1,12 +1,14 @@
 import { and, count, eq, isNull, sql } from 'drizzle-orm'
 import type { BoardSummary, Column } from '../../../shared/types'
 import { rows, type Db } from '../../platform/db'
-import { boards, columns, groups, items } from '../../platform/schema'
+import { boards, columns, groups, items, miniApps } from '../../platform/schema'
 
 export interface NewBoard {
   board: { id: string; workspaceId: string; name: string; view: string }
   columns: Column[]
   groups: { id: string; name: string; position: string }[]
+  items?: { id: string; groupId: string; name: string; notes: string; position: string; values: Record<string, unknown> }[]
+  apps?: { id: string; name: string; definition: unknown }[]
 }
 
 export const boardsRepo = (db: Db) => ({
@@ -84,6 +86,9 @@ export const boardsRepo = (db: Db) => ({
       if (!made.length) return false
       if (input.columns.length) await tx.insert(columns).values(input.columns.map((c) => ({ ...c, boardId })))
       if (input.groups.length) await tx.insert(groups).values(input.groups.map((g) => ({ ...g, boardId })))
+      // In pieces: one statement takes only so many values.
+      for (let at = 0; at < (input.items?.length ?? 0); at += 500) await tx.insert(items).values(input.items!.slice(at, at + 500).map((i) => ({ ...i, boardId })))
+      if (input.apps?.length) await tx.insert(miniApps).values(input.apps.map((a) => ({ ...a, boardId })))
       return true
     })
   },

@@ -33,6 +33,8 @@ export const api = {
   config: () => call<AppConfig>('GET', '/config'),
   boards: () => call<BoardSummary[]>('GET', '/boards'),
   createBoard: (body: CreateBoard) => call<BoardData>('POST', '/boards', body),
+  /** The text of a board file. */
+  importBoard: async (file: string) => (await (await request('POST', '/import', file)).json()) as BoardData,
   board: (id: string) => call<BoardData>('GET', `/boards/${id}`),
   keepApp: (body: KeepApp) => call('POST', '/apps', body),
   updateApp: (id: string, body: UpdateApp) => call('PATCH', `/apps/${id}`, body),

@@ -1,8 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useRef } from 'react'
 import { Link, useLocation } from 'wouter'
 import { templates } from '../../blocks/templates/registry'
-import type { BoardSummary, Progress } from '../../shared/types'
+import { BOARD_FILE_SIZE } from '../../shared/board-file'
+import type { BoardData, BoardSummary, Progress } from '../../shared/types'
 import { api } from '../api'
+import { onAndroid } from '../platform/export-file'
 import { ai } from '../platform/ai'
 import { summarize } from '../features/board/changes'
 import { Back } from '../ui/icons'
@@ -24,14 +27,24 @@ export function NewBoard() {
   const client = useQueryClient()
   const toast = useToast()
   const [, go] = useLocation()
+  const chooser = useRef<HTMLInputElement>(null)
+  const opened = (data: BoardData) => {
+    client.setQueryData(['board', data.board.id], data)
+    client.setQueryData<BoardSummary[]>(['boards'], (list) => list && [...list, summarize(data)])
+    // Going back from the new board leads home, not to this screen.
+    go(`/b/${data.board.id}`, { replace: true })
+  }
+  const bring = useMutation({
+    mutationFn: async (file: File) => {
+      if (file.size > BOARD_FILE_SIZE) throw new Error('This file is too big for a board.')
+      return api.importBoard(await file.text())
+    },
+    onSuccess: opened,
+    onError: (error) => toast({ text: `The board was not imported. ${error.message}` }),
+  })
   const create = useMutation({
     mutationFn: (template: string) => api.createBoard({ id: crypto.randomUUID(), template }),
-    onSuccess: (data) => {
-      client.setQueryData(['board', data.board.id], data)
-      client.setQueryData<BoardSummary[]>(['boards'], (list) => list && [...list, summarize(data)])
-      // Going back from the new board leads home, not to this screen.
-      go(`/b/${data.board.id}`, { replace: true })
-    },
+    onSuccess: opened,
     onError: () => toast({ text: 'The board was not created. Check your connection and try again.' }),
   })
   return (
@@ -75,6 +88,22 @@ export function NewBoard() {
           </button>
         ))}
       </div>
+      <input
+        ref={chooser}
+        type="file"
+        aria-label="Board file"
+        // Android greys out files when a type is asked for.
+        accept={onAndroid ? undefined : '.json,application/json'}
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (file) bring.mutate(file)
+        }}
+      />
+      <button type="button" disabled={bring.isPending} onClick={() => chooser.current!.click()} className="h-12 flex-none rounded-full border border-line px-5 font-semibold">
+        Import a board from a file
+      </button>
     </main>
   )
 }

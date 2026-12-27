@@ -2,15 +2,22 @@ import { findColumnType, progressTypes } from '../../../blocks/columns/registry'
 import { templates } from '../../../blocks/templates/registry'
 import { LIMITS, type CreateBoard, type CreateColumn, type CreateGroup, type UpdateBoard, type UpdateColumn } from '../../../shared/api'
 import { firstPositions } from '../../../shared/position'
+import type { BoardFile } from '../../../shared/board-file'
 import type { Db } from '../../platform/db'
 import { badRequest, notFound } from '../../platform/http'
 import type { Role, Workspaces } from '../workspaces/index'
+import { boardRows } from './import'
 import { boardsRepo } from './repo'
 
 const removedAt = (removed: boolean | undefined) => (removed === undefined ? {} : { removedAt: removed ? new Date() : null })
 
 export function boardsService(db: Db, workspaces: Workspaces) {
   const repo = boardsRepo(db)
+  async function roomFor(userId: string): Promise<string> {
+    const workspaceId = await workspaces.personal(userId)
+    if ((await repo.countIn(workspaceId)) >= LIMITS.boardsPerWorkspace) throw badRequest(`A workspace holds up to ${LIMITS.boardsPerWorkspace} boards`)
+    return workspaceId
+  }
   return {
     async roleOn(userId: string, boardId: string): Promise<Role | undefined> {
       const workspaceId = await repo.workspaceOf(boardId)
@@ -28,8 +35,7 @@ export function boardsService(db: Db, workspaces: Workspaces) {
     async create(userId: string, input: CreateBoard): Promise<string> {
       const template = templates.find((t) => t.id === input.template)
       if (!template) throw badRequest('There is no such template')
-      const workspaceId = await workspaces.personal(userId)
-      if ((await repo.countIn(workspaceId)) >= LIMITS.boardsPerWorkspace) throw badRequest(`A workspace holds up to ${LIMITS.boardsPerWorkspace} boards`)
+      const workspaceId = await roomFor(userId)
       const columnAt = firstPositions(template.columns.length)
       const groupAt = firstPositions(template.groups.length)
       const made = await repo.create({
@@ -45,6 +51,14 @@ export function boardsService(db: Db, workspaces: Workspaces) {
       })
       if (!made) throw badRequest('This id is taken')
       return (await repo.loadJson(input.id))!
+    },
+
+    /** A board from a file, as a new one. */
+    async importFile(userId: string, file: BoardFile): Promise<string> {
+      const { name, view, ...rows } = boardRows(file)
+      const id = crypto.randomUUID()
+      await repo.create({ board: { id, workspaceId: await roomFor(userId), name, view }, ...rows })
+      return (await repo.loadJson(id))!
     },
 
     async update(boardId: string, { removed, ...change }: UpdateBoard) {
