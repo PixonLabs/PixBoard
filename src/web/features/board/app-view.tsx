@@ -1,9 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useLocation } from 'wouter'
-import { MiniAppView } from '../../../blocks/parts/mini-app'
+import { AppView as Screens } from '../../../blocks/pages/app'
 import { TrashPanel } from '../../../blocks/parts/trash'
-import { miniApp, type SavedApp } from '../../../shared/mini-app'
+import { anyApp, type SavedApp } from '../../../shared/mini-app'
 import type { BoardData } from '../../../shared/types'
 import { api } from '../../api'
 import { ai } from '../../platform/ai'
@@ -19,7 +19,9 @@ export function AppView({ saved, data, actions, onOpen }: { saved: SavedApp; dat
   const toast = useToast()
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const [trash, setTrash] = useState(false)
-  const app = miniApp.safeParse(saved.definition).data
+  const app = anyApp.safeParse(saved.definition).data
+  // Pages fill what is left of the screen and scroll inside their frame. The builder can't change them yet.
+  const paged = app?.format === 2
   const change = async (body: { name?: string; removed?: boolean }) => {
     try {
       await api.updateApp(saved.id, body)
@@ -31,7 +33,7 @@ export function AppView({ saved, data, actions, onOpen }: { saved: SavedApp; dat
     }
   }
   return (
-    <div className="flex flex-col gap-3">
+    <div className={`flex flex-col gap-3 ${paged ? 'min-h-0 flex-1' : ''}`}>
       <div className="flex items-center gap-2">
         <h2 dir="auto" className="min-w-0 flex-1 truncate text-[22px] font-bold">
           {saved.name}
@@ -76,8 +78,8 @@ export function AppView({ saved, data, actions, onOpen }: { saved: SavedApp; dat
         </Popover>
       )}
       {trash && <TrashPanel actions={actions} onClose={() => setTrash(false)} />}
-      {app ? <MiniAppView app={app} data={data} actions={actions} onOpen={onOpen} /> : <p>Update PixBoard to open this app.</p>}
-      {ai && (
+      {app ? <Screens app={app} appKey={saved.id} data={data} actions={actions} onOpen={onOpen} /> : <p>Update PixBoard to open this app.</p>}
+      {ai && !paged && (
         <button type="button" aria-label="Change this app" onClick={() => go(`/build/${data.board.id}/${saved.id}`)} className="fixed end-4 bottom-24 z-20 rounded-full shadow-[0_8px_24px_rgb(0_0_0/0.35)] md:bottom-6">
           <AppBadge size={56} />
         </button>

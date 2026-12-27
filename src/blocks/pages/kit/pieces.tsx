@@ -1,0 +1,143 @@
+// The parts of src/blocks/parts as a page uses them: by the names of its columns, on its own list of items.
+import { useEffect, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode } from 'react'
+import type { Measure, Part, PartOf } from '../../../shared/mini-app'
+import type { Column } from '../../../shared/types'
+import { Panel } from '../../../web/ui/overlays'
+import { cellText } from '../../columns/registry'
+import { Add, BigNumber, Progress as ProgressPart, Search as SearchPart, Switcher, Table as TablePart } from '../../parts/basic'
+import { Calendar as CalendarPart } from '../../parts/calendar'
+import { Chart as ChartPart } from '../../parts/chart'
+import type { Screen } from '../../parts/contract'
+import { adding, day as dayOf, partItems, plain } from '../../parts/data'
+import { Cards as CardsPart, List as ListPart } from '../../parts/lanes'
+import { Filters as FiltersPart, ShowHide as ShowHidePart } from '../../parts/narrowing'
+import { actions, columnId, data, filterable, open, pageData, screen, toColumns, type View } from './board'
+
+interface Common {
+  /** The page's own items to show. Left out: what the view left, or all of them. */
+  items?: { id: string }[]
+  view?: View
+  /** The id of a type of the level column. */
+  only?: string
+}
+
+const nothing = () => {}
+
+/** What a part gets from the app around it, here from the page. */
+function useScreen({ items, view, only }: Common, nested?: boolean, target?: Part): Screen {
+  const now = data.use()
+  const all = now.items
+  const given = items ?? view?.items
+  const ids = given && new Set(given.map((i) => i.id))
+  // The page's own order stays.
+  const byId = new Map(all.map((i) => [i.id, i]))
+  const base = ids ? [...ids].flatMap((id) => byId.get(id) ?? []) : all
+  return {
+    data: pageData(now).board,
+    items: partItems({ only, children: nested }, now.columns, all, base),
+    actions: adding(actions, now.columns, all, view?.filters ?? {}),
+    onOpen: open,
+    onScreen: screen,
+    query: view?.query ?? '',
+    setQuery: view?.setQuery ?? nothing,
+    groupBy: view?.groupBy ?? {},
+    setGroupBy: view?.setGroupBy ?? nothing,
+    filters: view?.filters ?? {},
+    setFilters: view?.setFilters ?? nothing,
+    hidden: view?.hidden ?? {},
+    setHidden: view?.setHidden ?? nothing,
+    part: () => target,
+  }
+}
+
+const maybe = (key: string | undefined) => (key === undefined ? undefined : columnId(key))
+
+type Lanes = Common & { id?: string; fields?: string[]; drag?: boolean; nested?: boolean }
+
+export function Cards({ id = 'cards', groupBy, fields = [], drag, nested, total, ...props }: Lanes & { groupBy: string; total?: { measure: Measure; column?: string } }) {
+  const spec: PartOf<'cards'> = { id, type: 'cards', groupBy: columnId(groupBy), fields: fields.map(columnId), drag, children: nested, only: props.only, total: total && { measure: total.measure, column: maybe(total.column) } }
+  return <CardsPart {...useScreen(props, nested)} spec={spec} />
+}
+
+export function List({ id = 'list', groupBy, fields = [], drag, nested, ...props }: Lanes & { groupBy?: string }) {
+  const spec: PartOf<'list'> = { id, type: 'list', groupBy: maybe(groupBy), fields: fields.map(columnId), drag, children: nested, only: props.only }
+  return <ListPart {...useScreen(props, nested)} spec={spec} />
+}
+
+export function Table({ columns, ...props }: Common & { columns: string[] }) {
+  return <TablePart {...useScreen(props)} spec={{ id: 'table', type: 'table', columns: columns.map(columnId) }} />
+}
+
+export function Calendar({ date, colorBy, ...props }: Common & { date: string; colorBy?: string }) {
+  return <CalendarPart {...useScreen(props)} spec={{ id: 'calendar', type: 'calendar', date: columnId(date), colorBy: maybe(colorBy), only: props.only }} />
+}
+
+type Counted = Common & { measure?: Measure; column?: string; times?: string }
+
+export function Chart({ kind = 'bar', groupBy, measure = 'count', column, times, ...props }: Counted & { kind?: 'bar' | 'line' | 'ring'; groupBy: string }) {
+  return <ChartPart {...useScreen(props)} spec={{ id: 'chart', type: 'chart', kind, groupBy: columnId(groupBy), measure, column: maybe(column), times: maybe(times), only: props.only }} />
+}
+
+export function Stat({ label, measure = 'count', column, times, ...props }: Counted & { label: string }) {
+  return <BigNumber {...useScreen(props)} spec={{ id: 'stat', type: 'number', label, measure, column: maybe(column), times: maybe(times), only: props.only }} />
+}
+
+export function Progress(props: Common) {
+  return <ProgressPart {...useScreen(props)} spec={{ id: 'progress', type: 'progress', only: props.only }} />
+}
+
+export function AddItem({ label, values }: { label?: string; values?: Record<string, unknown> }) {
+  const set = values && (Object.fromEntries(Object.entries(toColumns(values)).filter(([, v]) => v !== null)) as PartOf<'add'>['values'])
+  return <Add {...useScreen({})} spec={{ id: 'add', type: 'add', label, values: set }} />
+}
+
+export function Search({ view }: { view: View }) {
+  return <SearchPart {...useScreen({ view })} spec={{ id: 'search', type: 'search' }} />
+}
+
+export function Filters({ view, columns }: { view: View; columns: string[] }) {
+  const ids = columns.map(columnId)
+  const list = ids.join()
+  useEffect(() => {
+    const own = list.split(',')
+    filterable.set([...filterable.get(), own])
+    return () => filterable.set(filterable.get().filter((l) => l !== own))
+  }, [list])
+  return <FiltersPart {...useScreen({ view })} spec={{ id: 'filters', type: 'filters', columns: ids }} />
+}
+
+/** `for` is the id of a Cards or List on the page. */
+export function ShowHide({ view, for: target = 'cards', groupBy, fields = [], only }: { view: View; for?: string; groupBy?: string; fields?: string[]; only?: string }) {
+  const part: Part = { id: target, type: 'list', groupBy: maybe(groupBy), fields: fields.map(columnId), only }
+  return <ShowHidePart {...useScreen({ view }, false, part)} spec={{ id: 'show-hide', type: 'show-hide', for: target }} />
+}
+
+export function GroupBy({ view, for: target = 'cards', choices, now }: { view: View; for?: string; choices: string[]; now?: string }) {
+  const part: Part = { id: target, type: 'list', groupBy: maybe(now) }
+  return <Switcher {...useScreen({ view }, false, part)} spec={{ id: 'group-by', type: 'switcher', for: target, choices: choices.map(columnId) }} />
+}
+
+export function Button({ quiet, className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { quiet?: boolean }) {
+  return <button type="button" {...props} className={`flex h-11 flex-none items-center justify-center gap-2 rounded-full px-5 font-semibold ${quiet ? 'border border-line' : 'bg-accent text-on-accent'} ${className}`} />
+}
+
+export function Pane({ className = '', ...props }: HTMLAttributes<HTMLDivElement>) {
+  return <div {...props} className={`glass p-4 ${className}`} />
+}
+
+export function Dialog({ label, head, onClose, children }: { label: string; head?: ReactNode; onClose(): void; children: ReactNode }) {
+  return (
+    <Panel label={label} onClose={onClose} head={head ?? <h2 className="text-xl font-semibold">{label}</h2>}>
+      {children}
+    </Panel>
+  )
+}
+
+/** An amount of money, or a plain number, as text. */
+export function money(value: { amount: number; currency: string } | number | null | undefined): string {
+  if (value === null || value === undefined) return ''
+  return typeof value === 'number' ? plain(value) : cellText({ type: 'money', settings: {} } as Column, value)
+}
+
+/** A day as YYYY-MM-DD, some days from today. */
+export const day = (offset = 0) => dayOf(new Date(), offset)

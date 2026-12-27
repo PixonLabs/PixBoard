@@ -13,6 +13,8 @@ export interface ColumnLogic<Value = any, Settings = any> {
   compare(a: Value, b: Value, settings: Settings): number
   toText(value: Value, settings: Settings): string
   fromText(text: string, settings: Settings): Value | null
+  /** A made-up value to try a page with. Null where there is nothing to pick from. */
+  sample(settings: Settings, n: number): Value | null
   /** Only for types that say how far along an item is. The highest rank on a board colors its squares. */
   progress?: {
     rank: number

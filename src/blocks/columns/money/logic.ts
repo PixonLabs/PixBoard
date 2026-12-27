@@ -45,6 +45,7 @@ export const money: ColumnLogic<Money, MoneySettings> = {
   value: () => value,
   compare: (a, b) => a.currency.localeCompare(b.currency) || a.amount - b.amount,
   toText: (v) => formatMoney(v.amount, v.currency),
+  sample: (s, n) => ({ amount: (n + 1) * 25, currency: s.currency ?? localCurrency() }),
   fromText: (t, s) => {
     const text = t.trim().replaceAll(',', '')
     const digits = /(\d+(\.\d*)?|\.\d+)/.exec(text)?.[0]

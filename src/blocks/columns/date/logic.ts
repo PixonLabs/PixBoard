@@ -14,5 +14,6 @@ export const date: ColumnLogic<string, object> = {
   value: () => day,
   compare: (a, b) => (a < b ? -1 : a > b ? 1 : 0),
   toText: (v) => format.format(new Date(`${v}T00:00:00Z`)).replace(',', ''),
+  sample: (_, n) => new Date(Date.now() + (n - 1) * 86_400_000).toISOString().slice(0, 10),
   fromText: (t) => day.safeParse(t.trim()).data ?? null,
 }

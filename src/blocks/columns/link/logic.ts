@@ -12,5 +12,6 @@ export const link: ColumnLogic<string, object> = {
   value: () => address,
   compare: (a, b) => a.localeCompare(b),
   toText: (v) => v,
+  sample: (_, n) => `https://example.com/${n + 1}`,
   fromText: (t) => address.safeParse(/^https?:\/\//i.test(t.trim()) ? t.trim().replace(/^http:/i, 'https:') : `https://${t.trim()}`).data ?? null,
 }

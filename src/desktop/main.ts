@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, ipcMain, net, protocol, safeStorage, session, shell } from 'electron'
 import { autoUpdater } from 'electron-updater'
+import { CSP } from '../shared/csp'
 import { desktopAi } from './ai'
 import { desktopGoogle } from './google'
 import { installDeb, startAgain } from './install-deb'
@@ -14,21 +15,12 @@ declare const __GOOGLE_CLIENT_SECRET__: string
 
 const ORIGIN = 'app://pixboard'
 const SCREENS = join(__dirname, '../device')
-const CSP = [
-  "default-src 'self'",
-  "script-src 'self' 'wasm-unsafe-eval'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
-  "font-src 'self' data:",
-  // GitHub tells what a newer version changes. Google holds the boards in the person's Drive.
-  "connect-src 'self' data: https://api.github.com https://www.googleapis.com",
-  "object-src 'none'",
-  "base-uri 'none'",
-  "frame-ancestors 'none'",
-].join('; ')
+const APP_CSP = [...CSP, "frame-ancestors 'none'"].join('; ')
 
 // The empty page a custom screen runs in. It gets no network at all, and is locked even when opened on its own.
 const FRAME_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts"
+// The page an app's React screens run in: only our kit starts, and no network. public/page.html says the same.
+const PAGE_CSP = "default-src 'none'; script-src app://pixboard/mini-kit.js 'sha256-UCnKiPhGJjEavuWQA2+XOEhJSaNyK2Chr+0pZsqWgHk=' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts"
 
 let win: BrowserWindow | undefined
 
@@ -48,7 +40,7 @@ function serveScreens() {
     if (!file.startsWith(SCREENS)) return new Response(null, { status: 404 })
     const res = await net.fetch(pathToFileURL(file).href).catch(() => new Response(null, { status: 404 }))
     const headers = new Headers(res.headers)
-    headers.set('content-security-policy', path === '/mini.html' ? FRAME_CSP : CSP)
+    headers.set('content-security-policy', path === '/mini.html' ? FRAME_CSP : path === '/page.html' ? PAGE_CSP : APP_CSP)
     return new Response(res.body, { status: res.status, headers })
   })
 }

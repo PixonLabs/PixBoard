@@ -7,6 +7,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { attacksFail, importBoard, loopApp, outsideWorld } from './pages'
 
 const leaks: string[] = []
 let udp = 0
@@ -132,4 +133,18 @@ test('is kept on the board with its page', async () => {
   await expect(page).toHaveURL(/\/b\//)
   await page.reload()
   await expect(page.frameLocator('iframe').getByRole('button', { name: 'Loop' })).toBeVisible()
+})
+
+test("an app's React page reaches nothing, and a loop in one is stopped", async () => {
+  const world = await outsideWorld()
+  await importBoard(page, 'app://pixboard', world.app)
+  await attacksFail(page, world.heard)
+  world.close()
+
+  await importBoard(page, 'app://pixboard', loopApp)
+  const frame = page.frameLocator('iframe[sandbox]')
+  await frame.getByRole('button', { name: 'Loop' }).click()
+  await expect(page.getByRole('alert')).toHaveText('The page did not finish: a loop never ends')
+  await frame.getByRole('button', { name: /^Count/ }).click()
+  await expect(frame.getByRole('button', { name: 'Count 1' })).toBeVisible()
 })

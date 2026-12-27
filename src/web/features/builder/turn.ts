@@ -249,7 +249,7 @@ export function apply(draft: Draft, text: string, groupId: string, custom = fals
         }
       : given
     const checked = checkApp(named, columns)
-    if (!checked.app) throw new Error(checked.errors.join('; '))
+    if (checked.app?.format !== 1) throw new Error(checked.errors.join('; ') || 'The app must have "format": 1')
     // A page is kept while its description stays, and only the second request can write one.
     const before = new Map(draft.app?.parts.flatMap((p) => (p.type === 'html' ? [[p.id, p]] : [])))
     const parts = checked.app.parts.map((p) => {

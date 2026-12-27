@@ -51,6 +51,15 @@ describe('board files', () => {
     expect((res.body as BoardData).items).toHaveLength(2000)
   })
 
+  it('renames the columns of an app made of pages', async () => {
+    const page = { format: 2, name: 'Study', keys: { done: 'done-column' }, screens: [{ id: 's', name: 'Main', about: 'A list', code: "const c = 'done-column'" }] }
+    const made = (await dana('POST', '/import', { ...file, board: { name: 'Pages', view: 'app:a' }, columns: [{ id: 'done-column', type: 'checkbox', name: 'Done' }], items: [], apps: [{ id: 'a', name: 'Study', definition: page }] })).body as BoardData
+    const done = made.columns[0]!.id
+    expect(made.apps[0]!.definition).toMatchObject({ keys: { done }, screens: [{ code: `const c = '${done}'` }] })
+    const again = (await dana('POST', '/import', JSON.parse(writeBoardFile(made)))).body as BoardData
+    expect(again.apps[0]!.definition).toMatchObject({ keys: { done: again.columns[0]!.id } })
+  })
+
   it('refuses a file that is not a board', async () => {
     expect((await dana('POST', '/import', { hello: 1 })).status).toBe(400)
     expect((await dana('POST', '/import', { ...file, columns: [{ id: 'x', type: 'nope', name: 'X' }] })).status).toBe(400)

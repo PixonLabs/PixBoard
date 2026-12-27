@@ -1,4 +1,4 @@
-import { APP_SIZE, CODE_SIZE, miniApp, type MiniApp, type Part } from '../../shared/mini-app'
+import { anyApp, APP_SIZE, CODE_SIZE, type AnyApp, type Part, type ReactApp } from '../../shared/mini-app'
 import type { Column } from '../../shared/types'
 import type { LevelSettings } from '../columns/family'
 import { cleanValue } from '../columns/registry'
@@ -10,11 +10,21 @@ export const SUMMABLE = ['number', 'money']
 /** The parts an app places: in a screen, or side by side in a row. */
 const childrenOf = (p: Part) => (p.type === 'row' ? p.parts : [])
 
+function checkPages(app: ReactApp, columns: Column[]): { app?: ReactApp; errors: string[] } {
+  const errors: string[] = []
+  if (JSON.stringify({ ...app, screens: app.screens.map((s) => ({ ...s, code: undefined })) }).length > APP_SIZE) errors.push('The app is too big')
+  if (app.screens.map((s) => s.code ?? '').join('').length > CODE_SIZE) errors.push('The pages are too big')
+  if (new Set(app.screens.map((s) => s.id)).size !== app.screens.length) errors.push('Two screens have the same id')
+  for (const [key, id] of Object.entries(app.keys)) if (!columns.some((c) => c.id === id)) errors.push(`${key}: there is no column "${id}"`)
+  return errors.length ? { errors } : { app, errors }
+}
+
 /** Checks the shape of an app, then what it means on this board. */
-export function checkApp(input: unknown, columns: Column[]): { app?: MiniApp; errors: string[] } {
-  const parsed = miniApp.safeParse(input)
+export function checkApp(input: unknown, columns: Column[]): { app?: AnyApp; errors: string[] } {
+  const parsed = anyApp.safeParse(input)
   if (!parsed.success) return { errors: parsed.error.issues.slice(0, 5).map((i) => `${i.path.join('.') || 'app'}: ${i.message}`) }
   const app = parsed.data
+  if (app.format === 2) return checkPages(app, columns)
   const errors: string[] = []
   const code = app.parts.flatMap((p) => (p.type === 'html' ? [p.code ?? ''] : [])).join('')
   if (JSON.stringify({ ...app, parts: app.parts.map((p) => (p.type === 'html' ? { ...p, code: undefined } : p)) }).length > APP_SIZE) errors.push('The app is too big')

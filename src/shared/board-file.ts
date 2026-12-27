@@ -2,7 +2,7 @@
 // Ids only tie the file together: an import gives everything new ones. The order of a list is the order on the board.
 import { z } from 'zod'
 import { LIMITS } from './api'
-import { miniApp } from './mini-app'
+import { anyApp } from './mini-app'
 import type { BoardData } from './types'
 
 const id = z.string().min(1).max(64)
@@ -17,7 +17,7 @@ export const boardFile = z.object({
     .array(z.object({ id: id.optional(), groupId: id.optional(), name, notes: z.string().max(LIMITS.notes).default(''), values: z.record(z.string(), z.unknown()).default({}) }))
     .max(LIMITS.itemsPerBoard)
     .default([]),
-  apps: z.array(z.object({ id, name: name.max(80), definition: miniApp })).max(20).default([]),
+  apps: z.array(z.object({ id, name: name.max(80), definition: anyApp })).max(20).default([]),
 })
 export type BoardFile = z.infer<typeof boardFile>
 

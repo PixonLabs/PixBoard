@@ -1,10 +1,10 @@
 import { useDeferredValue, useState } from 'react'
 import type { MiniApp } from '../../shared/mini-app'
 import type { BoardData } from '../../shared/types'
-import { cellText } from '../columns/registry'
 import type { BoardActions } from '../views/contract'
-import { intoChosen, narrow } from './data'
+import { adding, narrow, search } from './data'
 import { ShowPart } from './registry'
+import { Tabs } from './tabs'
 
 interface View {
   groupBy: Record<string, string>
@@ -36,34 +36,20 @@ export function MiniAppView({ app, data, actions, onOpen }: { app: MiniApp; data
   const wanted = useDeferredValue(query.trim().toLowerCase())
   const screen = app.screens.find((s) => s.id === screenId) ?? app.screens[0]!
   const filters = view.filters[screen.id] ?? {}
-  const found = wanted
-    ? data.items.filter((i) => [i.name, i.notes, ...data.columns.map((c) => cellText(c, i.values[c.id]))].some((t) => t.toLowerCase().includes(wanted)))
-    : data.items
+  const found = search(data.items, data.columns, wanted)
   // Only while the screen has a filters part, so nothing stays hidden with no way to see why.
   const filtering = screen.parts.flatMap((id) => app.parts.find((p) => p.id === id) ?? []).some((p) => p.type === 'filters' || (p.type === 'row' && p.parts.some((c) => app.parts.find((x) => x.id === c)?.type === 'filters')))
   const items = filtering ? narrow(found, data.columns, filters, { all: data.items }) : found
-  const adding: BoardActions = {
-    ...actions,
-    addItem: (groupId, name, values = {}) => actions.addItem(groupId, name, intoChosen(data.columns, data.items, filtering ? filters : {}, values)),
-  }
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      {app.screens.length > 1 && (
-        <div role="group" aria-label="Screens" className="glass flex w-fit max-w-full gap-1 overflow-x-auto p-1">
-          {app.screens.map((s) => (
-            <button key={s.id} type="button" aria-pressed={s === screen} onClick={() => setScreen(s.id)} className="h-10 flex-none rounded-full px-4 font-medium aria-pressed:bg-ink aria-pressed:text-card">
-              {s.name}
-            </button>
-          ))}
-        </div>
-      )}
+      <Tabs screens={app.screens} current={screen.id} onPick={setScreen} />
       {screen.parts.map((id) => (
         <ShowPart
           key={`${screen.id}/${id}`}
           id={id}
           data={data}
           items={items}
-          actions={adding}
+          actions={adding(actions, data.columns, data.items, filtering ? filters : {})}
           onOpen={onOpen}
           onScreen={setScreen}
           query={query}

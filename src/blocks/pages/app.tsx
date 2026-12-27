@@ -1,0 +1,39 @@
+// A mini app of either format on its board: our parts, or pages the AI wrote.
+import { useState } from 'react'
+import type { AnyApp, ReactApp } from '../../shared/mini-app'
+import type { BoardData } from '../../shared/types'
+import { MiniAppView } from '../parts/mini-app'
+import { Tabs } from '../parts/tabs'
+import type { BoardActions } from '../views/contract'
+import { Page } from './page'
+import { locked } from './send'
+
+interface Props {
+  appKey: string
+  data: BoardData
+  actions: BoardActions
+  onOpen(itemId: string): void
+  onProblem?(text: string): void
+}
+
+export function AppView({ app, ...props }: Props & { app: AnyApp }) {
+  if (app.format === 1) return <MiniAppView app={app} data={props.data} actions={props.actions} onOpen={props.onOpen} />
+  return <Pages app={app} {...props} />
+}
+
+function Pages({ app, ...props }: Props & { app: ReactApp }) {
+  const [screenId, setScreen] = useState(app.screens[0]!.id)
+  const screen = app.screens.find((s) => s.id === screenId) ?? app.screens[0]!
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+      <Tabs screens={app.screens} current={screen.id} onPick={setScreen} />
+      {!locked() ? (
+        <p className="glass p-4 text-soft">This app opens in the installed PixBoard apps.</p>
+      ) : !screen.code ? (
+        <p className="glass p-4 text-soft">This screen is not made yet. Ask for it in the app's chat.</p>
+      ) : (
+        <Page key={screen.id} {...props} code={screen.code} label={screen.about} keys={app.keys} onScreen={setScreen} />
+      )}
+    </div>
+  )
+}

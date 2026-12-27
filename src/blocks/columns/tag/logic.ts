@@ -16,6 +16,7 @@ export const tag: ColumnLogic<string, TagSettings> = {
   value: (s) => z.string().refine((v) => Boolean(find(s, v)), 'This option is not in the list'),
   compare: (a, b, s) => place(s, a) - place(s, b),
   toText: (v, s) => find(s, v)?.name ?? '',
+  sample: (s, n) => s.options[n % s.options.length]?.id ?? null,
   fromText: (t, s) => s.options.find((o) => o.name.toLowerCase() === t.trim().toLowerCase())?.id ?? null,
   // Stages: ticking goes to the first done option, unticking to the first option.
   progress: {

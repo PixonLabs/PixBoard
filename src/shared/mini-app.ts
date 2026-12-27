@@ -46,11 +46,26 @@ export const miniApp = z.strictObject({
   parts: z.array(PART).max(40),
 })
 
+// The names a page's code uses for the columns. Every item has `id` and `name` already.
+const key = z.string().regex(/^[a-z][A-Za-z0-9]{0,39}$/).refine((k) => k !== 'id' && k !== 'name' && !(k in Object.prototype), 'This name is taken')
+
+/** An app made of React pages the AI wrote. Only the TSX is saved: it is compiled where it opens. */
+export const reactApp = z.strictObject({
+  format: z.literal(2),
+  name: label,
+  keys: z.record(key, id),
+  screens: z.array(z.strictObject({ id, name: label, about: z.string().trim().min(1).max(1500), code: z.string().max(100_000).optional() })).min(1).max(6),
+})
+
+export const anyApp = z.discriminatedUnion('format', [miniApp, reactApp])
+
 export const APP_SIZE = 32 * 1024
-/** All custom screens of an app together, counted apart. */
+/** All custom screens or pages of an app together, counted apart. */
 export const CODE_SIZE = 100 * 1024
 
 export type MiniApp = z.infer<typeof miniApp>
+export type ReactApp = z.infer<typeof reactApp>
+export type AnyApp = z.infer<typeof anyApp>
 export type Part = z.infer<typeof PART>
 export type PartOf<T extends Part['type']> = Extract<Part, { type: T }>
 export type Measure = z.infer<typeof measure>

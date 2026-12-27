@@ -1,0 +1,149 @@
+// One React page of an app, in its locked frame: compiled here each time, so the freeze guard is always in.
+import { useEffect, useState } from 'react'
+import type { BoardData } from '../../shared/types'
+import { useLocked } from '../parts/locked'
+import { TrashPanel } from '../parts/trash'
+import type { BoardActions } from '../views/contract'
+import { fromPage, withSaved, type FromPage } from './messages'
+import { boot, dataOf, themeNow } from './send'
+
+export interface PageProps {
+  code: string
+  /** Read out for the frame. */
+  label: string
+  /** Where this device keeps what the page saved. */
+  appKey: string
+  keys: Record<string, string>
+  data: BoardData
+  actions: BoardActions
+  onOpen(itemId: string): void
+  onScreen(screenId: string): void
+  /** Offers "Fix it" beside what went wrong. */
+  onProblem?(text: string): void
+}
+
+const button = 'h-11 flex-none rounded-full bg-accent px-5 font-semibold text-on-accent'
+
+const savedOf = (appKey: string): Record<string, unknown> => {
+  try {
+    return JSON.parse(localStorage.getItem(`page:${appKey}`) ?? '{}') as Record<string, unknown>
+  } catch {
+    return {}
+  }
+}
+
+export function Page(props: PageProps) {
+  const flag = `opening:${props.appKey}`
+  // Set when the last opening never answered: a page that froze the app must not do it again by itself.
+  const [crashed, setCrashed] = useState(() => localStorage.getItem(flag) !== null)
+  if (crashed)
+    return (
+      <div className="glass flex flex-col items-start gap-3 p-4">
+        <p>This app did not open properly last time.</p>
+        <button
+          type="button"
+          className={button}
+          onClick={() => {
+            localStorage.removeItem(flag)
+            setCrashed(false)
+          }}
+        >
+          Open anyway
+        </button>
+      </div>
+    )
+  return <Compiled key={props.code} {...props} />
+}
+
+function Problem({ text, onProblem }: { text: string; onProblem?(text: string): void }) {
+  return (
+    <div role="alert" className="glass flex flex-none flex-wrap items-center gap-3 p-4">
+      <p dir="auto" className="min-w-0 flex-1 wrap-anywhere">
+        {text}
+      </p>
+      {onProblem && (
+        <button type="button" className={button} onClick={() => onProblem(text)}>
+          Fix it
+        </button>
+      )}
+    </div>
+  )
+}
+
+function Compiled(props: PageProps) {
+  const [made, setMade] = useState<{ js: string; css: string } | { error: string }>()
+  useEffect(() => {
+    let gone = false
+    void import('./compile')
+      .then((c) => c.compilePage(props.code))
+      .then(
+        (page) => !gone && setMade(page),
+        (error: Error) => !gone && setMade({ error: error.message }),
+      )
+    return () => void (gone = true)
+  }, [])
+  if (!made) return <p className="text-soft">Opening…</p>
+  if ('error' in made) return <Problem text={made.error} onProblem={props.onProblem} />
+  return <Frame page={made} {...props} />
+}
+
+function Frame({ page, label, appKey, keys, data, actions, onOpen, onScreen, onProblem }: PageProps & { page: { js: string; css: string } }) {
+  const flag = `opening:${appKey}`
+  const [problem, setProblem] = useState('')
+  const [trash, setTrash] = useState(false)
+  const [answered, setAnswered] = useState(false)
+  // Gone before the frame answered means the person left, not that the app froze.
+  useEffect(() => () => localStorage.removeItem(flag), [])
+  const { ready, post, view } = useLocked<FromPage>({
+    src: '/page.html',
+    schema: fromPage,
+    data,
+    actions,
+    onOpen,
+    start(post) {
+      localStorage.setItem(flag, '1')
+      setProblem('')
+      void boot(post, page, data, keys, savedOf(appKey))
+    },
+    pong() {
+      if (!ready) return
+      localStorage.removeItem(flag)
+      setAnswered(true)
+    },
+    said(message) {
+      if (message.do === 'error') setProblem(message.text)
+      else if (message.do === 'warn') console.warn(message.text)
+      else if (message.do === 'save') localStorage.setItem(`page:${appKey}`, JSON.stringify(withSaved(savedOf(appKey), message.key, message.value)))
+      else if (message.do === 'screen') onScreen(message.screen)
+      else if (message.do === 'openTrash') setTrash(true)
+      else return false
+      return true
+    },
+  })
+
+  useEffect(() => {
+    if (ready) post(dataOf(data, keys))
+  }, [ready, data.items, data.columns, keys])
+  useEffect(() => {
+    if (!ready) return
+    post(themeNow())
+    const watch = new MutationObserver(() => post(themeNow()))
+    watch.observe(document.documentElement, { attributes: true })
+    return () => watch.disconnect()
+  }, [ready])
+
+  const missing = Object.entries(keys).flatMap(([key, id]) => (data.columns.some((c) => c.id === id) ? [] : [key]))
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
+      {missing.map((key) => (
+        <p key={key} className="glass flex-none px-4 py-2">
+          The column {key} this app uses was removed.
+        </p>
+      ))}
+      {!ready && !answered && !problem && <p className="text-soft">Opening…</p>}
+      {view(label, { className: 'min-h-[50vh] w-full min-w-0 flex-1 border-0' })}
+      {problem && <Problem text={problem} onProblem={onProblem} />}
+      {trash && <TrashPanel actions={actions} onClose={() => setTrash(false)} />}
+    </div>
+  )
+}

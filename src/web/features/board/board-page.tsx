@@ -56,6 +56,8 @@ function Board({ data, actions }: { data: BoardData; actions: AllBoardActions })
   // A wide view on a phone shows as the list, and the board remembers the wide one.
   const view = choices.find((v) => v.id === data.board.view) ?? choices.find((v) => v.id === 'checklist') ?? choices[0]!
   const app = data.apps.find((a) => `app:${a.id}` === data.board.view)
+  // A page app fills the screen under the header.
+  const paged = (app?.definition as { format?: unknown } | undefined)?.format === 2
   const [picking, setPicking] = useState<HTMLElement | null>(null)
   const missing = !app && view.needs && !data.columns.some((c) => c.type === view.needs!.type) ? view.needs : null
   const current = data.items.find((i) => i.id === openItem)
@@ -168,14 +170,14 @@ function Board({ data, actions }: { data: BoardData; actions: AllBoardActions })
           {switcher}
           {appButton}
         </div>
-        <main className="min-h-0 flex-1 overflow-auto px-2.5 pt-2.5 pb-6">{content}</main>
+        <main className={`min-h-0 flex-1 overflow-auto px-2.5 pt-2.5 pb-6 ${paged ? 'flex flex-col' : ''}`}>{content}</main>
         {!app && <AddBar data={data} onAdd={actions.addItem} />}
         {panels}
       </div>
     )
   }
   return (
-    <main className="flex flex-col gap-6 px-10 pt-8 pb-14">
+    <main className={`flex flex-col gap-6 px-10 pt-8 ${paged ? 'h-[var(--screen)] pb-4' : 'pb-14'}`}>
       <div className="flex">{name('text-[34px] tracking-tight')}</div>
       {!app && <div className="flex flex-wrap items-center gap-4">
         <Squares states={states} size={28} />

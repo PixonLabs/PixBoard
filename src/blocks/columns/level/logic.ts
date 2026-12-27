@@ -50,6 +50,7 @@ export const level: ColumnLogic<LevelValue, LevelSettings> = {
   value: (s) => z.object({ type: z.string().refine((v) => Boolean(find(s, v)), 'This type is not in the list'), parent: z.string().max(64).optional() }),
   compare: (a, b, s) => place(s, a.type) - place(s, b.type),
   toText: (v, s) => find(s, v.type)?.name ?? '',
+  sample: (s, n) => (s.options.length ? { type: s.options[n % s.options.length]!.id } : null),
   fromText: (t, s) => {
     const found = s.options.find((o) => o.name.toLowerCase() === t.trim().toLowerCase())
     return found ? { type: found.id } : null

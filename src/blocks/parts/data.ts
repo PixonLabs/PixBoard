@@ -1,6 +1,7 @@
 import { localCurrency } from '../columns/registry'
 import type { Measure } from '../../shared/mini-app'
 import type { Column, Item } from '../../shared/types'
+import type { BoardActions } from '../views/contract'
 import { TAG_COLORS } from '../columns/contract'
 import { family, type LevelValue } from '../columns/family'
 import { cellText } from '../columns/registry'
@@ -172,4 +173,15 @@ export function intoChosen(columns: Column[], items: Item[], chosen: Record<stri
   const into = found.types.find((t) => t.id === value?.type)?.inside
   if (!value || value.parent || !parent || !into || found.typeOf(parent)?.id !== into) return values
   return { ...values, [found.column.id]: { ...value, parent: parent.id } }
+}
+
+/** The items whose name, notes or any value holds the text. `query` is trimmed and in lower case. */
+export function search(items: Item[], columns: Column[], query: string): Item[] {
+  if (!query) return items
+  return items.filter((i) => [i.name, i.notes, ...columns.map((c) => cellText(c, i.values[c.id]))].some((t) => t.toLowerCase().includes(query)))
+}
+
+/** While filtered, a new item goes into the one parent that was chosen. */
+export function adding(actions: BoardActions, columns: Column[], items: Item[], chosen: Record<string, string[]>): BoardActions {
+  return { ...actions, addItem: (groupId, name, values = {}) => actions.addItem(groupId, name, intoChosen(columns, items, chosen, values)) }
 }

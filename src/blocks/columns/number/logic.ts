@@ -13,6 +13,7 @@ export const number: ColumnLogic<number, NumberSettings> = {
   value: () => z.number(),
   compare: (a, b) => a - b,
   toText: (v, s) => `${s.prefix}${v}${s.suffix && ` ${s.suffix}`}`,
+  sample: (_, n) => (n + 1) * 3,
   fromText: (t) => {
     const n = t.trim() === '' ? NaN : Number(t.trim())
     return Number.isFinite(n) ? n : null

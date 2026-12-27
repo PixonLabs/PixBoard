@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { expect, test, type BrowserContext } from '@playwright/test'
+import { attacksFail, importBoard, listApp, loopApp, outsideWorld } from './pages'
 
 test('the installed app needs no sign-in, works offline and keeps its boards', async ({ page, context }) => {
   await page.goto('/')
@@ -273,4 +274,45 @@ test('imports a model list after showing what changes, and exports it again', as
   const saved = await download
   expect(saved.suggestedFilename()).toBe('pixboard-ai-models.md')
   expect(readFileSync(await saved.path(), 'utf8')).toContain('"apiKey": "not-a-real-key"')
+})
+
+test('an app made of pages shows the board, adds and changes items, and remembers', async ({ page }) => {
+  await importBoard(page, '', listApp)
+  const frame = page.frameLocator('iframe[sandbox]')
+  await expect(frame.getByRole('listitem')).toHaveText([/Flight €240 Idea/, /Dinner +Idea/])
+  await frame.getByRole('button', { name: 'Book Flight' }).click()
+  await expect(frame.getByRole('listitem').first()).toHaveText(/Flight €240 Booked/)
+  await frame.getByRole('button', { name: 'Add plan' }).click()
+  await expect(frame.getByRole('listitem')).toHaveText([/Flight/, /Dinner/, /Fado night €40 Idea/])
+  // The database writes on the device after the screen has changed.
+  await page.waitForTimeout(500)
+  await page.reload()
+  await expect(frame.getByRole('listitem')).toHaveCount(3)
+  await expect(frame.locator('#taps')).toHaveText('Taps: 1')
+
+  // As after an opening that froze the app: it asks before doing that again.
+  await page.evaluate(() => localStorage.setItem(`opening:${Object.keys(localStorage).find((k) => k.startsWith('page:'))!.slice(5)}`, '1'))
+  await page.reload()
+  await expect(page.getByText('This app did not open properly last time.')).toBeVisible()
+  await page.getByRole('button', { name: 'Open anyway' }).click()
+  await expect(frame.getByRole('listitem')).toHaveCount(3)
+})
+
+test('a page reaches nothing outside its frame', async ({ page }) => {
+  const world = await outsideWorld()
+  await importBoard(page, '', world.app)
+  await attacksFail(page, world.heard)
+  world.close()
+})
+
+test('a page that never ends is stopped, and the app keeps working', async ({ page }) => {
+  await importBoard(page, '', loopApp)
+  const frame = page.frameLocator('iframe[sandbox]')
+  for (const button of ['Loop', 'Promises']) {
+    await frame.getByRole('button', { name: button }).click()
+    await expect(page.getByRole('alert')).toHaveText('The page did not finish: a loop never ends')
+    await frame.getByRole('button', { name: /^Count/ }).click()
+    await expect(frame.getByRole('button', { name: 'Count 1' })).toBeVisible()
+    await page.reload()
+  }
 })

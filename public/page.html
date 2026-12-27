@@ -1,0 +1,9 @@
+<!doctype html>
+<!-- The locked frame an app's React page runs in. No head tag: on an old WebView, Capacitor would put its native bridge there. -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="content-security-policy" content="default-src 'none'; script-src https://localhost/mini-kit.js http://localhost:8789/mini-kit.js app://pixboard/mini-kit.js 'sha256-UCnKiPhGJjEavuWQA2+XOEhJSaNyK2Chr+0pZsqWgHk=' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<meta http-equiv="x-dns-prefetch-control" content="off">
+<!-- The one inline script, allowed by its hash. Errors of code it evaluates keep their words: from the kit's script, which
+     a locked frame counts as another site's, every error would read "Script error". It locks WebRTC first, like the kit. -->
+<body><div id="root"></div><script>for(const n of['RTCPeerConnection','webkitRTCPeerConnection','RTCDataChannel','WebTransport'])try{delete window[n];Object.defineProperty(window,n,{value:undefined})}catch{}window.pageCode=(code)=>new Function('require','exports','__tick',code)</script><script src="/mini-kit.js"></script>

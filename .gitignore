@@ -16,6 +16,7 @@ Thumbs.db
 # Build output and local data
 node_modules/
 dist/
+public/mini-kit.js
 .data/
 .wrangler/
 .dev.vars

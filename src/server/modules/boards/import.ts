@@ -2,7 +2,7 @@
 import { cleanValue, findColumnType } from '../../../blocks/columns/registry'
 import type { BoardFile } from '../../../shared/board-file'
 import { firstPositions } from '../../../shared/position'
-import type { MiniApp, Part } from '../../../shared/mini-app'
+import type { AnyApp, Part } from '../../../shared/mini-app'
 import type { Column } from '../../../shared/types'
 import { badRequest } from '../../platform/http'
 
@@ -10,8 +10,11 @@ type Ids = Map<string, string>
 const fresh = (list: { id?: string }[]): Ids => new Map(list.flatMap((x) => (x.id ? [[x.id, crypto.randomUUID()] as const] : [])))
 
 /** An app names columns in these places. A custom screen's code may name them too. */
-function renamed(app: MiniApp, ids: Ids): MiniApp {
+function renamed(app: AnyApp, ids: Ids): AnyApp {
   const to = (id: string) => ids.get(id) ?? id
+  // Short ids are ordinary words, which the code may use for something else.
+  const inCode = (code: string) => [...ids].reduce((c, [from, into]) => (from.length >= 8 ? c.replaceAll(from, into) : c), code)
+  if (app.format === 2) return { ...app, keys: Object.fromEntries(Object.entries(app.keys).map(([k, id]) => [k, to(id)])), screens: app.screens.map((s) => (s.code ? { ...s, code: inCode(s.code) } : s)) }
   const keys = (set: Record<string, unknown>) => Object.fromEntries(Object.entries(set).map(([k, v]) => [to(k), v]))
   const part = (p: Part): Part => {
     const out: any = { ...p }
@@ -21,8 +24,7 @@ function renamed(app: MiniApp, ids: Ids): MiniApp {
     if (out.total?.column) out.total = { ...out.total, column: to(out.total.column) }
     if (out.action?.values) out.action = { ...out.action, values: keys(out.action.values) }
     if (out.action?.column) out.action = { ...out.action, column: to(out.action.column) }
-    // Short ids are ordinary words, which the code may use for something else.
-    if (out.code) for (const [from, into] of ids) if (from.length >= 8) out.code = out.code.replaceAll(from, into)
+    if (out.code) out.code = inCode(out.code)
     return out
   }
   return { ...app, parts: app.parts.map(part) }

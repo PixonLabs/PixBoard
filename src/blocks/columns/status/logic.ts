@@ -20,6 +20,7 @@ export const status: ColumnLogic<Progress, object> = {
   value: () => z.enum(['todo', 'doing', 'stuck', 'done']),
   compare: (a, b) => order(a) - order(b),
   toText: (v) => STATUSES[order(v)]!.name,
+  sample: (_, n) => STATUSES[n % STATUSES.length]!.id,
   fromText: (t) => STATUSES.find((s) => s.name.toLowerCase() === t.trim().toLowerCase())?.id ?? null,
   progress: { rank: 2, of: (v) => v ?? 'todo', next: (v) => nextOnTap[v ?? 'todo'] },
 }

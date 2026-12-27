@@ -11,7 +11,12 @@ export default defineConfig({
     { name: 'phone', use: { ...devices['Pixel 7'] }, testMatch: /phone/ },
     // The installed apps' screens, with the server in the browser itself.
     // The database starts inside the page here, which takes a while on a slow machine.
-    { name: 'device', use: { ...devices['Pixel 7'], baseURL: 'http://localhost:8789' }, testMatch: /device/, timeout: 90_000, expect: { timeout: 30_000 } },
+    { name: 'device', use: {
+        ...devices['Pixel 7'],
+        baseURL: 'http://localhost:8789',
+        // One process for the app and its frames, as on a phone: the harder case for a stuck or hostile page.
+        launchOptions: { args: ['--disable-site-isolation-trials', '--disable-features=IsolateSandboxedIframes,IsolateOrigins,site-per-process'] },
+      }, testMatch: /device/, timeout: 90_000, expect: { timeout: 30_000 } },
     // The Linux window itself. It needs a display, so run under xvfb-run where there is none.
     { name: 'window', testMatch: /window/, timeout: 60_000 },
   ],
