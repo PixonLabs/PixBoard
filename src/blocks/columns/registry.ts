@@ -52,3 +52,4 @@ export function itemProgress(columns: Column[], item: Item): Progress {
   const column = progressColumn(columns)
   return progressOf(column?.type, column && item.values[column.id], column?.settings)
 }
+export { localCurrency } from './money/logic'

@@ -1,3 +1,4 @@
+import { localCurrency } from '../columns/registry'
 import type { Measure } from '../../shared/mini-app'
 import type { Column, Item } from '../../shared/types'
 import { TAG_COLORS } from '../columns/contract'
@@ -70,7 +71,7 @@ export function lanes(column: Column, items: Item[], { today = new Date(), all =
   const week = day(today, 7)
   const date = (v: unknown) => v as string | undefined
   return [
-    lane('overdue', 'Overdue', 'stuck', (v) => !!date(v) && date(v)! < now),
+    lane('overdue', 'Before today', 'todo', (v) => !!date(v) && date(v)! < now),
     lane('week', 'Next 7 days', 'doing', (v) => !!date(v) && date(v)! >= now && date(v)! <= week, week),
     lane('later', 'Later', 'todo', (v) => !!date(v) && date(v)! > week),
     lane('none', 'No date', 'todo', (v) => !date(v), null),
@@ -100,7 +101,7 @@ export const shown = (column: Column | undefined, currency: string, n: number) =
 /** One number about some items, as text. Money stays apart by currency until there are rates. */
 export function measure(items: Item[], how: Measure, column?: Column, times?: Column): string {
   const found = figures(items, how, column, times)
-  if (!found.length) return column?.type === 'money' ? shown(column, (column.settings as { currency?: string }).currency ?? 'ILS', 0) : '0'
+  if (!found.length) return column?.type === 'money' ? shown(column, (column.settings as { currency?: string }).currency ?? localCurrency(), 0) : '0'
   return found.map(([currency, n]) => shown(column, currency, n)).join(' + ')
 }
 

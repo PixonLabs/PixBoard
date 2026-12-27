@@ -5,6 +5,7 @@ import { obey } from '../src/blocks/parts/html-frame'
 import type { BoardActions } from '../src/blocks/views/contract'
 import { desktopAi } from '../src/desktop/ai'
 import { progressColumn } from '../src/blocks/columns/registry'
+import { localCurrency, money } from '../src/blocks/columns/money/logic'
 import type { BoardData, Column, Item } from '../src/shared/types'
 import { exchange, forModel, NOT_RIGHT, reviewOf, rewind, transcript, userMessage, ratedBy } from '../src/web/features/builder/chat'
 import { lessonOf, ratings, remember, type Rated } from '../src/web/app/ratings'
@@ -50,6 +51,15 @@ describe('lanes and numbers', () => {
     expect(lanes(stage, items).map((l) => [l.name, l.items.length])).toEqual([['Idea', 2], ['Got', 0], ['No stage', 1]])
   })
   it('keeps currencies apart', () => expect(measure(items, 'sum', price)).toBe('₪55 + $5'))
+  it('reads any currency, and starts with the region’s own', () => {
+    const read = (text: string, own = 'ILS') => money.fromText(text, { currency: own })
+    expect([read('₹900'), read('900 inr'), read('CA$20'), read('$5', 'CAD'), read('-₪5'), read('7')]).toEqual(
+      [[900, 'INR'], [900, 'INR'], [20, 'CAD'], [5, 'CAD'], [-5, 'ILS'], [7, 'ILS']].map(([amount, currency]) => ({ amount, currency })),
+    )
+    expect(money.toText({ amount: 1234.5, currency: 'INR' }, { currency: 'INR' })).toBe('₹1,234.5')
+    expect([read('12 XYZ'), read('abc')]).toEqual([null, null])
+    expect(['he-IL', 'en-IN', 'de-DE', 'en-US', 'ja'].map(localCurrency)).toEqual(['ILS', 'INR', 'EUR', 'USD', 'JPY'])
+  })
   it('groups dates without moving a day', () => {
     const due = column('due', 'date')
     const today = new Date(2026, 11, 25, 23, 30)
@@ -341,7 +351,7 @@ describe('the shapes models send', () => {
     const [course, level, price] = draft.columns
     expect(draft.columns).toHaveLength(3)
     expect(course!.settings).toMatchObject({ options: [{ id: 'Maths', name: 'Maths', color: 0 }] })
-    expect(draft.samples[0]!.values).toEqual({ [course!.id]: 'Maths', [level!.id]: 'Hard', [price!.id]: { amount: 120, currency: 'ILS' } })
+    expect(draft.samples[0]!.values).toEqual({ [course!.id]: 'Maths', [level!.id]: 'Hard', [price!.id]: { amount: 120, currency: localCurrency() } })
     expect(draft.samples[1]!.name).toBe('Lesson 2')
   })
 

@@ -100,13 +100,13 @@ Each part is a folder in `src/blocks/parts/` with one line in a registry, like c
 - Search, filters and the switcher apply to all parts on the same screen, totals included.
 - Dragging a card to another lane works only in "Arrange" mode, so it never gets in the way of scrolling. Moving is also possible from the item sheet.
 
-**Date groups:** Overdue, Next 7 days, Later, No date. Dropping on Next 7 days sets a week from today, and on No date clears the date. Overdue and Later take no drops.
+**Date groups:** Before today, Next 7 days, Later, No date. Dropping on Next 7 days sets a week from today, and on No date clears the date. Before today and Later take no drops.
 
 ### Column types to add
 
 | Type | Notes |
 |---|---|
-| `money` | Amount and currency: ₪, $, €, £. An amount keeps the currency it was entered in |
+| `money` | Amount and any ISO currency; a new column takes the device region's. An amount keeps the currency it was entered in |
 | `link` | `https` addresses only |
 | `tags` | Several choices on one item. Same settings as `tag` |
 | `level` | What an item is and what it is inside: see "Types inside types" |
@@ -310,7 +310,7 @@ These five requests rebuild Priority Shopper step by step. They are taken from w
 | 1 | "Shopping list where I set priorities: critical, high, medium and low" | Four lanes in that order. An added item lands in the chosen lane, and also shows in the table view |
 | 2 | "Add a price to each item and show the total of each group" | One money column is added. ₪20 and ₪35 in one lane show ₪55. A search changes the total. "abc" is refused as a price |
 | 3 | "Let me group by stage: idea, on the way, received. Received means done" | The switcher offers Priority and Stage. Moving to Received ticks the item, and unticking returns it to Idea |
-| 4 | "Show end dates on a calendar and tell me what's late" | A second screen with the calendar. Yesterday's item is under Overdue, an item with no date is under No date. A date in another time zone doesn't move by a day |
+| 4 | "Show end dates on a calendar and tell me what's late" | A second screen with the calendar. Yesterday's item is under Before today, an item with no date is under No date. A date in another time zone doesn't move by a day |
 | 5 | "Let me paste a list to import: name - description - priority - end date" | Three pasted lines give three right items, a line with a bad date is marked, "T-shirt" stays whole. An exported file imports back the same |
 
 **One more, to prove it isn't only shopping:** "Study planner with subjects, hours and exam dates, and a chart of hours per subject". Passes when it uses `chart` and `calendar`, and the bars match the items.
