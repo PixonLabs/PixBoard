@@ -13,7 +13,8 @@ const sources = import.meta.glob<string>(['../parts/*.{ts,tsx}', './kit/*.{ts,ts
 const words = (text: string) => text.match(/[^\s"'`<>{}=;]+/g) ?? []
 const ours = [...new Set(Object.values(sources).flatMap(words))]
 // The frame shows the app's own light behind it.
-const style = `${theme.replace("@import '@fontsource-variable/rubik';", '')}\n${looks}\nbody{background:transparent}body::before{display:none}`
+// The space at the end keeps the last things on a page clear of the board's floating app button.
+const style = `${theme.replace("@import '@fontsource-variable/rubik';", '')}\n${looks}\nbody{background:transparent}body::before{display:none}#root{padding-bottom:4.5rem}`
 
 interface Node {
   type: string

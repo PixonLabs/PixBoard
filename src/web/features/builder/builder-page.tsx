@@ -285,18 +285,25 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
 
   // The newest message stays in view.
   const list = useRef<HTMLDivElement>(null)
+  const noModel = models.data?.length === 0
   useEffect(() => {
+    // The model form is read from its top.
+    if (noModel) return
     // Braces matter: newer Chrome's scrollTo returns a promise, which React would call as a cleanup.
     list.current?.scrollTo({ top: list.current.scrollHeight })
     // Reviewing the last answer opens a line that would cover its buttons.
-  }, [shown.length, working, problem, steps.length, run?.card?.page, chatting, reviewing === shown.length - 1])
-  const noModel = models.data?.length === 0
+  }, [shown.length, working, problem, steps.length, run?.card?.page, chatting, noModel, reviewing === shown.length - 1])
   const chat = (
     <section aria-label="Chat" className="glass flex min-h-0 flex-1 flex-col p-3 md:w-[360px] md:flex-none">
       <div ref={list} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pb-3">
         {noModel ? (
           <>
-            <p className="font-semibold">First, add your AI model.</p>
+            <p className="font-semibold">{text ? 'This needs an AI model. Add one, and your message is ready to send:' : 'First, add your AI model.'}</p>
+            {text && (
+              <p dir="auto" className="self-end rounded-2xl bg-ink px-4 py-2.5 whitespace-pre-wrap text-card">
+                {text}
+              </p>
+            )}
             <Models />
           </>
         ) : (
@@ -406,7 +413,9 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
   )
   const problemToAI = (found: string) => {
     setChatting(true)
-    send(`The page has an error: ${found.replace(/\.$/, '')}. Fix it.`)
+    const wish = `The page has an error: ${found.replace(/\.$/, '')}. Fix it.`
+    if (noModel) setText(wish)
+    else send(wish)
   }
   const preview = (
     <section aria-label="Preview" className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto">

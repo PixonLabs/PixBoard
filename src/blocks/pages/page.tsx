@@ -147,9 +147,10 @@ function Frame({ code, page, label, appKey, keys, data, actions, onOpen, onScree
           The column “{key}” this app uses was removed.
         </p>
       ))}
+      {/* On top: the board's app button floats over the bottom. */}
+      {problem && <Problem text={problem} onProblem={onProblem} />}
       {!ready && !answered && !problem && <p className="text-soft">Opening…</p>}
       {view(label, { className: 'min-h-[50vh] w-full min-w-0 flex-1 border-0' })}
-      {problem && <Problem text={problem} onProblem={onProblem} />}
       {trash && <TrashPanel actions={actions} onClose={() => setTrash(false)} />}
     </div>
   )

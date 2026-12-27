@@ -342,3 +342,20 @@ test('a page that never ends is stopped, and the app keeps working', async ({ pa
     await page.reload()
   }
 })
+
+test('Fix it without an AI model says why it needs one, and keeps the message', async ({ page }) => {
+  await page.addInitScript(() => {
+    const models: object[] = []
+    Object.assign(window, {
+      pixboardDesktop: { onProgress: () => {}, windowButtons: () => {}, check: async () => null, ai: { list: async () => [...models], save: async (m: object) => void models.push(m) } },
+    })
+  })
+  await importBoard(page, '', loopApp)
+  await page.frameLocator('iframe[sandbox]').getByRole('button', { name: 'Loop' }).click()
+  await page.getByRole('button', { name: 'Fix it' }).click()
+  await expect(page.getByText('This needs an AI model.')).toBeInViewport()
+  await page.getByLabel(/^Model \(/).fill('stand-in')
+  await page.getByLabel('API key').fill('not-a-real-key')
+  await page.getByRole('button', { name: 'Add model' }).click()
+  await expect(page.getByLabel('Message')).toHaveValue(/^The page has an error: .*Fix it\.$/)
+})

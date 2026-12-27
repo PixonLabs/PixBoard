@@ -81,7 +81,7 @@ export function AppView({ saved, data, actions, onOpen }: { saved: SavedApp; dat
       {trash && <TrashPanel actions={actions} onClose={() => setTrash(false)} />}
       {app ? <Screens app={app} appKey={saved.id} data={data} actions={actions} onOpen={onOpen} onProblem={ai && ((text) => go(builder, { state: { prompt: `The page has an error: ${text.replace(/\.$/, '')}. Fix it.` } }))} /> : <p>Update PixBoard to open this app.</p>}
       {ai && (
-        <button type="button" aria-label="Change this app" onClick={() => go(builder)} className="fixed end-4 bottom-24 z-20 rounded-full shadow-[0_8px_24px_rgb(0_0_0/0.35)] md:bottom-6">
+        <button type="button" aria-label="Change this app" onClick={() => go(builder)} className={`fixed end-4 z-20 rounded-full shadow-[0_8px_24px_rgb(0_0_0/0.35)] md:bottom-6 ${app?.format === 2 ? 'bottom-6' : 'bottom-24'}`}>
           <AppBadge size={56} />
         </button>
       )}
