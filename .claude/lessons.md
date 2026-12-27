@@ -10,4 +10,4 @@
 - A vague layout ask ("fill the gap"): show one mockup of the reading before building it. Cause: filled a wide Settings with extra columns; Naor wanted it centred and bigger.
 - Electron denies every browser permission main.ts does not list. A screen feature that needs one (clipboard) must be added there and tried in Electron. Cause: Copy failed only in the Linux and Windows apps.
 - Test the builder with a follow-up request too, not only the first. Cause: a second turn re-added columns and lost stages, and only the first answer was tested.
-- Fix builder failures for models in general, not for Naor's example app. Cause: started forcing their learning-path kanban into progress lanes in code.
+- Never tailor a fix or prompt to one example app; it breaks other requests. The only approved tailoring is developer options for Naor, the admin. Cause: forced their learning-path kanban into progress lanes in code, and earlier fixes leaned on it too.

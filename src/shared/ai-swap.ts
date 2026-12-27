@@ -23,9 +23,9 @@ function said(text: string): string {
   }
 }
 
-/** A rate limit that says when to come back, in milliseconds: "try again in 1m2.5s". */
+/** A rate limit that says when to come back, in milliseconds: "try again in 1m2.5s", "retry in 9s". */
 function comeBack(text: string): number | undefined {
-  const found = /try again in (?:(\d+)m(?!s))?(?:([\d.]+)(ms|s))?/i.exec(text)
+  const found = /(?:(?:try again|retry) in |"retryDelay":\s*")(?:(\d+)m(?!s))?(?:([\d.]+)(ms|s))?/i.exec(text)
   if (!found?.[1] && !found?.[2]) return
   return Number(found[1] ?? 0) * 60_000 + Number(found[2] ?? 0) * (found[3] === 'ms' ? 1 : 1000)
 }
@@ -68,8 +68,9 @@ export async function ask(ai: AiNative, system: string, messages: Message[], swa
   const ready = all.filter((m) => (resting.get(m.id) ?? 0) <= now())
   const due = (m: SavedModel) => limited.get(m.id) ?? 0
   const soon = all.filter((m) => !ready.includes(m) && due(m) && due(m) - now() <= PATIENCE).sort((a, b) => due(a) - due(b))
-  const queue = swap ? (ready.length || soon.length ? [...ready, ...soon] : [...all]) : all.slice(0, 1)
-  queue.sort((a, b) => Number(avoid.includes(a.id)) - Number(avoid.includes(b.id)))
+  // A model whose answer was refused goes behind the other ready ones, still ahead of any that must be waited for.
+  const behind = (list: SavedModel[]) => [...list].sort((a, b) => Number(avoid.includes(a.id)) - Number(avoid.includes(b.id)))
+  const queue = swap ? (ready.length || soon.length ? [...behind(ready), ...soon] : behind(all)) : all.slice(0, 1)
   const waits = new Map<string, number>()
   // What a cut-off answer leaves for the next try, on this model or another.
   let history = messages

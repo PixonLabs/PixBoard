@@ -44,7 +44,7 @@ const place = (s: LevelSettings, id: string) => s.options.findIndex((o) => o.id 
 export const level: ColumnLogic<LevelValue, LevelSettings> = {
   id: 'level',
   name: 'Type',
-  hint: 'Lesson in a course',
+  hint: 'What it is, and what it is inside',
   settings,
   defaultSettings: { options: [] },
   value: (s) => z.object({ type: z.string().refine((v) => Boolean(find(s, v)), 'This type is not in the list'), parent: z.string().max(64).optional() }),

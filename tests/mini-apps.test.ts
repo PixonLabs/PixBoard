@@ -709,6 +709,14 @@ describe('answers and networks seen in a real log', () => {
     const { draft } = apply(empty, JSON.stringify({ say: 'ok', app, columns: [{ do: 'add', as: 'new_title', type: 'text', name: 'Title' }] }), 'g')
     expect(draft.app!.parts[0]).toMatchObject({ columns: [draft.columns[0]!.id] })
   })
+  it('keeps the old types when another hierarchy is added, and takes ids in any language', () => {
+    const level = (names: string[]) => ({ do: 'add', as: 'k', type: 'level', name: 'Kind', settings: { options: names } })
+    const first = apply(empty, JSON.stringify({ say: 'ok', columns: [level(['אפיק', 'משימה'])] }), 'g').draft
+    const app = { name: 'A', screens: [{ id: 'מסך', name: 'S', parts: ['l'] }], parts: [{ id: 'l', type: 'list', only: 'Room' }] }
+    const { draft } = apply(first, JSON.stringify({ say: 'ok', app, columns: [level(['Building', 'Room'])] }), 'g')
+    expect((draft.columns[0]!.settings as { options: { name: string }[] }).options.map((o) => o.name)).toEqual(['אפיק', 'משימה', 'Building', 'Room'])
+    expect(draft.app!.parts[0]).toMatchObject({ only: 'Room' })
+  })
   it('does not rest a model it could not reach', async () => {
     const id = newId()
     const offline = {

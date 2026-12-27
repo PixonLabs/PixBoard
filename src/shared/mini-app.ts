@@ -1,7 +1,8 @@
 import { z } from 'zod'
 
 // A mini app is data, never code. Unknown fields are refused, so the format can say only what is here.
-const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
+// Letters of any language: models name things in the person's own.
+const id = z.string().regex(/^[\p{L}\p{M}\p{N}_ -]{1,64}$/u)
 const label = z.string().trim().min(1).max(80)
 const columnIds = z.array(id).max(20)
 const measure = z.enum(['count', 'sum', 'average', 'min', 'max'])

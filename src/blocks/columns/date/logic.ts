@@ -8,7 +8,7 @@ const format = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeri
 export const date: ColumnLogic<string, object> = {
   id: 'date',
   name: 'Date',
-  hint: 'A day to finish by',
+  hint: 'A day',
   settings: z.object({}),
   defaultSettings: {},
   value: () => day,
