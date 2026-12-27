@@ -416,7 +416,9 @@ A turn is the [two steps](#the-two-steps).
 - One line per item: `Name - description - priority - end date`. Only the name is required. The separator is a dash with spaces around it, so "T-shirt" stays whole.
 - Import shows what it understood before adding anything, and marks lines with a problem. A missing or unknown priority becomes Medium.
 - Export as txt or CSV, through the system's own save and share. Excel later.
-- Totals convert to the shown currency. Rates come from a free service that covers the shekel (to be chosen), are cached with their date, and can be typed in by hand. Until rates exist, totals show one line per currency.
+- A money column converts only when the person asked for it: the builder sets `convert` on it. Each amount keeps its own currency, a picker sits beside it, and totals show in the column's currency. The conversion is PixBoard's (`src/shared/convert.ts`), never a page's.
+- The converter is a ready piece (`<Converter column="price" />`) a page has only when asked for: the shown currency, and live or typed rates, both saved with the column.
+- Rates come from [ExchangeRate-API's open access](https://www.exchangerate-api.com/docs/free) (free, no key, daily, credit shown under converted money), are kept on the device with their date, and fetched again after 12 hours. Without rates, totals show one line per currency.
 - The rate request comes from PixBoard, never from a mini app.
 
 ## How we test each example

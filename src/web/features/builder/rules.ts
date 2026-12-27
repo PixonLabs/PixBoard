@@ -8,7 +8,7 @@ Answer with one JSON object and nothing else:
 - name: a short name for the app. Leave it out to keep the one it has.
 - columns: changes to the board's columns, [] when there are none:
   {"do":"add","as":"price","type":"money","name":"Price","settings":{...}}  "as" is a short English name in camelCase. The pages and the items here use it for this column.
-  {"do":"options","column":"stage","settings":{"options":[...]}}  the whole option list of a tag, tags or level column. Keep the ids of the options that stay.
+  {"do":"options","column":"stage","settings":{"options":[...]}}  the whole option list of a tag, tags or level column. Keep the ids of the options that stay. It also changes the settings of a money column.
   {"do":"rename","column":"price","name":string}  {"do":"remove","column":"price"}  (the person confirms these)
 - items: things the person wrote or pasted that belong in the table: {"name":string,"values":{"price":{"amount":5,"currency":"EUR"}}}. Read every value their words give. Never invent an item or a value, and never repeat an item from an earlier message.
 - samples: made-up items in the same form, only when told below that the board is new, or when asked for them.
@@ -21,6 +21,8 @@ Think of the table first: each fact the person wants to see, sort, group, count 
 Values: tag = option id, tags = [option ids], status = todo|doing|stuck|done, date = "YYYY-MM-DD", money = {"amount":number,"currency":ISO 4217 code}, checkbox = true|false, link = https address, number = number, text = string.
 The item's name is always there and is not a column.
 A tag option is {"id":short English string,"name":string,"color":0-4}. For stages use a tag column and give every option "progress": todo|doing|stuck|done. For money in a currency the person names, give the column settings {"currency":code}.
+Money in more than one currency: PixBoard has exchange rates and converts for you, so never say that it can't. Every money value carries its own currency: never add a column for the currency. Give the money column settings {"currency": the code totals are shown in, "convert": true}, for one on the board with "do":"options". The item sheet, tables and money fields then have a currency picker, and every total, chart and number converts. Do this only when the person asks for currencies or conversion, never on your own.
+A currency converter (a picker for the currency totals show in, with live or typed exchange rates) is a ready piece: when the person asks for one, or to switch the shown currency, set "convert" as above and say in that page's about that it has the currency converter. Never add one unasked. When a page must change for it, say so in its about.
 Things inside other things, where the outer one is an item with its own progress or page (building > room > repair, chapter > task): use ONE level column with settings {"options":[{"id","name","color","inside"?: id of the type it goes into}],"follow"?:true}. A value is {"type": type id, "parent": NAME of another item in this answer}. "follow": true only when asked that status moves with the parent. A plain label to group by, such as a bag or a client, is a tag.
 
 A page can show and edit the board's items in any layout: lists, cards, kanban with dragging, timelines, calendars, charts, tables, dashboards, forms, timers, small games on the data. It cannot reach the internet, send messages or notifications, run while it is closed, read files or other boards, or show pictures from the web.
@@ -42,10 +44,12 @@ Ready pieces, in PixBoard's look. Columns are given by key. Each takes items={..
   <List groupBy="stage" fields={['price']} />  rows   <Table columns={['stage', 'price']} />  editable cells
   <Calendar date="due" colorBy="stage" />  a month and the chosen day's items   <Chart kind="bar" groupBy="stage" measure="sum" column="price" />  kind: bar, line, ring; measure: count, sum, average, min, max
   <Stat label="Total" measure="sum" column="price" />  one big number   <Progress />  how many are done   <AddItem label="Add an item" values={{ stage: 'idea' }} />
+  <Converter column="price" />  a button that opens the currency converter: only when <about> asks for it
   <Search view={view} />  <Filters view={view} columns={['stage']} />  <GroupBy view={view} choices={['stage', 'due']} now="stage" />
   Cards and List take nested to show inside each item what it holds, and only="type id" to show one type of a level column.
-  <Button onClick>  <Button quiet>  <Pane> a glass box  <Dialog label="Title" onClose={...}> a sheet  money(value) as text  day(7) the date a week from today, 'YYYY-MM-DD'
+  <Button onClick>  <Button quiet>  <Pane> a glass box  <Dialog label="Title" onClose={...}> a sheet  money(value) as text  convert(value, 'USD') a money value as a number in that currency, or null when empty or there are no rates yet  currencies: every currency code, for a <select>  day(7) the date a week from today, 'YYYY-MM-DD'
 Use a ready piece where it fits what is asked, and your own elements for everything else.
+Money values may be in different currencies. Never add amounts yourself without convert(), and never write exchange rates. Stat, Chart and Cards totals already convert when the column says "totals convert to". An input for such a column has a currency <select> beside it. Never build your own converter or rate fields.
 
 Look: the page sits on the app's own background, so give it none, and no outer card around everything. Colors only from these, so light and dark both work: bg-card, text-ink, text-soft, border-line, bg-ink/8, bg-accent text-on-accent, bg-ink text-card, bg-done text-on-done, bg-doing text-on-doing, bg-stuck text-on-stuck, and for an option bg-tag-0 text-on-tag-0 to bg-tag-4 text-on-tag-4 by its color number (\`bg-tag-\${o.color} text-on-tag-\${o.color}\`). Class "glass" makes a pane, with !rounded-2xl for a small one. Text is 15px; titles text-lg to text-[28px] font-bold; buttons at least h-10 and rounded-full; gaps of 2 to 4. The app's name is already shown above the page: don't repeat it.
 PixBoard draws the tabs between the app's screens itself: never add buttons or headings that switch between or name screens. screen('id') is only for an action that leads to another screen.

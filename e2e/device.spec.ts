@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { expect, test, type BrowserContext } from '@playwright/test'
-import { attacksFail, importBoard, listApp, loopApp, outsideWorld } from './pages'
+import { attacksFail, importBoard, listApp, loopApp, moneyApp, outsideWorld } from './pages'
 
 test('the installed app needs no sign-in, works offline and keeps its boards', async ({ page, context }) => {
   await page.goto('/')
@@ -322,6 +322,23 @@ test('an app made of pages shows the board, adds and changes items, and remember
   await expect(page.getByText('This app did not open properly last time.')).toBeVisible()
   await page.getByRole('button', { name: 'Open anyway' }).click()
   await expect(frame.getByRole('listitem')).toHaveCount(5)
+})
+
+test('money converts in totals, with the converter a page asked for', async ({ page }) => {
+  await page.route('https://open.er-api.com/**', (r) => r.fulfill({ json: { result: 'success', time_last_update_unix: 1798329600, rates: { USD: 1, ILS: 3.7, EUR: 0.9, GBP: 0.8 } }, headers: { 'access-control-allow-origin': '*' } }))
+  await importBoard(page, '', moneyApp())
+  const frame = page.frameLocator('iframe[sandbox]')
+  await expect(frame.getByText('$150', { exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Rates By Exchange Rate API' })).toBeVisible()
+  await frame.getByRole('button', { name: 'Currency: USD' }).click()
+  await frame.getByRole('button', { name: 'ILS', exact: true }).click()
+  await expect(frame.getByRole('button', { name: 'Currency: ILS' })).toBeVisible()
+  await expect(frame.getByLabel('1 ILS in USD')).toHaveValue('0.27027')
+  await frame.getByRole('button', { name: 'Custom' }).click()
+  await frame.getByLabel('1 ILS in USD').fill('0.5')
+  await frame.getByLabel('1 ILS in USD').press('Enter')
+  // 370 shekels, and 50 dollars at 2 shekels each.
+  await expect(frame.getByText('₪470', { exact: true })).toBeVisible()
 })
 
 test('a page reaches nothing outside its frame', async ({ page }) => {

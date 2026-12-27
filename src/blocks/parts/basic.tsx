@@ -7,7 +7,8 @@ import { AddLine } from '../../web/ui/fields'
 import { Plus, Search as Glass } from '../../web/ui/icons'
 import { family } from '../columns/family'
 import { itemProgress } from '../columns/registry'
-import { Cell } from '../columns/ui-registry'
+import { converts } from '../columns/registry'
+import { Cell, useRates } from '../columns/ui-registry'
 import type { PartProps, Screen } from './contract'
 import { measure } from './data'
 import { Missing } from './missing'
@@ -51,6 +52,7 @@ export function Table({ spec, data, items, actions, onOpen }: Pick<PartProps<'ta
 
 export function BigNumber({ spec, data, items }: PartProps<'number'>) {
   const column = data.columns.find((c) => c.id === spec.column)
+  useRates(column !== undefined && converts(column))
   if (spec.column && !column) return <Missing />
   const times = data.columns.find((c) => c.id === spec.times)
   return (

@@ -1,6 +1,8 @@
 // One React page of an app, in its locked frame: compiled here each time, so the freeze guard is always in.
 import { useEffect, useState } from 'react'
 import type { BoardData } from '../../shared/types'
+import { cleanSettings } from '../columns/registry'
+import { useRates } from '../columns/ui-registry'
 import { useLocked } from '../parts/locked'
 import { TrashPanel } from '../parts/trash'
 import type { BoardActions } from '../views/contract'
@@ -123,14 +125,20 @@ function Frame({ code, page, label, appKey, keys, data, actions, onOpen, onScree
       else if (message.do === 'save') localStorage.setItem(`page:${appKey}`, JSON.stringify(withSaved(savedOf(appKey), message.key, message.value)))
       else if (message.do === 'screen') onScreen(message.screen)
       else if (message.do === 'openTrash') setTrash(true)
+      else if (message.do === 'money') {
+        const column = data.columns.find((c) => c.id === message.column && c.type === 'money')
+        const next = column && cleanSettings(column.type, { ...(column.settings as object), currency: message.currency, custom: message.custom })
+        if (column && next) actions.setSettings(column.id, next)
+      }
       else return false
       return true
     },
   })
 
+  const known = useRates(data.columns.some((c) => c.type === 'money') || /\bconvert\(/.test(code))
   useEffect(() => {
     if (ready) post(dataOf(data, keys))
-  }, [ready, data.items, data.columns, keys])
+  }, [ready, data.items, data.columns, keys, known])
   useEffect(() => {
     if (!ready) return
     post(themeNow())

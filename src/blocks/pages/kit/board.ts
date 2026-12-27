@@ -192,8 +192,11 @@ const nothing = () => {}
 /** The board's actions, for the pieces. A frame has no way to change columns or groups. */
 export const actions: BoardActions = {
   setValue: (item, column, value) => change({ do: 'set', item, column, value }),
-  // shortcut: a piece cannot add an option to a column, when pages need it add a message for it.
-  setSettings: nothing,
+  // shortcut: only the converter's settings pass. A piece cannot add an option to a column, when pages need it add a message for it.
+  setSettings: (column, settings) => {
+    const { currency, custom } = settings as { currency?: string; custom?: Record<string, number> }
+    if (currency) change({ do: 'money', column, currency, custom })
+  },
   addItem: (_, name, values) => (change({ do: 'add', name, values }), ''),
   renameItem: (item, name) => change({ do: 'rename', item, name }),
   removeItem: (item) => trash([item.id]),

@@ -109,6 +109,28 @@ export function boardFile(name: string, code: string) {
 }
 
 export const listApp = boardFile('Trip', LIST)
+
+const MONEY = `import { Converter, Stat, Cards } from 'pixboard'
+export default function Spend() {
+  return (
+    <div className="flex flex-col gap-3 p-1">
+      <Converter column="cost" />
+      <Stat label="Total" measure="sum" column="cost" />
+      <Cards groupBy="booking" fields={['cost']} total={{ measure: 'sum', column: 'cost' }} />
+    </div>
+  )
+}`
+
+/** A page with the converter, on prices in two currencies. */
+export function moneyApp() {
+  const file = JSON.parse(boardFile('Spending', MONEY))
+  file.columns[0].settings = { currency: 'USD', convert: true }
+  file.items = [
+    { name: 'Headphones', values: { 'col-cost': { amount: 370, currency: 'ILS' }, 'col-booking': 'idea' } },
+    { name: 'Keyboard', values: { 'col-cost': { amount: 50, currency: 'USD' }, 'col-booking': 'booked' } },
+  ]
+  return JSON.stringify(file)
+}
 export const loopApp = boardFile('Loops', LOOPS)
 
 /** Listens for anything that gets out, over HTTP or over the calls WebRTC makes. */

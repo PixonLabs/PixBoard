@@ -1,5 +1,5 @@
 import { itemProgress, progressColumn } from '../../../blocks/columns/registry'
-import { Cell } from '../../../blocks/columns/ui-registry'
+import { Cell, RatesNote } from '../../../blocks/columns/ui-registry'
 import { Inside } from '../../../blocks/parts/inside'
 import { LIMITS } from '../../../shared/api'
 import type { BoardData, Item } from '../../../shared/types'
@@ -30,6 +30,7 @@ export function ItemPanel({ data, item, actions, onClose, onOpen }: { data: Boar
           <Cell big item={item} column={c} data={data} actions={actions} />
         </div>
       ))}
+      <RatesNote columns={data.columns} />
       <Inside item={item} data={data} actions={actions} onOpen={onOpen} />
       {data.groups.length > 1 && (
         <label className="flex flex-col gap-1.5">

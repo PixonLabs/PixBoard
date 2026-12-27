@@ -28,6 +28,9 @@ export function cleanValue(column: Pick<Column, 'type' | 'settings'>, value: unk
   return findColumnType(column.type)?.value(column.settings).safeParse(value).data
 }
 
+/** Settings checked against their column type, or undefined when they do not fit. */
+export const cleanSettings = (type: string, settings: unknown): unknown => findColumnType(type)?.settings.safeParse(settings).data
+
 /** The types that track progress, strongest first. */
 export const progressTypes: string[] = columnTypes
   .filter((t) => t.progress)
@@ -52,4 +55,4 @@ export function itemProgress(columns: Column[], item: Item): Progress {
   const column = progressColumn(columns)
   return progressOf(column?.type, column && item.values[column.id], column?.settings)
 }
-export { localCurrency } from './money/logic'
+export { converts, currencies, localCurrency, type MoneySettings } from './money/logic'

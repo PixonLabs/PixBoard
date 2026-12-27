@@ -1,9 +1,11 @@
 // The parts of src/blocks/parts as a page uses them: by the names of its columns, on its own list of items.
 import { useEffect, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode } from 'react'
 import type { Measure, Part, PartOf } from '../../../shared/mini-app'
+import { convert as exchange } from '../../../shared/rates'
 import type { Column } from '../../../shared/types'
 import { Panel } from '../../../web/ui/overlays'
-import { cellText } from '../../columns/registry'
+import { Converter as CurrencyConverter } from '../../columns/ui-registry'
+import { cellText, currencies as codes, type MoneySettings } from '../../columns/registry'
 import { Add, BigNumber, Progress as ProgressPart, Search as SearchPart, Switcher, Table as TablePart } from '../../parts/basic'
 import { Calendar as CalendarPart } from '../../parts/calendar'
 import { Chart as ChartPart } from '../../parts/chart'
@@ -138,6 +140,24 @@ export function money(value: { amount: number; currency: string } | number | nul
   if (value === null || value === undefined) return ''
   return typeof value === 'number' ? plain(value) : cellText({ type: 'money', settings: {} } as Column, value)
 }
+
+/** An amount in another currency, or null when empty or there is no rate. */
+export function convert(value: { amount: number; currency: string } | null | undefined, to: string): number | null {
+  const custom = data.get().columns.map((c) => (c.settings as { custom?: Record<string, number> }).custom).find(Boolean)
+  return value ? exchange(value.amount, value.currency, to, custom) : null
+}
+/** The currency picker with live or typed rates, for one money column. */
+export function Converter({ column }: { column: string }) {
+  const now = data.use()
+  const id = columnId(column)
+  const found = now.columns.find((c) => c.id === id)
+  if (found?.type !== 'money') return null
+  const used = now.items.flatMap((i) => (i.values[id] as { currency?: string } | undefined)?.currency ?? [])
+  return <CurrencyConverter settings={found.settings as MoneySettings} used={[...new Set(used)]} onChange={(next) => actions.setSettings(id, next)} />
+}
+
+/** Every currency code, the likely ones first. */
+export const currencies: string[] = codes()
 
 /** A day as YYYY-MM-DD, some days from today. */
 export const day = (offset = 0) => dayOf(new Date(), offset)

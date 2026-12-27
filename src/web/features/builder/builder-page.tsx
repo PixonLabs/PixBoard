@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'wouter'
+import { RatesNote } from '../../../blocks/columns/ui-registry'
 import { AppView } from '../../../blocks/pages/app'
 import { Table } from '../../../blocks/parts/basic'
 import { anyApp } from '../../../shared/mini-app'
@@ -438,6 +439,7 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
       ) : (
         <p className="text-soft">Your app shows here.</p>
       )}
+      <RatesNote columns={data.columns} />
     </section>
   )
   return (

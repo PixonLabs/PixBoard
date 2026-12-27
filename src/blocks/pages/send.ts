@@ -1,5 +1,6 @@
 // What the app sends a page's frame, for the screen a person sees and for the hidden check.
 import fontRules from '@fontsource-variable/rubik/index.css?raw'
+import { rates } from '../../shared/rates'
 import type { BoardData } from '../../shared/types'
 import type { Post } from '../parts/locked'
 
@@ -27,7 +28,7 @@ export function themeNow() {
   return { type: 'theme', theme: root.dataset.theme ?? 'light', look: root.dataset.look ?? 'glass', clear: getComputedStyle(root).getPropertyValue('--clear').trim(), dir: root.dir || 'ltr' }
 }
 
-export const dataOf = (data: Pick<BoardData, 'columns' | 'items'>, keys: Record<string, string>) => ({ type: 'data', data: { columns: data.columns, items: data.items, keys } })
+export const dataOf = (data: Pick<BoardData, 'columns' | 'items'>, keys: Record<string, string>) => ({ type: 'data', data: { columns: data.columns, items: data.items, keys }, rates: rates() })
 
 /** Everything a new frame needs, the code last. */
 export async function boot(post: Post, page: { js: string; css: string }, data: Pick<BoardData, 'columns' | 'items'>, keys: Record<string, string>, saved: Record<string, unknown>) {
