@@ -224,7 +224,8 @@ export function apply(draft: Draft, text: string, board: { name: string; groupId
     else if (c.do === 'rename') columns[at] = { ...columns[at]!, name: c.name }
     else {
       const { type, settings } = columns[at]!
-      const next = findColumnType(type)!.settings.safeParse(c.settings)
+      // What a money change leaves out stays: "convert" alone must not move the column to another currency.
+      const next = findColumnType(type)!.settings.safeParse(type === 'money' ? { ...(settings as object), ...(c.settings as object) } : c.settings)
       if (!next.success && type === 'level') throw new Error(`The level column's settings are wrong: ${next.error.issues[0]?.message}`)
       // Settings that do not fit change nothing.
       if (next.success) columns[at] = { ...columns[at]!, settings: c.merge ? merged(settings, next.data, sent) : keepIds(settings, next.data, sent) }

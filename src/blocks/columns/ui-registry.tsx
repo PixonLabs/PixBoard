@@ -26,6 +26,8 @@ const columnUIs: Record<string, ColumnUI> = {
   link: linkUI,
   text: textUI,
 }
+export { Converter } from './money/converter'
+export { RatesNote, useRates } from './money/rates'
 export const hasColumnUI = (type: string) => type in columnUIs
 
 export interface CellActions {

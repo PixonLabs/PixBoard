@@ -2,12 +2,16 @@
 import { EXAMPLE_TODAY, type AppFunction, type ReactApp } from '../../shared/mini-app'
 import type { BoardData, Column, Item } from '../../shared/types'
 import { family } from '../columns/family'
+import { currencies } from '../columns/registry'
 import type { Change } from '../views/contract'
-import { openFunctions, runFunction, valuesOf, type Functions, type Sources } from './functions'
+import { openFunctions, runFunction, usesRates, valuesOf, type Functions, type Sources } from './functions'
 import { locked } from './send'
 import { madeUp } from './try-page'
 
 type Loose = Record<string, unknown>
+const MANY = 1000
+/** The rates of the examples, as DATA_RULES tells them: they never change, so an example stays right. */
+const EXAMPLE_PER = Object.fromEntries(currencies().map((c) => [c, c === 'USD' ? 1 : 2]))
 export type Example = AppFunction['examples'][number]
 
 /** An example the code does not agree with: which one, and what the code gave, in the shape of its "gives". */
@@ -107,17 +111,16 @@ const only = (app: ReactApp, f: AppFunction): ReactApp => ({ ...app, functions: 
 export async function tryExample(fns: Functions, app: ReactApp, js: string, columns: Column[], f: AppFunction, example: Example, sources: Sources): Promise<{ got: unknown; right: boolean }> {
   const { before, ...data } = exampleBoard(app, columns, example)
   if (f.kind === 'value' || f.kind === 'total') {
-    const made = await valuesOf(fns, only(app, f), js, data, EXAMPLE_TODAY, sources)
+    const made = await valuesOf(fns, only(app, f), js, data, EXAMPLE_TODAY, sources, EXAMPLE_PER)
     if (made.problems.length) throw new Error(made.problems[0])
     const got = (f.kind === 'total' ? made.totals[f.name] : made.values[f.name]?.[data.items[0]!.id]) ?? null
     return { got, right: same(example.gives, got) }
   }
   const rule = f.kind === 'rule'
-  const changes = await runFunction(fns, app, js, data, f, { today: EXAMPLE_TODAY, sources, ...(rule && { item: data.items[0]!.id, before: before ?? (f.on?.includes('add') ? null : data.items[0]!) }) })
+  const changes = await runFunction(fns, app, js, data, f, { today: EXAMPLE_TODAY, sources, per: EXAMPLE_PER, ...(rule && { item: data.items[0]!.id, before: before ?? (f.on?.includes('add') ? null : data.items[0]!) }) })
   return after(app, data, isObject(example.gives) ? example.gives : {}, changes)
 }
 
-const MANY = 1000
 
 /** What is wrong with the functions (`problems`, to send back), and which examples the code does not agree with (`doubts`). */
 export async function tryFunctions(code: string, app: ReactApp, columns: Column[], sources: Sources = {}): Promise<{ problems: string[]; doubts: Doubt[] }> {
@@ -142,8 +145,8 @@ export async function tryFunctions(code: string, app: ReactApp, columns: Column[
   }
   try {
     const items = madeUp(columns)
-    const worked = async (what: string, list: Item[]) => {
-      const out = await valuesOf(fns, made, js, { columns, items: list }, EXAMPLE_TODAY, sources)
+    const worked = async (what: string, list: Item[], per = EXAMPLE_PER) => {
+      const out = await valuesOf(fns, made, js, { columns, items: list }, EXAMPLE_TODAY, sources, per)
       out.problems.forEach((p) => problems.add(`${what}: ${p}`))
       return out
     }
@@ -152,7 +155,7 @@ export async function tryFunctions(code: string, app: ReactApp, columns: Column[
       if (!same(first.values, (await worked('With made-up items', items)).values) || !same(first.totals, (await worked('With made-up items', items)).totals)) problems.add('The same board must give the same result, and it did not')
       await worked('With no items', [])
       const many = Array.from({ length: MANY }, (_, i) => ({ ...items[i % items.length]!, id: `many-${i}` }))
-      await worked(`With ${MANY} items`, many)
+      await worked(`With ${MANY} items${usesRates(code) ? ' and no exchange rates yet' : ''}`, many, {})
     })
     for (const f of list) {
       if (f.kind === 'action') {

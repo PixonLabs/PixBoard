@@ -13,6 +13,7 @@ import { ai } from '../../platform/ai'
 import { AppBadge } from '../../ui/app-badge'
 import { Back, Check, Columns, More, Plus, Search } from '../../ui/icons'
 import { mayRead } from './allowed'
+import { RatesNote } from '../../../blocks/columns/ui-registry'
 import { AppView } from './app-view'
 import { useMenu } from '../../ui/menu'
 import { Popover, useIsPhone } from '../../ui/overlays'
@@ -187,7 +188,7 @@ function Board({ data, actions: plain }: { data: BoardData; actions: AllBoardAct
           {switcher}
           {appButton}
         </div>
-        <main className={`min-h-0 flex-1 overflow-auto px-2.5 pt-2.5 pb-6 ${paged ? 'flex flex-col' : ''}`}>{content}</main>
+        <main className={`min-h-0 flex-1 overflow-auto px-2.5 pt-2.5 pb-6 ${paged ? 'flex flex-col' : ''}`}>{content}<RatesNote columns={data.columns} /></main>
         {!app && <AddBar data={data} onAdd={actions.addItem} />}
         {panels}
       </div>
@@ -215,6 +216,7 @@ function Board({ data, actions: plain }: { data: BoardData; actions: AllBoardAct
         </button>
       </div>
       {content}
+      <RatesNote columns={data.columns} />
       {panels}
     </main>
   )

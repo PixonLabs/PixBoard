@@ -2,9 +2,12 @@
 import { useState } from 'react'
 import type { AnyApp, ReactApp } from '../../shared/mini-app'
 import type { BoardData } from '../../shared/types'
+import { converts } from '../columns/registry'
+import { RatesNote } from '../columns/ui-registry'
 import { MiniAppView } from '../parts/mini-app'
 import { Tabs } from '../parts/tabs'
 import type { BoardActions } from '../views/contract'
+import { usesRates } from './functions'
 import { Page } from './page'
 import { locked } from './send'
 import { useFunctions } from './use-functions'
@@ -29,6 +32,7 @@ function Pages({ app, sources, ...props }: Props & { app: ReactApp }) {
   const screen = app.screens.find((s) => s.id === screenId) ?? app.screens[0]!
   // Functions run only where pages do.
   const worked = useFunctions(locked() ? app : { ...app, functions: undefined }, props.data, sources?.data)
+  const converted = !props.data.columns.some(converts) && [app.functions?.code, ...app.screens.map((s) => s.code)].some(usesRates)
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
       <Tabs screens={app.screens} current={screen.id} onPick={setScreen} />
@@ -41,6 +45,8 @@ function Pages({ app, sources, ...props }: Props & { app: ReactApp }) {
       ) : (
         <Page key={screen.id} {...props} code={screen.code} label={screen.about} keys={app.keys} worked={{ ...worked, problems: [...(sources?.problems ?? []), ...worked.problems] }} onScreen={setScreen} />
       )}
+      {/* The screen around says it for columns that convert. */}
+      {converted && <RatesNote columns={[]} used />}
     </div>
   )
 }

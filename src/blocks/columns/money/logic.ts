@@ -16,14 +16,21 @@ export function localCurrency(language = globalThis.navigator?.language): string
 
 const value = z.strictObject({ amount: z.number().min(-1e12).max(1e12), currency })
 export type Money = z.infer<typeof value>
-const settings = z.object({ currency: currency.default(() => localCurrency()) })
+// With `convert`, a picker sits beside each amount and totals are shown in the column's currency.
+const settings = z.object({ currency: currency.default(() => localCurrency()), convert: z.boolean().optional(), custom: z.record(currency, z.number().positive().max(1e12)).optional() })
 export type MoneySettings = z.infer<typeof settings>
 
 const format = (c: string, amount: number, display: 'symbol' | 'narrowSymbol' = 'symbol') =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: c, currencyDisplay: display, minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(amount)
 export const formatMoney = (amount: number, c: string) => format(c, amount)
 
+export const converts = (column: { type: string; settings: unknown }) => column.type === 'money' && (column.settings as Partial<MoneySettings>).convert === true
+
+/** Every currency code, the likely ones first. */
+export const currencies = (...first: string[]): string[] => [...new Set([...first, localCurrency(), 'USD', 'EUR', 'GBP', 'ILS', ...CODES])]
+
 const sign = (c: string, display?: 'narrowSymbol') => format(c, 0, display).replace(/[\d\s]/g, '')
+export const currencySign = (c: string) => sign(c, 'narrowSymbol')
 let signs: Map<string, string> | undefined
 /** The currency a sign or a code stands for. A sign shared by several, such as $, means the column's own when it can. */
 function named(word: string, own: string): string | undefined {

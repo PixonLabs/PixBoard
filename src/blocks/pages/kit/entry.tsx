@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import * as runtime from 'react/jsx-runtime'
 import { MenuProvider } from '../../../web/ui/menu'
+import { setRates } from '../../../shared/rates'
 import { data, report, saved, say, useBoard, useSaved, useView } from './board'
 import { makeTick } from './guard'
 import * as pieces from './pieces'
@@ -78,7 +79,7 @@ addEventListener('message', (e) => {
   if (e.source !== parent) return
   const m = e.data
   if (m.type === 'ping') say({ do: 'pong' })
-  else if (m.type === 'data') data.set(m.data)
+  else if (m.type === 'data') (setRates(m.rates), data.set(m.data))
   else if (m.type === 'saved') saved.set(m.saved)
   else if (m.type === 'theme') theme(m)
   else if (m.type === 'fonts') {

@@ -1,6 +1,7 @@
 // The host of an app's functions: the hidden frame they run in (public/functions.html), and the checks on all it says.
 import { z } from 'zod'
 import type { AppFunction, ReactApp } from '../../shared/mini-app'
+import { rates, type Custom } from '../../shared/rates'
 import type { BoardData, Column, Item } from '../../shared/types'
 import { family } from '../columns/family'
 import { cleanValue, findColumnType } from '../columns/registry'
@@ -122,13 +123,19 @@ export interface Values {
 
 export type Sources = Record<string, unknown>
 
+/** Whether code asks for a conversion, so the rates are wanted. */
+export const usesRates = (code = '') => /\bconvert\(/.test(code)
+
+/** What one US dollar buys: the newest rates, and over them the ones the person typed. */
+const perDollar = (columns: Column[]): Custom => ({ ...rates()?.per, ...columns.map((c) => (c.settings as { custom?: Custom }).custom).find(Boolean) })
+
 /** Works out every value and total of an app. */
-export async function valuesOf(fns: Functions, app: ReactApp, js: string, data: Pick<BoardData, 'columns' | 'items'>, today = day(new Date()), sources: Sources = {}): Promise<Values> {
+export async function valuesOf(fns: Functions, app: ReactApp, js: string, data: Pick<BoardData, 'columns' | 'items'>, today = day(new Date()), sources: Sources = {}, per = perDollar(data.columns)): Promise<Values> {
   const each = valueFunctions(app)
   const whole = (app.functions?.list ?? []).filter((f) => f.kind === 'total' && f.gives)
   const made: Values = { values: {}, totals: {}, problems: [] }
   if (!each.length && !whole.length) return made
-  const said = await fns.ask({ js, call: 'values', args: { items: itemsOf(app, data), today, sources, values: each.map((f) => f.name), totals: whole.map((f) => f.name) } })
+  const said = await fns.ask({ js, call: 'values', args: { items: itemsOf(app, data), today, sources, per, values: each.map((f) => f.name), totals: whole.map((f) => f.name) } })
   if (!('values' in said)) throw new Error('error' in said ? said.error : 'No values came back')
   const got = (f: AppFunction, from: { ok?: unknown; error?: string } | undefined) => {
     if (!from) throw new Error('No value came back')
@@ -212,10 +219,10 @@ export function changesOf(app: ReactApp, data: Pick<BoardData, 'columns' | 'item
 }
 
 /** Runs an action, or a rule for one item, and checks what it asks for. */
-export async function runFunction(fns: Functions, app: ReactApp, js: string, data: Pick<BoardData, 'columns' | 'items'>, f: AppFunction, given: { input?: unknown; item?: string; before?: Item | null; today?: string; sources?: Sources }): Promise<Change[]> {
+export async function runFunction(fns: Functions, app: ReactApp, js: string, data: Pick<BoardData, 'columns' | 'items'>, f: AppFunction, given: { input?: unknown; item?: string; before?: Item | null; today?: string; sources?: Sources; per?: Custom }): Promise<Change[]> {
   const { before } = given
   const was = before && itemsOf(app, { columns: data.columns, items: data.items.map((i) => (i.id === before.id ? before : i)) }).find((i) => i.id === before.id)
-  const said = await fns.ask({ js, call: 'run', args: { name: f.name, kind: f.kind, items: itemsOf(app, data), today: given.today ?? day(new Date()), sources: given.sources ?? {}, input: given.input, item: given.item, before: was ?? null } })
+  const said = await fns.ask({ js, call: 'run', args: { name: f.name, kind: f.kind, items: itemsOf(app, data), today: given.today ?? day(new Date()), sources: given.sources ?? {}, per: given.per ?? perDollar(data.columns), input: given.input, item: given.item, before: was ?? null } })
   if ('error' in said) throw new Error(said.error)
   return changesOf(app, data, f, 'ok' in said ? said.ok : null)
 }

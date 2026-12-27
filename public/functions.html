@@ -14,10 +14,17 @@ const RealDate = Date
 const realRandom = Math.random
 const DAY = 86400000
 const at = (day) => RealDate.parse(day + 'T00:00:00Z')
+let per = {}
 const helpers = {
   addDays: (day, n) => new RealDate(at(day) + n * DAY).toISOString().slice(0, 10),
   daysBetween: (from, to) => Math.round((at(to) - at(from)) / DAY),
   random: () => Math.random(),
+  // As src/shared/convert.ts does, for a money value as a page's convert does.
+  convert: (money, to) => {
+    if (!money || money.currency === to) return money ? money.amount : null
+    const [a, b] = [money.currency, to].map((c) => per[c] || (c === 'USD' ? 1 : 0))
+    return a && b ? (money.amount / a) * b : null
+  },
 }
 function need(name) {
   if (name !== 'pixboard/functions') throw new Error('There is no "' + name + '". Import only from "pixboard/functions".')
@@ -65,6 +72,7 @@ onmessage = async ({ data: { id, js, call, args } }) => {
       return found[name]
     }
     const { today, sources } = args
+    per = args.per
     const all = args.items.map(strict)
     // Each gets a list of its own, so one that sorts it in place changes nothing for the next.
     const board = () => ({ items: [...all], today, sources })

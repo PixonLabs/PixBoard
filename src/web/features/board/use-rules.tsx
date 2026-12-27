@@ -3,12 +3,13 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { followed } from '../../../blocks/columns/family'
 import { findColumnType, progressColumn } from '../../../blocks/columns/registry'
 import { read } from '../../../blocks/pages/cells'
-import { openFunctions, runFunction, trashCount, type Functions } from '../../../blocks/pages/functions'
+import { openFunctions, runFunction, trashCount, usesRates, type Functions } from '../../../blocks/pages/functions'
 import { TrashAsk } from '../../../blocks/parts/locked'
 import type { BoardActions } from '../../../blocks/views/contract'
 import type { AppFunction, ReactApp } from '../../../shared/mini-app'
 import type { BoardData, Item } from '../../../shared/types'
 import { useToast } from '../../ui/overlays'
+import { useRates } from '../../../blocks/columns/ui-registry'
 import { answer, every, isAllowed, isOff, ran, ruleThing, toAsk, type Thing } from './allowed'
 import * as to from './changes'
 import { sourcesOf } from './use-sources'
@@ -68,6 +69,7 @@ export function useRules<A extends BoardActions>(data: BoardData, actions: A, ap
     [],
   )
 
+  useRates(apps.some((a) => usesRates(a.app.functions?.code)))
   const one = async ({ id: appId, app, mayRead }: RuledApp, f: AppFunction, { before, after, columns }: Happened) => {
     try {
       let made = open.current.get(appId)

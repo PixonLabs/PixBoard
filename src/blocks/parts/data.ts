@@ -1,4 +1,5 @@
-import { localCurrency } from '../columns/registry'
+import { convert } from '../../shared/rates'
+import { converts, localCurrency } from '../columns/registry'
 import type { Measure } from '../../shared/mini-app'
 import type { Column, Item } from '../../shared/types'
 import type { BoardActions } from '../views/contract'
@@ -85,11 +86,15 @@ export const plain = (n: number) => n.toLocaleString('en-US', { maximumFractionD
 export function figures(items: Item[], how: Measure, column?: Column, times?: Column): [currency: string, n: number][] {
   if (how === 'count' || !column) return [['', items.length]]
   const groups = new Map<string, number[]>()
+  const into = converts(column) ? (column.settings as { currency: string }).currency : undefined
   for (const item of items) {
     const value = item.values[column.id] as number | { amount: number; currency: string } | undefined
     if (value === undefined || value === null) continue
     const factor = times ? Number(item.values[times.id] ?? 1) : 1
-    const [currency, amount] = typeof value === 'number' ? ['', value] : [value.currency, value.amount]
+    let [currency, amount] = typeof value === 'number' ? ['', value] : [value.currency, value.amount]
+    // Without a rate the amount stays in its own currency, beside the rest.
+    const other = into && currency ? convert(amount, currency, into, (column.settings as { custom?: Record<string, number> }).custom) : null
+    if (other !== null) [currency, amount] = [into!, other]
     groups.set(currency, [...(groups.get(currency) ?? []), amount * factor])
   }
   const fold = (list: number[]) =>
@@ -99,7 +104,7 @@ export function figures(items: Item[], how: Measure, column?: Column, times?: Co
 
 export const shown = (column: Column | undefined, currency: string, n: number) => (currency && column ? cellText({ ...column, type: 'money' }, { amount: n, currency }) : plain(n))
 
-/** One number about some items, as text. Money stays apart by currency until there are rates. */
+/** One number about some items, as text. Money stays apart by currency, unless its column converts. */
 export function measure(items: Item[], how: Measure, column?: Column, times?: Column): string {
   const found = figures(items, how, column, times)
   if (!found.length) return column?.type === 'money' ? shown(column, (column.settings as { currency?: string }).currency ?? localCurrency(), 0) : '0'

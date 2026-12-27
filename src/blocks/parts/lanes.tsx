@@ -1,3 +1,5 @@
+import { converts } from '../columns/registry'
+import { useRates } from '../columns/ui-registry'
 import type { Column, Item } from '../../shared/types'
 import { AddLine } from '../../web/ui/fields'
 import { itemMenu, useMenu } from '../../web/ui/menu'
@@ -82,6 +84,7 @@ export function Cards(screen: PartProps<'cards'>) {
   const { spec, data, items } = screen
   const by = data.columns.find((c) => c.id === (screen.groupBy[spec.id] ?? spec.groupBy))
   const box = useDrop(screen, by)
+  useRates(data.columns.some(converts))
   if (!by) return <Missing />
   const fields = chosen(screen, spec.id, spec.fields)
   // A count is already the number in the lane's title.

@@ -149,7 +149,7 @@ Coding by Sonnet 5.6 at medium effort, design and review by Opus at high effort.
 
 ## Functions
 
-Status: approved on 2026-12-27, with internet by permission. Built, except the currency helper. Not tried with a real model or a phone.
+Status: approved on 2026-12-27, with internet by permission. Built. Not tried with a real model or a phone.
 
 Asked for on 2026-12-27: "add an option for the ai to write code … don't make his job ui only" and "so it can write functions on the backend". Where this section and an older one differ, this one wins once it is built.
 
@@ -289,6 +289,7 @@ A converter is being built into PixBoard itself: it reads the rates, converts, a
 - A total, action or rule named like a new column is renamed. Only a value takes the column's place.
 - A change to any function, or to a column or address its code names, writes the whole file again.
 - The last answer of an address is kept in IndexedDB.
+- `convert(money, 'USD')` gives a number, as it does in a page. Examples use made-up rates: one US dollar is 2 of any other currency.
 
 ### Format 3
 
@@ -579,7 +580,9 @@ A turn is the [two steps](#the-two-steps).
 - One line per item: `Name - description - priority - end date`. Only the name is required. The separator is a dash with spaces around it, so "T-shirt" stays whole.
 - Import shows what it understood before adding anything, and marks lines with a problem. A missing or unknown priority becomes Medium.
 - Export as txt or CSV, through the system's own save and share. Excel later.
-- Totals convert to the shown currency. Rates come from a free service that covers the shekel (to be chosen), are cached with their date, and can be typed in by hand. Until rates exist, totals show one line per currency.
+- A money column converts only when the person asked for it: the builder sets `convert` on it. Each amount keeps its own currency, a picker sits beside it, and totals show in the column's currency. The conversion is PixBoard's (`src/shared/convert.ts`), never a page's.
+- The converter is a ready piece (`<Converter column="price" />`) a page has only when asked for: the shown currency, and live or typed rates, both saved with the column.
+- Rates come from [ExchangeRate-API's open access](https://www.exchangerate-api.com/docs/free) (free, no key, daily, credit shown under converted money), are kept on the device with their date, and fetched again after 12 hours. Without rates, totals show one line per currency.
 - The rate request comes from PixBoard, never from a mini app.
 
 ## How we test each example

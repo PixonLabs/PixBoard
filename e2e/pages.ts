@@ -268,6 +268,38 @@ export async function functionsWork(page: Page, origin: string) {
 }
 
 export const listApp = boardFile('Trip', LIST)
+
+const MONEY = `import { Converter, Stat, Cards, useBoard } from 'pixboard'
+export default function Spend() {
+  const { totals } = useBoard()
+  return (
+    <div className="flex flex-col gap-3 p-1">
+      <Converter column="cost" />
+      <p>Euros: {Math.round(totals.euros)}</p>
+      <Stat label="Total" measure="sum" column="cost" />
+      <Cards groupBy="booking" fields={['cost']} total={{ measure: 'sum', column: 'cost' }} />
+    </div>
+  )
+}`
+
+/** A page with the converter, on prices in two currencies. */
+export function moneyApp() {
+  const file = JSON.parse(boardFile('Spending', MONEY))
+  file.columns[0].settings = { currency: 'USD', convert: true }
+  file.items = [
+    { name: 'Headphones', values: { 'col-cost': { amount: 370, currency: 'ILS' }, 'col-booking': 'idea' } },
+    { name: 'Keyboard', values: { 'col-cost': { amount: 50, currency: 'USD' }, 'col-booking': 'booked' } },
+  ]
+  file.apps[0].definition = {
+    ...file.apps[0].definition,
+    format: 3,
+    functions: {
+      code: "import { convert } from 'pixboard/functions'\nexport const euros = ({ items }) => items.reduce((n, i) => n + (convert(i.cost, 'EUR') ?? 0), 0)",
+      list: [{ name: 'euros', title: 'Euros', about: 'All costs in euros', kind: 'total', gives: 'number', examples: [] }],
+    },
+  }
+  return JSON.stringify(file)
+}
 export const loopApp = boardFile('Loops', LOOPS)
 
 /** Listens for anything that gets out, over HTTP or over the calls WebRTC makes. */
@@ -297,7 +329,8 @@ export async function outsideWorld() {
 
 /** Brings the file in as the person would. */
 export async function importBoard(page: Page, origin: string, file: string) {
-  await page.goto(`${origin}/new`)
+  // The window won't leave a page while a save is on its way.
+  await expect(() => page.goto(`${origin}/new`)).toPass()
   await page.getByLabel('Board file').setInputFiles({ name: 'board.json', mimeType: 'application/json', buffer: Buffer.from(file) })
   await expect(page).toHaveURL(/\/b\//)
 }

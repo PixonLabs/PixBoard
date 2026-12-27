@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { cellText } from '../../../blocks/columns/registry'
 import { formatMoney, localCurrency } from '../../../blocks/columns/money/logic'
-import { columnOf } from '../../../blocks/pages/functions'
+import { columnOf, usesRates } from '../../../blocks/pages/functions'
 import type { Doubt, Example } from '../../../blocks/pages/try-functions'
 import type { AppFunction, ReactApp } from '../../../shared/mini-app'
 import type { Column } from '../../../shared/types'
@@ -168,6 +168,7 @@ export function FunctionsTab({ app, columns, doubts, working, onSettle }: { app:
           })}
         </article>
       ))}
+      {usesRates(app.functions!.code) && <p className="text-sm text-soft">The examples use made-up exchange rates: one US dollar is 2 of any other currency. The app uses the real ones.</p>}
       {app.sources && (
         <section aria-label="Addresses" className="glass flex flex-col gap-2 p-4">
           <h2 className="text-[17px] font-bold">Read from the internet</h2>

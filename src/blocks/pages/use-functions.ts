@@ -2,8 +2,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactApp } from '../../shared/mini-app'
 import type { BoardData } from '../../shared/types'
+import { useRates } from '../columns/ui-registry'
 import type { Change } from '../views/contract'
-import { openFunctions, runFunction, valuesOf, workedColumns, workedKeys, type Functions, type Sources, type Values } from './functions'
+import { openFunctions, runFunction, usesRates, valuesOf, workedColumns, workedKeys, type Functions, type Sources, type Values } from './functions'
 
 export interface Worked {
   /** The board as a page gets it, with a column for each value function. */
@@ -31,6 +32,7 @@ export function useFunctions(app: ReactApp, data: BoardData, sources: Sources = 
   const read = useMemo(() => JSON.stringify(sources), [sources])
   const box = useRef<{ fns: Functions; js: Promise<string>; work(): void }>(undefined)
   const code = app.functions?.code
+  const known = useRates(usesRates(code))
   const shape = JSON.stringify([app.keys, app.functions?.list])
   // The draft's lists are new on every render, so the board is compared by what is in it.
   // shortcut: values that use "today" are not worked out again at midnight until something changes.
@@ -65,7 +67,7 @@ export function useFunctions(app: ReactApp, data: BoardData, sources: Sources = 
   }, [code, shape])
   useEffect(() => {
     if (stamp) box.current?.work()
-  }, [stamp, shape, read])
+  }, [stamp, shape, read, known])
 
   const run: Worked['run'] = async (name, input) => {
     const { app, data, sources } = now.current

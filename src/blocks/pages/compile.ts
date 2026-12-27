@@ -9,7 +9,7 @@ import looks from '../../web/ui/looks.css?raw'
 import theme from '../../web/ui/theme.css?raw'
 
 // The pieces' own class names, so that one stylesheet has everything.
-const sources = import.meta.glob<string>(['../parts/*.{ts,tsx}', './kit/*.{ts,tsx}', '../columns/*.tsx', '../columns/*/ui.tsx', '../../web/ui/*.{ts,tsx}'], { query: '?raw', import: 'default', eager: true })
+const sources = import.meta.glob<string>(['../parts/*.{ts,tsx}', './kit/*.{ts,tsx}', '../columns/*.tsx', '../columns/*/*.tsx', '../../web/ui/*.{ts,tsx}'], { query: '?raw', import: 'default', eager: true })
 const words = (text: string) => text.match(/[^\s"'`<>{}=;]+/g) ?? []
 const ours = [...new Set(Object.values(sources).flatMap(words))]
 // The frame shows the app's own light behind it.

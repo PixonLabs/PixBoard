@@ -1,3 +1,5 @@
+import { converts } from '../columns/registry'
+import { useRates } from '../columns/ui-registry'
 import { PROGRESS_FILL } from '../../web/ui/squares'
 import { TAG_FILL } from '../../web/ui/tag-colors'
 import type { PartProps } from './contract'
@@ -14,6 +16,7 @@ const stroke = (c: Lane['color']) => (typeof c === 'number' ? TAG_STROKE[c] : PR
 export function Chart({ spec, data, items }: PartProps<'chart'>) {
   const by = data.columns.find((c) => c.id === spec.groupBy)
   const column = data.columns.find((c) => c.id === spec.column)
+  useRates(column !== undefined && converts(column))
   if (!by || (spec.column && !column)) return <Missing />
   const times = data.columns.find((c) => c.id === spec.times)
   const groups = lanes(by, items, { all: data.items, only: spec.only }).map((lane) => ({ lane, found: figures(lane.items, spec.measure, column, times) }))

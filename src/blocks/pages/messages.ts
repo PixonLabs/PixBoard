@@ -14,6 +14,8 @@ export const fromPage = z.discriminatedUnion('do', [
   z.strictObject({ do: z.literal('screen'), screen: z.string().max(64) }),
   z.strictObject({ do: z.literal('openTrash') }),
   z.strictObject({ do: z.literal('run'), name: z.string().max(64), input: z.unknown().refine((v) => (JSON.stringify(v) ?? '').length <= 10 * 1024) }),
+  // The converter: the only column settings a page can change. The column's own check reads them.
+  z.strictObject({ do: z.literal('money'), column: z.string().max(64), currency: z.string().max(3), custom: z.record(z.string().max(3), z.number()).optional() }),
 ])
 export type FromPage = z.infer<typeof fromPage>
 
