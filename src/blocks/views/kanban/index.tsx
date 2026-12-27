@@ -36,7 +36,7 @@ function Kanban({ data, items, actions, onOpen }: ViewProps) {
               const item = data.items.find((i) => i.id === id)
               if (item && itemProgress([status], item) !== lane) actions.setValue(id, status.id, lane)
             }}
-            className={`flex min-h-96 min-w-0 flex-col gap-2.5 rounded-md max-md:w-[270px] md:flex-1 ${over === lane ? 'outline-2 outline-offset-4 outline-soft outline-dashed' : ''}`}
+            className={`lane flex min-h-96 min-w-0 flex-col gap-2.5 max-md:w-[270px] md:flex-1 ${over === lane ? 'outline-2 outline-offset-4 outline-soft outline-dashed' : ''}`}
           >
             <h2 className={`flex h-11 items-center justify-between rounded-md px-3.5 text-base font-semibold ${PROGRESS_FILL[lane]}`}>
               <span>{PROGRESS_NAMES[lane]}</span>

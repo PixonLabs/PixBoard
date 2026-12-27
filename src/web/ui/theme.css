@@ -158,6 +158,12 @@
   }
 }
 @layer components {
+  /* The panel behind a column of cards, so it shows on every look. */
+  .lane {
+    padding: 8px;
+    border-radius: 24px;
+    background: color-mix(in srgb, var(--ink) 11%, transparent);
+  }
   /* A pane of glass. No blur: only smooth light is behind it, so blurring would cost speed and show nothing. */
   .glass {
     border: 1px solid var(--rim);

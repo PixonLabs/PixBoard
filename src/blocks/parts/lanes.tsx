@@ -51,7 +51,7 @@ function useDrop(screen: Screen, by: Column | undefined) {
   })
 }
 
-const over = 'rounded-md data-over:outline-2 data-over:outline-offset-4 data-over:outline-soft data-over:outline-dashed'
+const over = 'data-over:outline-2 data-over:outline-offset-4 data-over:outline-soft data-over:outline-dashed'
 
 /** A new line at the bottom of a lane lands in that lane. */
 function add(screen: Screen, spec: { only?: string; children?: boolean }, column: Column | undefined, lane: Lane | undefined) {
@@ -89,7 +89,7 @@ export function Cards(screen: PartProps<'cards'>) {
   return (
     <div ref={box} className="flex gap-3 overflow-x-auto p-1.5 pb-2">
       {visible(screen, spec.id, by, lanes(by, items, { all: data.items, only: spec.only })).map((lane) => (
-        <section key={lane.id} data-lane={lane.id} aria-label={lane.name} className={`flex min-h-60 w-[260px] flex-none flex-col gap-2.5 md:min-w-[200px] md:flex-1 ${over}`}>
+        <section key={lane.id} data-lane={lane.id} aria-label={lane.name} className={`lane flex min-h-60 w-[260px] flex-none flex-col gap-2.5 md:min-w-[200px] md:flex-1 ${over}`}>
           <h2 className={`flex min-h-11 items-center justify-between gap-2 rounded-md px-3.5 font-semibold ${fill(lane.color)}`}>
             <span className="min-w-0 truncate">{lane.name}</span>
             <span className="flex-none">
@@ -117,7 +117,7 @@ export function List(screen: PartProps<'list'>) {
   return (
     <div ref={box} className="flex flex-col gap-4">
       {(by ? visible(screen, spec.id, by, lanes(by, items, { all: data.items, only: spec.only })) : [undefined]).map((lane) => (
-        <section key={lane?.id ?? 'all'} data-lane={lane?.id} aria-label={lane?.name ?? 'Items'} className={`flex flex-col gap-2 ${over}`}>
+        <section key={lane?.id ?? 'all'} data-lane={lane?.id} aria-label={lane?.name ?? 'Items'} className={`flex flex-col gap-2 rounded-md ${over}`}>
           {lane && <h2 className={`w-fit rounded-md px-3 py-1.5 font-semibold ${fill(lane.color)}`}>{lane.name}</h2>}
           {(lane?.items ?? items).map((item) => (
             <Card key={item.id} {...screen} item={item} fields={fields} drag={spec.drag} nested={spec.children} />
