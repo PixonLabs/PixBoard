@@ -1,6 +1,6 @@
 # Mini apps
 
-Status: the parts and the builder below are released (0.7.0 to 0.15.0). [Pages in React](#pages-in-react) replaces how the AI makes an app. It waits for the owner's go-ahead.
+Status: the parts and the builder below are released (0.7.0 to 0.15.0). [Pages in React](#pages-in-react) replaces how the AI makes an app. Approved on 2026-12-27, being built, in no release yet.
 
 A **mini app** is a screen made for one job, on top of a board. You describe it in a chat, and it appears next to the chat while you talk. The board still holds the data, so the same items also show in the table, kanban and checklist.
 

@@ -78,6 +78,9 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
+### 0.15.1
+- Kanban columns have a visible background behind their cards, on boards and in mini apps.
+
 ### 0.15.0
 - The done counter is hidden while a mini app is open.
 - Export a board to a file or to Google Drive from its menu, and import it from either on the New board screen.
