@@ -4,6 +4,8 @@ export class AiError extends Error {}
 
 const REST = 5 * 60_000
 const resting = new Map<string, number>()
+/** When a short rate limit ends. Such a model is worth waiting for once nothing else answers. */
+const limited = new Map<string, number>()
 
 /** Minutes a model that failed is still skipped for. 0 when it is not. */
 export const restingFor = (id: string, now = Date.now()) => Math.max(0, Math.ceil(((resting.get(id) ?? 0) - now) / 60_000))
@@ -14,7 +16,7 @@ const reason = (status: number) =>
 /** The service's own words for why it refused, when it gave any. */
 function said(text: string): string {
   try {
-    return String(JSON.parse(text).error?.message ?? '').slice(0, 200)
+    return String(JSON.parse(text).error?.message ?? '').slice(0, 300)
   } catch {
     // Not JSON: the status has to do.
     return ''
@@ -28,8 +30,14 @@ function comeBack(text: string): number | undefined {
   return Number(found[1] ?? 0) * 60_000 + Number(found[2] ?? 0) * (found[3] === 'ms' ? 1 : 1000)
 }
 
-/** Longer waits than this go to the next model instead. */
-const PATIENCE = 30_000
+/** The longest rate limit worth waiting out: free services count by the minute. */
+const PATIENCE = 65_000
+
+/** The device could not reach the service: Android's, Linux's and Windows' words for it. */
+const OFFLINE = /UnknownHost|SocketException|ConnectException|Unable to resolve host|ENOTFOUND|EAI_AGAIN|ENETUNREACH|ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|ERR_NETWORK_CHANGED|fetch failed/i
+
+/** Sent after a cut-off answer, to whichever model writes it again. */
+const CONTINUE = 'That answer was cut off because it was too long. Send the whole answer again, complete and much shorter, keeping what it does.'
 
 const SHORTER = '\nYour last answer was cut off because it was too long. Answer again, much shorter: compact JSON, short texts, at most three samples.'
 
@@ -40,13 +48,17 @@ export interface Asking {
   images?: boolean
   /** Told what is happening, in words for the person. */
   step?(text: string): void
+  /** Models whose answers could not be used: asked only after the others. */
+  avoid?: string[]
+  /** Told which model answered. */
+  answered?(id: string): void
   now?(): number
   /** How long to wait before asking a service that is down once more. */
   pause?: number
 }
 
 /** Asks the model in use, and with swap on the next one when it cannot answer. */
-export async function ask(ai: AiNative, system: string, messages: Message[], swap: boolean, { json, images, step, now = Date.now, pause = 3000 }: Asking = {}): Promise<string> {
+export async function ask(ai: AiNative, system: string, messages: Message[], swap: boolean, { json, images, step, avoid = [], answered, now = Date.now, pause = 3000 }: Asking = {}): Promise<string> {
   const saved = await ai.list()
   if (!saved.length) throw new AiError('Add an AI model first.')
   const on = saved.filter((m) => m.enabled !== false)
@@ -54,22 +66,37 @@ export async function ask(ai: AiNative, system: string, messages: Message[], swa
   const all = images ? on.filter(isVision) : on
   if (!all.length) throw new AiError('No AI model with a key can read images. In Settings, add one marked Vision, such as gemini-3.8-flash.')
   const ready = all.filter((m) => (resting.get(m.id) ?? 0) <= now())
-  const queue = swap ? (ready.length ? ready : all) : all.slice(0, 1)
+  const due = (m: SavedModel) => limited.get(m.id) ?? 0
+  const soon = all.filter((m) => !ready.includes(m) && due(m) && due(m) - now() <= PATIENCE).sort((a, b) => due(a) - due(b))
+  const queue = swap ? (ready.length || soon.length ? [...ready, ...soon] : [...all]) : all.slice(0, 1)
+  queue.sort((a, b) => Number(avoid.includes(a.id)) - Number(avoid.includes(b.id)))
+  const waits = new Map<string, number>()
+  // What a cut-off answer leaves for the next try, on this model or another.
+  let history = messages
+  let note = ''
   // Every model that could not answer, so the person sees more than the last one.
   const failed: string[] = []
-  for (const model of queue) {
+  let offline = 0
+  // A rate-limited model goes back into the queue, behind every model not tried yet.
+  for (let i = 0; i < queue.length; i++) {
+    const model = queue[i]!
+    const last = () => i === queue.length - 1
     const fail = (text: string) => {
       failed.push(text)
       step?.(text)
     }
     try {
+      const wait = due(model) - now()
+      if (wait > 0 && wait <= PATIENCE) {
+        step?.(`${model.name} is at its limit. Waiting ${Math.ceil(wait / 1000)} s`)
+        // A little over, so the service's own clock has passed it.
+        await new Promise((done) => setTimeout(done, wait + Math.min(wait, 1000)))
+      }
       step?.(`Asking ${model.name} (${model.model})`)
       let extras = json
-      let note = ''
-      let waits = 0
       for (let attempt = 1; ; attempt++) {
         const post = () => {
-          const { path, body } = toRequest(model, system + note, messages, extras)
+          const { path, body } = toRequest(model, system + note, history, extras)
           return ai.post(model.id, path, body)
         }
         let res = await post()
@@ -82,43 +109,59 @@ export async function ask(ai: AiNative, system: string, messages: Message[], swa
           try {
             const answer = fromResponse(model.provider, res.text)
             resting.delete(model.id)
+            limited.delete(model.id)
+            answered?.(model.id)
             return answer
           } catch (error) {
-            if (attempt > 1 || !(error instanceof CutOff)) throw error
+            if (!(error instanceof CutOff)) throw error
+            // A little of it is enough to go on, and free services count every token.
+            if (error.partial) history = [...messages, { role: 'assistant', text: error.partial.slice(0, 4000) }, { role: 'user', text: CONTINUE }]
+            else note = SHORTER
+            if (!last()) {
+              fail(`${model.name}’s answer was too long.`)
+              break
+            }
+            if (attempt > 1) throw error
             step?.(`${model.name}’s answer was too long. Asking for a shorter one`)
-            note = SHORTER
             continue
           }
         }
         console.error(`${model.name} (${model.model}) ${res.status}: ${said(res.text)}`)
-        // Busy services are often back in seconds.
-        if (res.status >= 500 && attempt === 1) {
+        // Busy services are often back in seconds, but another model is quicker still.
+        if (res.status >= 500 && attempt === 1 && last()) {
           step?.(`${model.name} is down. Trying once more`)
           await new Promise((done) => setTimeout(done, pause))
           continue
         }
         const after = res.status === 429 ? comeBack(res.text) : undefined
-        if (after !== undefined && after <= PATIENCE && waits++ < 2) {
-          step?.(`${model.name} is at its limit. Waiting ${Math.ceil(after / 1000)} s`)
-          // A little over, so the service's own clock has passed it.
-          await new Promise((done) => setTimeout(done, after + Math.min(after, 1000)))
-          attempt--
-          continue
-        }
-        resting.set(model.id, now() + (after ?? REST))
+        // One busy answer with others to ask is a short rest, not a long one.
+        resting.set(model.id, now() + (after ?? (res.status >= 500 && attempt === 1 ? 60_000 : REST)))
+        if (after !== undefined && after <= PATIENCE) {
+          limited.set(model.id, now() + after)
+          const tried = waits.get(model.id) ?? 0
+          if (tried < 2) {
+            waits.set(model.id, tried + 1)
+            if (!last()) step?.(`${model.name} is at its limit. Trying another model`)
+            let at = queue.length
+            while (at > i + 1 && due(queue[at - 1]!) > due(model)) at--
+            queue.splice(at, 0, model)
+            break
+          }
+        } else limited.delete(model.id)
         fail(`${model.name} ${reason(res.status)}.`)
         break
       }
     } catch (error) {
       console.error(error)
       const why = error instanceof Error ? error.message : String(error)
-      // A long answer says nothing about the service: the model is not rested for it.
-      if (!(error instanceof CutOff)) resting.set(model.id, now() + REST)
+      // A long answer or a lost connection says nothing about the service: the model is not rested for it.
+      if (OFFLINE.test(why)) offline++
+      else if (!(error instanceof CutOff)) resting.set(model.id, now() + REST)
       // Linux and Windows wrap the reason in their own words.
       fail(`${model.name} did not answer: ${why.replace(/^Error invoking remote method '[^']*': /, '')}`)
     }
   }
-  throw new AiError(failed.join(' '))
+  throw new AiError(offline === failed.length ? 'Could not reach the AI service. Check your internet connection and try again.' : failed.join(' '))
 }
 
 /** One short question to one model. Always ends with a line to show, with the service's own reason when it has one. */

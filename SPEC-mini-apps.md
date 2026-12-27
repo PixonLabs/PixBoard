@@ -287,7 +287,7 @@ Windows was not tried. These attempts are tests in `e2e/window.spec.ts`, except 
 **AI models**, same behavior as PixDroid (`ModelsScreen.kt`, `ModelGuide.kt`), not its look:
 - A saved model has a name, a model id, a key and an optional address. Anthropic, OpenAI and Google have their own formats. The address covers every OpenAI-compatible service.
 - **Use** switches at once. The order of the list is the fallback order.
-- **Automatic swap** (on by default): when a model is rate limited, down, too slow or refuses the key, the next one is tried. The failed one rests for 5 minutes.
+- **Automatic swap** (on by default): when a model is rate limited, down, too slow or refuses the key, the next one is tried. The failed one rests for 5 minutes. A rate limit of up to a minute does not hold anything up: the next model is asked at once, and PixBoard waits for the limited one only when nothing else answers.
 - **Test** checks that a model answers. A saved key is never shown again.
 - **"?" guide:** free and paid services, where to get a key, and **Use this** to fill the form. Check the model ids when building.
 

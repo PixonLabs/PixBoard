@@ -12,8 +12,9 @@ import { keptItems, type Saved } from '../src/web/features/builder/use-draft'
 import { endRun, runOf, startRun } from '../src/web/features/builder/runs'
 import { changed } from '../src/web/features/builder/changed'
 import { apply, systemPrompt, turn } from '../src/web/features/builder/turn'
+import { readJson } from '../src/web/features/builder/tolerate'
 import { mergeModels, NO_TIMES, syncModels, type ModelTimes } from '../src/shared/model-sync'
-import { ask, testModel } from '../src/shared/ai-swap'
+import { ask, restingFor, testModel } from '../src/shared/ai-swap'
 import type { AiNative } from '../src/shared/ai'
 import { newId, startApp } from './helpers'
 
@@ -111,8 +112,8 @@ describe('AI keys and swap', () => {
     sent.length = 0
     expect(await ask(ai as AiNative, 's', [{ role: 'user', text: 'hi' }], true, { pause: 0 })).toBe('ok')
     expect(await ask(ai as AiNative, 's', [{ role: 'user', text: 'hi' }], true, { pause: 0 })).toBe('ok')
-    expect(sent.map((s) => new URL(s.url).host)).toEqual(['down.example', 'down.example', 'up.example', 'up.example'])
-    expect(sent[2]!.headers.authorization).toBe('Bearer secret-2')
+    expect(sent.map((s) => new URL(s.url).host)).toEqual(['down.example', 'up.example', 'up.example'])
+    expect(sent[1]!.headers.authorization).toBe('Bearer secret-2')
   })
 })
 
@@ -546,12 +547,24 @@ describe('answers that name things loosely', () => {
 describe('when a model cannot answer', () => {
   const ok = (content: string, finish_reason = 'stop') => ({ status: 200, text: JSON.stringify({ choices: [{ message: { content }, finish_reason }] }) })
   const fake = (replies: { status: number; text: string }[]) => {
-    const models = ['one', 'two'].map((id) => ({ id: `late-${id}`, name: id, provider: 'openai' as const, model: id, url: 'https://x' }))
+    const run = newId()
+    const models = ['one', 'two'].map((id) => ({ id: `${run}-${id}`, name: id, provider: 'openai' as const, model: id, url: 'https://x' }))
     return { list: async () => models, post: async () => replies.shift()! } as unknown as AiNative
   }
   const down = { status: 503, text: '' }
   it('tries a busy one again and asks for less after a cut answer', async () => {
     expect(await ask(fake([down, ok('{"a"', 'length'), ok('yes')]), 's', [], true, { pause: 0 })).toBe('yes')
+  })
+  it('hands a cut-off answer to the next model', async () => {
+    const bodies: string[] = []
+    const replies = [ok('{"say":"half', 'length'), ok('yes')]
+    const ai = fake(replies)
+    const post = ai.post
+    ai.post = (id, path, body) => (bodies.push(body), post(id, path, body))
+    expect(await ask(ai, 's', [{ role: 'user', text: 'hi' }], true)).toBe('yes')
+    expect(JSON.parse(bodies[1]!).messages.map((m: { role: string }) => m.role)).toEqual(['system', 'user', 'assistant', 'user'])
+    expect(bodies[1]).toContain('half')
+    expect(JSON.parse(bodies[1]!).model).toBe('two')
   })
   it('names every model that failed', async () => {
     await expect(ask(fake([{ status: 429, text: '' }, down, down]), 's', [], true, { pause: 0 })).rejects.toThrow('one is rate limited. two is down.')
@@ -572,6 +585,15 @@ describe('limits and column types', () => {
     const steps: string[] = []
     expect(await ask(ai, 's', [], false, { step: (t) => steps.push(t) })).toBe('ok')
     expect(steps.join()).toContain('Waiting 1 s')
+  })
+  it('asks another model at once, and comes back to the limited one only when nothing else answers', async () => {
+    const models = ['fast', 'spare'].map((id) => ({ id: `swap-${id}`, name: id, provider: 'openai', model: id, url: 'u' }))
+    const limit = { status: 429, text: JSON.stringify({ error: { message: 'Please try again in 20ms.' } }) }
+    const replies = [limit, { status: 503, text: '' }, { status: 503, text: '' }, { status: 200, text: JSON.stringify({ choices: [{ message: { content: 'ok' } }] }) }]
+    const asked: string[] = []
+    const ai = { list: async () => models, post: async (id: string) => (asked.push(id), replies.shift()!) } as unknown as AiNative
+    expect(await ask(ai, 's', [], true, { pause: 0 })).toBe('ok')
+    expect(asked).toEqual(['swap-fast', 'swap-spare', 'swap-fast', 'swap-fast'])
   })
   it('counts items whatever column is named', () => {
     const note = column('note', 'text')
@@ -665,5 +687,37 @@ describe('a lesson in a course in a path', () => {
     const data = { columns: [kind], items: all } as BoardData
     obey({ do: 'trash', items: ['p'] }, data, {} as BoardActions, { open: () => {}, ask: (n) => asked.push(n) })
     expect(asked).toEqual([3])
+  })
+})
+
+describe('answers and networks seen in a real log', () => {
+  const empty = { app: null, columns: [], samples: [] }
+  it('reads JSON that is closed early, unfinished, doubled or wrapped', () => {
+    const want = { say: 'a } ,"b"', columns: [], samples: [] }
+    const say = '"say":"a } ,\\"b\\""'
+    for (const text of [`{${say}},"columns":[],"samples":[]}`, `{${say},"columns":[],"samples":[]`, `{${say}}\n{"columns":[],"samples":[]}`, '```json\n' + `{${say},"columns":[],"samples":[]}}` + '\n```'])
+      expect(readJson(text)).toEqual(want)
+    expect(() => readJson('{"say":"cut')).toThrow(SyntaxError)
+  })
+  it('leaves the item’s name out of fields, and filters beside the parts', () => {
+    const app = { name: 'A', screens: [{ id: 's', name: 'S', parts: ['l', 'f'] }], filters: [], parts: [{ id: 'l', type: 'list', fields: ['name', 'new_done'] }, { id: 'f', type: 'filters', columns: ['new_done'] }] }
+    const { draft } = apply(empty, JSON.stringify({ say: 'ok', app, columns: [{ do: 'add', as: 'new_done', type: 'checkbox', name: 'Done' }] }), 'g')
+    expect(draft.app!.parts[0]).toMatchObject({ fields: [draft.columns[0]!.id] })
+  })
+  it('takes the item’s name out of a screen’s columns, and keeps a real column of that name', () => {
+    const app = { name: 'A', screens: [{ id: 's', name: 'S', parts: ['l'] }], parts: [{ id: 'l', type: 'table', columns: ['name', 'new_title'] }] }
+    const { draft } = apply(empty, JSON.stringify({ say: 'ok', app, columns: [{ do: 'add', as: 'new_title', type: 'text', name: 'Title' }] }), 'g')
+    expect(draft.app!.parts[0]).toMatchObject({ columns: [draft.columns[0]!.id] })
+  })
+  it('does not rest a model it could not reach', async () => {
+    const id = newId()
+    const offline = {
+      list: async () => [{ id, name: 'one', provider: 'openai', model: 'm', url: 'https://x.test' }],
+      post: async () => {
+        throw new Error('UnknownHostException: Unable to resolve host "x.test"')
+      },
+    } as unknown as AiNative
+    await expect(ask(offline, 's', [], true)).rejects.toThrow('internet connection')
+    expect(restingFor(id)).toBe(0)
   })
 })

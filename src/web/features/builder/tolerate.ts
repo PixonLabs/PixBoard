@@ -64,6 +64,41 @@ function wholeParts(parts: unknown[], before: Loose[]) {
   })
 }
 
+/** The answer's JSON object. Models close it too early, forget the last brackets, send it in two objects or wrap it in words. */
+export function readJson(answer: string): unknown {
+  const text = answer.replace(/```\s*$/, '')
+  const start = text.indexOf('{')
+  if (start < 0) return JSON.parse(text)
+  const objects: unknown[] = []
+  const open: string[] = []
+  let out = ''
+  let quoted = false
+  for (let i = start; i < text.length; i++) {
+    const c = text[i]!
+    if (quoted) {
+      out += c === '\\' ? c + (text[++i] ?? '') : c
+      if (c === '"') quoted = false
+      continue
+    }
+    if (c === '"') quoted = true
+    else if (c === '{' || c === '[') open.push(c === '{' ? '}' : ']')
+    else if (c === '}' || c === ']') {
+      // Closed too early: more fields follow.
+      if (open.length === 1 && /^\s*,\s*"/.test(text.slice(i + 1))) continue
+      open.pop()
+    }
+    out += c
+    if (open.length) continue
+    objects.push(JSON.parse(out))
+    const next = /^[\s,]*(?=\{)/.exec(text.slice(i + 1))
+    if (!next) break
+    i += next[0].length
+    out = ''
+  }
+  if (open.length) objects.push(JSON.parse(out + open.reverse().join('')))
+  return Object.assign({}, ...objects)
+}
+
 export function tolerate(answer: unknown, before: Loose[] = []): unknown {
   if (!isObject(answer)) return answer
   const data = unschema(noNulls(answer) as Loose)
@@ -89,8 +124,13 @@ export function tolerate(answer: unknown, before: Loose[] = []): unknown {
       return c
     })
     .filter((c) => c.do !== 'options' || c.settings !== undefined)
-  const app = isObject(data.app)
-    ? { format: 1, ...data.app, ...(Array.isArray(data.app.parts) && { parts: wholeParts(data.app.parts, before) }) }
-    : data.app
+  let app = data.app
+  if (isObject(app)) {
+    const parts = Array.isArray(app.parts) ? wholeParts(app.parts, before) : app.parts
+    const whole: Loose = { format: 1, ...app, ...(parts !== undefined && { parts }) }
+    // Some repeat the filters beside the parts.
+    if (list(parts).some((p) => isObject(p) && p.type === 'filters')) delete whole.filters
+    app = whole
+  }
   return { ...data, say: data.say ?? '', app, columns, samples }
 }

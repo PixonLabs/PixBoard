@@ -13,7 +13,7 @@ const childrenOf = (p: Part) => (p.type === 'row' ? p.parts : [])
 /** Checks the shape of an app, then what it means on this board. */
 export function checkApp(input: unknown, columns: Column[]): { app?: MiniApp; errors: string[] } {
   const parsed = miniApp.safeParse(input)
-  if (!parsed.success) return { errors: parsed.error.issues.slice(0, 5).map((i) => `${i.path.join('.')}: ${i.message}`) }
+  if (!parsed.success) return { errors: parsed.error.issues.slice(0, 5).map((i) => `${i.path.join('.') || 'app'}: ${i.message}`) }
   const app = parsed.data
   const errors: string[] = []
   const code = app.parts.flatMap((p) => (p.type === 'html' ? [p.code ?? ''] : [])).join('')

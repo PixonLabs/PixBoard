@@ -126,20 +126,25 @@ export function toRequest(m: SavedModel, system: string, messages: Message[], js
   return { path: '/chat/completions', body: JSON.stringify({ model: m.model, ...(json && { response_format: { type: 'json_object' }, ...(m.model.includes('gpt-oss') && { reasoning_effort: 'low' }) }), messages: [{ role: 'system', content: system }, ...messages.map((x) => ({ role: x.role, content: x.text }))] }) }
 }
 
-export class CutOff extends Error {}
+export class CutOff extends Error {
+  /** As far as the answer got, for whoever writes it next. */
+  constructor(message: string, readonly partial = '') {
+    super(message)
+  }
+}
 
 /** The answer's text, or an error when there is none. */
 export function fromResponse(provider: Provider, text: string): string {
   const data = JSON.parse(text)
   // Half an app is no app: say so instead of reading it.
   const stopped = provider === 'anthropic' ? data.stop_reason : provider === 'google' ? data.candidates?.[0]?.finishReason : data.choices?.[0]?.finish_reason
-  if (['max_tokens', 'MAX_TOKENS', 'length'].includes(stopped)) throw new CutOff('The answer was cut off: it was too long')
   const found: string | undefined =
     provider === 'anthropic'
       ? data.content?.filter((c: { type: string }) => c.type === 'text').map((c: { text: string }) => c.text).join('')
       : provider === 'google'
         ? data.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? '').join('')
         : data.choices?.[0]?.message?.content
+  if (['max_tokens', 'MAX_TOKENS', 'length'].includes(stopped)) throw new CutOff('The answer was cut off: it was too long', found)
   if (!found) throw new Error('The model sent an empty answer')
   return found
 }
