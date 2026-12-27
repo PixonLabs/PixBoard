@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { writeBoardFile } from '../src/shared/board-file'
+import { readBoardFile, writeBoardFile } from '../src/shared/board-file'
 import type { BoardData } from '../src/shared/types'
 import { startApp } from './helpers'
 
@@ -64,4 +64,9 @@ describe('board files', () => {
     expect((await dana('POST', '/import', { hello: 1 })).status).toBe(400)
     expect((await dana('POST', '/import', { ...file, columns: [{ id: 'x', type: 'nope', name: 'X' }] })).status).toBe(400)
   })
+})
+
+it('says plainly that a wrong file is not a board', () => {
+  for (const text of ['# PixBoard AI models', '{"hello":1}', 'null']) expect(() => readBoardFile(text)).toThrow('not a PixBoard board')
+  expect(readBoardFile(JSON.stringify(file)).items).toHaveLength(2)
 })

@@ -50,7 +50,7 @@ export function useBoardMenu() {
       const file = `${name.replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').trim() || 'board'}.pixboard.json`
       if (toDrive) {
         toast({ text: 'Allow access in your browser to save to Google Drive.' })
-        await saveDriveFile!(file, writeBoardFile(data))
+        await saveDriveFile!(file, writeBoardFile(data), 'application/json')
         return toast({ text: `${name} saved to Google Drive` })
       }
       if (!(await saveText(file, writeBoardFile(data), 'application/json'))) return
@@ -65,8 +65,16 @@ export function useBoardMenu() {
 
   const menu = (board: { id: string; name: string }): MenuAction[] => [
     { label: 'Rename', rename: { value: board.name, save: (name) => void rename(board.id, name) } },
-    { label: 'Export board', run: () => void exportBoard(board) },
-    ...(saveDriveFile ? [{ label: 'Export to Google Drive', run: () => void exportBoard(board, true) }] : []),
+    saveDriveFile
+      ? {
+          label: 'Export board',
+          choices: [
+            { label: 'To this device', run: () => void exportBoard(board) },
+            { label: 'To Google Drive', run: () => void exportBoard(board, true) },
+          ],
+        }
+      : // Android's own "save as" screen offers both.
+        { label: 'Export board', run: () => void exportBoard(board) },
     { label: 'Delete board', sure: 'Press again to delete', run: () => void remove(board) },
   ]
   return { menu, remove }

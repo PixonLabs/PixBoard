@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef } from 'react'
 import { Link, useLocation } from 'wouter'
 import { templates } from '../../blocks/templates/registry'
-import { BOARD_FILE_SIZE } from '../../shared/board-file'
+import { BOARD_FILE_SIZE, readBoardFile } from '../../shared/board-file'
 import type { BoardData, BoardSummary, Progress } from '../../shared/types'
 import { api } from '../api'
 import { onAndroid } from '../platform/export-file'
@@ -10,6 +10,7 @@ import { pickDriveFile } from '../platform/google'
 import { ai } from '../platform/ai'
 import { summarize } from '../features/board/changes'
 import { Back } from '../ui/icons'
+import { useMenu } from '../ui/menu'
 import { useToast } from '../ui/overlays'
 import { PROGRESS_FILL } from '../ui/squares'
 
@@ -28,6 +29,7 @@ export function NewBoard() {
   const client = useQueryClient()
   const toast = useToast()
   const [, go] = useLocation()
+  const menu = useMenu()
   const chooser = useRef<HTMLInputElement>(null)
   const opened = (data: BoardData) => {
     client.setQueryData(['board', data.board.id], data)
@@ -39,7 +41,9 @@ export function NewBoard() {
     // Null when the person picked nothing.
     mutationFn: async (read: () => Promise<string | null>) => {
       const text = await read()
-      return text === null ? null : api.importBoard(text)
+      if (text === null) return null
+      readBoardFile(text)
+      return api.importBoard(text)
     },
     onSuccess: (data) => data && opened(data),
     // Electron puts its own words before an error from the other side.
@@ -95,8 +99,7 @@ export function NewBoard() {
         ref={chooser}
         type="file"
         aria-label="Board file"
-        // Android greys out files when a type is asked for.
-        accept={onAndroid ? undefined : '.json,application/json'}
+        accept=".json,application/json"
         hidden
         onChange={(e) => {
           const file = e.target.files?.[0]
@@ -108,15 +111,22 @@ export function NewBoard() {
           })
         }}
       />
-      <button type="button" disabled={bring.isPending} onClick={() => chooser.current!.click()} className="h-12 flex-none rounded-full border border-line px-5 font-semibold">
-        Import a board from a file
+      <button
+        type="button"
+        disabled={bring.isPending}
+        // Android's own file picker already offers both.
+        onClick={(e) => {
+          if (!pickDriveFile) return chooser.current!.click()
+          menu(() => [
+            { label: 'From this device', run: () => chooser.current!.click() },
+            { label: 'From Google Drive', run: () => bring.mutate(() => pickDriveFile!('application/json')) },
+          ])(e)
+        }}
+        className="h-12 flex-none rounded-full border border-line px-5 font-semibold"
+      >
+        Import a board
       </button>
       {onAndroid && <p className="text-sm text-soft">From your phone or Google Drive.</p>}
-      {pickDriveFile && (
-        <button type="button" disabled={bring.isPending} onClick={() => bring.mutate(pickDriveFile!)} className="h-12 flex-none rounded-full border border-line px-5 font-semibold">
-          Import from Google Drive
-        </button>
-      )}
       {bring.isPending && <p role="status">{pickDriveFile ? 'Waiting for the file. With Google Drive, pick it in your browser…' : 'Importing…'}</p>}
     </main>
   )

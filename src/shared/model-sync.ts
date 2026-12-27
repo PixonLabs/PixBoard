@@ -35,6 +35,13 @@ export function mergeModels(mine: ModelFile, theirs: ModelFile): ModelFile {
   return { format: 1, models, times: { at, removed, order: Math.max(mine.times.order, theirs.times.order) } }
 }
 
+/** The saved copy is not a model list at all. */
+export class BadModels extends Error {
+  constructor() {
+    super("The AI models in Google Drive can't be read. PixBoard left them as they are.")
+  }
+}
+
 export interface ModelStore {
   read(): Promise<string | null>
   write(text: string): Promise<void>
@@ -43,7 +50,12 @@ export interface ModelStore {
 /** True when this device got something new. */
 export async function syncModels(ai: AiNative, drive: ModelStore, times: { read(): ModelTimes; write(next: ModelTimes): void }): Promise<boolean> {
   const text = await drive.read()
-  const theirs: ModelFile = text ? (JSON.parse(text) as ModelFile) : { format: 1, models: [], times: NO_TIMES }
+  let theirs: ModelFile = { format: 1, models: [], times: NO_TIMES }
+  try {
+    if (text) theirs = JSON.parse(text) as ModelFile
+  } catch {
+    throw new BadModels()
+  }
   // A newer PixBoard wrote it. Leave it alone.
   if (theirs.format !== 1) return false
   const mine: ModelFile = { format: 1, models: await ai.export(), times: times.read() }

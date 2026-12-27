@@ -14,9 +14,9 @@ export interface DesktopBridge {
   stopFrames?(): Promise<void>
   google?: Google
   /** The text of a file the person picks in Google Drive, or null when they pick none. Missing like `google`. */
-  pickDriveFile?(): Promise<string | null>
+  pickDriveFile?(types: string): Promise<string | null>
   /** Makes a new file in the person's Google Drive. Missing like `google`. */
-  saveDriveFile?(name: string, text: string): Promise<void>
+  saveDriveFile?(name: string, text: string, type: string): Promise<void>
   ai?: AiNative
 }
 

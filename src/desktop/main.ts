@@ -162,13 +162,13 @@ function offerGoogle() {
   })
   ipcMain.handle('google:token', (_, email: string, refused?: string) => google.token(email, refused))
   ipcMain.handle('google:signOut', (_, email: string) => google.signOut(email))
-  ipcMain.handle('google:pickFile', async () => {
-    const text = await google.pickFile()
+  ipcMain.handle('google:pickFile', async (_, types: string) => {
+    const text = await google.pickFile(types)
     win?.focus()
     return text
   })
-  ipcMain.handle('google:saveFile', async (_, name: string, text: string) => {
-    await google.saveFile(name, text)
+  ipcMain.handle('google:saveFile', async (_, name: string, text: string, type: string) => {
+    await google.saveFile(name, text, type)
     win?.focus()
   })
 }

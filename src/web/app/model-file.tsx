@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { BadFile, planImport, readModelFile, writeModelFile, type ModelList, type Plan } from '../../shared/ai-file'
 import { ai, importModels } from '../platform/ai'
 import { onAndroid as android, saveText } from '../platform/export-file'
-import { pickDriveFile } from '../platform/google'
+import { pickDriveFile, saveDriveFile } from '../platform/google'
 import { Panel } from '../ui/overlays'
 
 const main = 'h-11 rounded-full bg-accent px-5 font-semibold text-on-accent'
@@ -13,14 +13,21 @@ const plain = (error: unknown) => (error as Error).message.replace(/^Error invok
 function Export({ onClose, onDone }: { onClose(): void; onDone(note: string): void }) {
   const [keys, setKeys] = useState(true)
   const [error, setError] = useState('')
-  const save = async () => {
+  const [waiting, setWaiting] = useState(false)
+  const save = async (toDrive = false) => {
+    setError('')
+    setWaiting(toDrive)
     try {
-      if (!(await saveText('pixboard-ai-models.md', writeModelFile(await ai!.export(), keys)))) return
+      const file = writeModelFile(await ai!.export(), keys)
+      if (toDrive) await saveDriveFile!('pixboard-ai-models.md', file, 'text/markdown')
+      else if (!(await saveText('pixboard-ai-models.md', file))) return
       onClose()
-      // Linux and Windows don't say whether the person saved or cancelled.
-      if (android) onDone('Saved the model list.')
+      // Linux and Windows don't say whether the person saved a download or cancelled it.
+      if (toDrive) onDone('Saved the model list to Google Drive.')
+      else if (android) onDone('Saved the model list.')
     } catch (failed) {
       setError(plain(failed))
+      setWaiting(false)
     }
   }
   return (
@@ -33,9 +40,17 @@ function Export({ onClose, onDone }: { onClose(): void; onDone(note: string): vo
         {keys ? 'Warning: the keys are saved as plain text. Anyone who gets the file can use them.' : 'Without keys, an import skips every model until you fill the keys in.'}
       </p>
       {error && <p role="alert">{error}</p>}
-      <button type="button" className={main} onClick={() => void save()}>
-        Save file…
-      </button>
+      {waiting && <p role="status">Allow access in your browser to save to Google Drive…</p>}
+      <div className="flex flex-wrap gap-3">
+        <button type="button" className={main} onClick={() => void save()}>
+          {saveDriveFile ? 'To this device' : 'Save file…'}
+        </button>
+        {saveDriveFile && (
+          <button type="button" className={other} disabled={waiting} onClick={() => void save(true)}>
+            To Google Drive
+          </button>
+        )}
+      </div>
     </Panel>
   )
 }
@@ -74,7 +89,7 @@ function Import({ onClose, onDone }: { onClose(): void; onDone(note: string): vo
   }
   const fromDrive = async () => {
     setWaiting(true)
-    await read(pickDriveFile!)
+    await read(() => pickDriveFile!('text/markdown,text/x-markdown,text/plain'))
     setWaiting(false)
   }
   const confirm = async () => {
