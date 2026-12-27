@@ -14,7 +14,7 @@ export function Steps({ steps, title }: { steps: Step[]; title: string }) {
       <ol className="flex flex-col gap-1 pb-1">
         {steps.map((s, i) => (
           <li key={i} className="flex gap-2">
-            <span className="w-10 flex-none tabular-nums">{s.at} s</span>
+            <span className="w-12 flex-none whitespace-nowrap tabular-nums">{s.at} s</span>
             <span dir="auto" className="min-w-0 wrap-anywhere">
               {s.text}
             </span>

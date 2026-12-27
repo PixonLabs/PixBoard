@@ -779,7 +779,39 @@ describe('answers and networks seen in a real log', () => {
         throw new Error('UnknownHostException: Unable to resolve host "x.test"')
       },
     } as unknown as AiNative
-    await expect(ask(offline, 's', [], true)).rejects.toThrow('internet connection')
+    await expect(ask(offline, 's', [], true, { pause: 0 })).rejects.toThrow(/^Could not reach the AI service. Check your internet connection and try again.$/)
     expect(restingFor(id)).toBe(0)
+  })
+  const net = (post: (name: string, call: number) => number) => {
+    const run = newId()
+    const asked: string[] = []
+    const ai = {
+      list: async () => ['one', 'two', 'three'].map((name) => ({ id: `${run}-${name}`, name, provider: 'openai', model: name, url: 'u' })),
+      post: async (id: string) => {
+        const name = id.slice(run.length + 1)
+        asked.push(name)
+        const status = post(name, asked.length)
+        if (!status) throw new Error('UnknownHostException: Unable to resolve host')
+        return { status, text: JSON.stringify({ choices: [{ message: { content: name } }] }) }
+      },
+    } as unknown as AiNative
+    return { ai, asked }
+  }
+  it('waits for a lost connection instead of failing every model', async () => {
+    const { ai, asked } = net((_, call) => (call < 6 ? 0 : 200))
+    const steps: string[] = []
+    expect(await ask(ai, 's', [], true, { pause: 0, step: (t) => steps.push(t) })).toBe('three')
+    expect(asked).toEqual(['one', 'two', 'three', 'one', 'two', 'three'])
+    expect(steps).toEqual(['Asking one (one)', 'one could not be reached', 'Asking two (two)', 'No internet connection. Waiting for it'])
+  })
+  it('asks the unreachable ones again once another service answers', async () => {
+    const { ai, asked } = net((name, call) => (call < 3 ? 0 : name === 'three' ? 401 : 200))
+    expect(await ask(ai, 's', [], true, { pause: 0 })).toBe('one')
+    expect(asked).toEqual(['one', 'two', 'three', 'one'])
+  })
+  it('does not wait when only one address cannot be reached', async () => {
+    const { ai, asked } = net((name) => (name === 'two' ? 0 : 401))
+    await expect(ask(ai, 's', [], true, { pause: 0 })).rejects.toThrow('one refused the key. three refused the key. two could not be reached.')
+    expect(asked).toEqual(['one', 'two', 'three'])
   })
 })

@@ -62,7 +62,7 @@ export interface Asking {
 }
 
 /** Asks the model in use, and with swap on the next one when it cannot answer. */
-export async function ask(ai: AiNative, system: string, messages: Message[], swap: boolean, { json, quick, images, step, avoid = [], answered, now = Date.now, pause = 3000, patience = 45_000 }: Asking = {}): Promise<string> {
+export async function ask(ai: AiNative, system: string, messages: Message[], swap: boolean, { json, quick, images, step, avoid = [], answered, now = Date.now, pause = 3000, patience = json ? 30_000 : 45_000 }: Asking = {}): Promise<string> {
   const saved = await ai.list()
   if (!saved.length) throw new AiError('Add an AI model first.')
   const on = saved.filter((m) => m.enabled !== false)
@@ -81,7 +81,16 @@ export async function ask(ai: AiNative, system: string, messages: Message[], swa
   let note = ''
   // Every model that could not answer, so the person sees more than the last one.
   const failed: string[] = []
-  let offline = 0
+  // No answer from a few services in a row means the device is offline: they are then asked again in turn until one is reached.
+  const cut: SavedModel[] = []
+  let streak = 0
+  let waiting = false
+  let checks = 0
+  const reached = () => {
+    if (waiting) queue.push(...cut.splice(0))
+    waiting = false
+    streak = 0
+  }
   // Models that take long. The next one is asked meanwhile, and the first answer wins.
   const slow: Promise<{ id: string; answer: string }>[] = []
   const won = ({ id, answer }: { id: string; answer: string }) => {
@@ -99,13 +108,14 @@ export async function ask(ai: AiNative, system: string, messages: Message[], swa
       step?.(text)
     }
     try {
+      if (waiting) await new Promise((done) => setTimeout(done, pause))
       const wait = due(model) - now()
       if (wait > 0 && wait <= PATIENCE) {
         step?.(`${model.name} is at its limit. Waiting ${Math.ceil(wait / 1000)} s`)
         // A little over, so the service's own clock has passed it.
         await new Promise((done) => setTimeout(done, wait + Math.min(wait, 1000)))
       }
-      step?.(`Asking ${model.name} (${model.model})`)
+      if (!waiting) step?.(`Asking ${model.name} (${model.model})`)
       let extras: boolean | 'quick' = json ? true : quick ? 'quick' : false
       for (let attempt = 1; ; attempt++) {
         const post = () => {
@@ -129,8 +139,8 @@ export async function ask(ai: AiNative, system: string, messages: Message[], swa
         ]).finally(() => clearTimeout(timer))
         if (first === 'slow') {
           slow.push(asked.then((res) => ({ id: model.id, answer: fromResponse(model.provider, res.text) })))
-          // Handled when it is waited for.
-          slow.at(-1)!.catch(() => {})
+          // Also handled when it is waited for. One that lost the connection is not at fault.
+          slow.at(-1)!.catch((error) => OFFLINE.test(String(error?.message)) && resting.delete(model.id))
           resting.set(model.id, now() + REST)
           failed.push(`${model.name} took too long.`)
           step?.(`${model.name} is taking long. Asking another model too`)
@@ -141,6 +151,7 @@ export async function ask(ai: AiNative, system: string, messages: Message[], swa
           return won(first)
         }
         const res = first
+        reached()
         if (res.status >= 200 && res.status < 300) {
           try {
             return won({ id: model.id, answer: fromResponse(model.provider, res.text) })
@@ -186,9 +197,27 @@ export async function ask(ai: AiNative, system: string, messages: Message[], swa
     } catch (error) {
       console.error(error)
       const why = error instanceof Error ? error.message : String(error)
-      // A long answer or a lost connection says nothing about the service: the model is not rested for it.
-      if (OFFLINE.test(why)) offline++
-      else if (!(error instanceof CutOff)) resting.set(model.id, now() + REST)
+      // A lost connection says nothing about the service: the model is not rested for it.
+      if (OFFLINE.test(why)) {
+        cut.push(model)
+        streak++
+        if (waiting) {
+          // Time away from the screen does not count: a phone saving power cuts an app off there.
+          if (!globalThis.document?.hidden) checks++
+          if (checks >= 10) break
+        } else {
+          if (streak === 1) step?.(`${model.name} could not be reached`)
+          // One unreachable service beside ones that answered is more likely a wrong address.
+          if (streak >= 2 || (last() && !failed.length)) {
+            waiting = true
+            step?.('No internet connection. Waiting for it')
+          }
+        }
+        if (waiting && last()) queue.push(cut.shift()!)
+        continue
+      }
+      // Neither does a long answer.
+      if (!(error instanceof CutOff)) resting.set(model.id, now() + REST)
       // Linux and Windows wrap the reason in their own words.
       fail(`${model.name} did not answer: ${why.replace(/^Error invoking remote method '[^']*': /, '')}`)
     }
@@ -198,7 +227,8 @@ export async function ask(ai: AiNative, system: string, messages: Message[], swa
     const late = await Promise.any(slow).catch(() => undefined)
     if (late) return won(late)
   }
-  throw new AiError(offline === failed.length ? 'Could not reach the AI service. Check your internet connection and try again.' : failed.join(' '))
+  const offline = checks >= 10 || !failed.length
+  throw new AiError(offline ? 'Could not reach the AI service. Check your internet connection and try again.' : [...failed, ...cut.map((m) => `${m.name} could not be reached.`)].join(' '))
 }
 
 /** One short question to one model. Always ends with a line to show, with the service's own reason when it has one. */
