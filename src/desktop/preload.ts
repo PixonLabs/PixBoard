@@ -32,4 +32,5 @@ contextBridge.exposeInMainWorld('pixboardDesktop', {
   pickDriveFile: __GOOGLE_CLIENT_ID__ ? (types) => ipcRenderer.invoke('google:pickFile', types) : undefined,
   saveDriveFile: __GOOGLE_CLIENT_ID__ ? (name, text, type) => ipcRenderer.invoke('google:saveFile', name, text, type) : undefined,
   ai,
+  readSource: (url) => ipcRenderer.invoke('source:read', url),
 } satisfies DesktopBridge)

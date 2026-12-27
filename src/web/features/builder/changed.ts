@@ -30,7 +30,7 @@ const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 /** The pages of the app. An old app that stayed as it was has none to compare. */
 function screensOf(state: State, after: State): ReactApp['screens'] {
-  if (after.app?.format !== 2) return []
+  if (!after.app || after.app.format === 1) return []
   if (state.app?.format === 1) return toPages(state.app, state.columns).app.screens
   return state.app?.screens ?? []
 }

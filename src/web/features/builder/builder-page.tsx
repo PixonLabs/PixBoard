@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'wouter'
 import { AppView } from '../../../blocks/pages/app'
 import { Table } from '../../../blocks/parts/basic'
-import { anyApp } from '../../../shared/mini-app'
+import { anyApp, withKeys } from '../../../shared/mini-app'
 import type { BoardData, Item } from '../../../shared/types'
 import { api, ApiError } from '../../api'
 import { Models, swapOn, useModels } from '../../app/models'
@@ -12,7 +12,9 @@ import { ai } from '../../platform/ai'
 import { exportText } from '../../platform/export-file'
 import { Back, Close, Share } from '../../ui/icons'
 import { useIsPhone, useToast } from '../../ui/overlays'
+import { forgetFailures } from '../board/allowed'
 import { ItemPanel } from '../board/item-panel'
+import { useRules } from '../board/use-rules'
 import { exchange, forModel, mistake, ratedBy, reviewOf, rewind, transcript, userMessage } from './chat'
 import { ChatMessages, Steps, TwoSteps, type ChatActions } from './chat-messages'
 import { changesBetween, KeepSheet } from './keep-sheet'
@@ -53,7 +55,13 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
     appId: appId ?? crypto.randomUUID(),
   })
   const run = useRun(key)
-  const { saved, data, preview: shownData, actions, update, forget } = useDraft(key, start, board, run?.data, (change) => editRun(key, change))
+  const { saved, data, preview: shownData, actions: plain, update, forget } = useDraft(key, start, board, run?.data, (change) => editRun(key, change))
+  // Nothing is real here, so rules run without asking.
+  const { actions, dialog } = useRules(data, plain, saved.app && saved.app.format !== 1 && saved.app.functions ? [{ id: saved.appId, app: saved.app }] : [], false)
+  // Opening an app to change it gives a rule that was switched off another go.
+  useEffect(() => {
+    if (appId) forgetFailures(appId)
+  }, [])
   const [text, setText] = useState(() => (history.state as { prompt?: string } | null)?.prompt ?? '')
   const working = run?.working ?? false
   const problem = run?.problem ?? ''
@@ -261,7 +269,7 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
     const after = [...columns, ...changes.removed.filter((c) => !agreed.has(c.id))]
     const app = saved.app!
     // A page's name for a column that is not there any more would be refused.
-    const definition = app.format === 2 ? { ...app, keys: Object.fromEntries(Object.entries(app.keys).filter(([, id]) => after.some((c) => c.id === id))) } : app
+    const definition = app.format !== 1 ? withKeys(app, Object.fromEntries(Object.entries(app.keys).filter(([, id]) => after.some((c) => c.id === id)))) : app
     setBusy(true)
     try {
       await api.keepApp({
@@ -489,6 +497,7 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
           {preview}
         </div>
       )}
+      {dialog}
       {current && <ItemPanel key={current.id} data={data} item={current} actions={actions} onClose={() => setOpenItem(null)} onOpen={setOpenItem} />}
       {keeping && <KeepSheet changes={changesBetween(board?.columns ?? [], saved.columns)} items={given} samples={saved.items.some((i) => i.id.startsWith('sample-'))} busy={busy} newBoard={!board} onKeep={(agreed, addItems) => void keep(agreed, addItems)} onClose={() => setKeeping(false)} />}
     </main>

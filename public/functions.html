@@ -1,0 +1,124 @@
+<!doctype html>
+<!-- The locked frame an app's functions run in, in a thread of their own. No head tag: on an old WebView, Capacitor would put its native bridge there. -->
+<meta charset="utf-8">
+<meta http-equiv="content-security-policy" content="default-src 'none'; script-src 'sha256-O2a3vSnFBIUPe80msLwh8OY2KJ2BQe/DYvzEpqKB164=' 'unsafe-eval'; worker-src blob:; form-action 'none'; base-uri 'none'">
+<meta http-equiv="x-dns-prefetch-control" content="off">
+<body><script type="text/plain" id="worker">
+// The thread. It gets the app's code and the board's items, and answers with values or changes. It has no network and no storage.
+for (const name of ['WebTransport', 'indexedDB', 'caches', 'BroadcastChannel', 'importScripts', 'Worker']) {
+  for (let at = self; at; at = Object.getPrototypeOf(at)) try { delete at[name] } catch {}
+  try { Object.defineProperty(self, name, { value: undefined }) } catch {}
+}
+const send = self.postMessage.bind(self)
+const RealDate = Date
+const realRandom = Math.random
+const DAY = 86400000
+const at = (day) => RealDate.parse(day + 'T00:00:00Z')
+const helpers = {
+  addDays: (day, n) => new RealDate(at(day) + n * DAY).toISOString().slice(0, 10),
+  daysBetween: (from, to) => Math.round((at(to) - at(from)) / DAY),
+  random: () => Math.random(),
+}
+function need(name) {
+  if (name !== 'pixboard/functions') throw new Error('There is no "' + name + '". Import only from "pixboard/functions".')
+  return helpers
+}
+// Reading what is not there throws: a wrong name would else give a quietly wrong sum.
+const QUIET = ['then', 'toJSON', '$$typeof', '@@iterator', 'key', 'ref', 'nodeType']
+const strict = (item) => new Proxy(item, {
+  get(target, name) {
+    if (typeof name === 'string' && !(name in target) && !QUIET.includes(name)) throw new Error('An item has no "' + name + '". It has: ' + Object.keys(target).join(', '))
+    return Reflect.get(target, name)
+  },
+})
+// Proxies can't be sent: what comes back is copied first.
+const plain = (v) => Array.isArray(v) ? v.map(plain) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)])) : v
+const why = (error) => String((error && error.message) || error).slice(0, 300)
+const tried = async (run) => {
+  try { return { ok: structuredClone(plain(await run())) } } catch (error) { return { error: why(error) } }
+}
+// The same board gives the same values: the clock stands at noon of "today", and there is no random.
+function still(today) {
+  const noon = new RealDate(today + 'T12:00:00').getTime()
+  function Day(...args) {
+    if (!new.target) return new RealDate(noon).toString()
+    return Reflect.construct(RealDate, args.length ? args : [noon], new.target)
+  }
+  Day.prototype = RealDate.prototype
+  Object.setPrototypeOf(Day, RealDate)
+  Day.now = () => noon
+  self.Date = Day
+  Math.random = () => { throw new Error('A value or a total has no random: the same board must give the same result.') }
+}
+let loaded
+onmessage = async ({ data: { id, js, call, args } }) => {
+  try {
+    if (call === 'values') still(args.today)
+    if (!loaded || loaded.js !== js) {
+      const exports = {}
+      new Function('require', 'exports', js)(need, exports)
+      loaded = { js, exports }
+    }
+    const found = loaded.exports
+    const fn = (name) => {
+      if (typeof found[name] !== 'function') throw new Error('There is no function "' + name + '"')
+      return found[name]
+    }
+    const { today, sources } = args
+    const all = args.items.map(strict)
+    // Each gets a list of its own, so one that sorts it in place changes nothing for the next.
+    const board = () => ({ items: [...all], today, sources })
+    if (call === 'values') {
+      const values = {}
+      const totals = {}
+      for (const name of args.values) {
+        values[name] = {}
+        for (const item of all) values[name][item.id] = await tried(() => fn(name)(item, board()))
+      }
+      for (const name of args.totals) totals[name] = await tried(() => fn(name)(board()))
+      send({ id, values, totals })
+    } else {
+      const given = args.kind === 'rule'
+        ? { ...board(), item: all.find((i) => i.id === args.item), before: args.before ? strict(args.before) : null }
+        : { ...board(), input: args.input }
+      send({ id, ...(await tried(() => fn(args.name)(given))) })
+    }
+  } catch (error) {
+    send({ id, error: why(error) })
+  } finally {
+    self.Date = RealDate
+    Math.random = realRandom
+  }
+}
+</script><script>
+// Hands each request to the thread, and ends a thread that takes more than 2 seconds.
+const source = document.getElementById('worker').textContent
+// Old WebViews put the native bridge in every frame, this one too.
+const old = 'androidBridge' in window
+let worker, wait, now
+function start() {
+  worker = new Worker(URL.createObjectURL(new Blob([source])))
+  worker.onmessage = (e) => {
+    if (!e.data || e.data.id !== now) return
+    now = undefined
+    clearTimeout(wait)
+    parent.postMessage(e.data, '*')
+  }
+  // An app's own stray error: the answer still comes, or the time runs out.
+  worker.onerror = (e) => e.preventDefault()
+}
+if (!old) start()
+addEventListener('message', (e) => {
+  if (e.source !== parent) return
+  const id = e.data.id
+  if (old) return parent.postMessage({ id, error: 'Update Android System WebView to open this app.' }, '*')
+  now = id
+  worker.postMessage(e.data)
+  wait = setTimeout(() => {
+    worker.terminate()
+    start()
+    parent.postMessage({ id, error: 'It took too long' }, '*')
+  }, 2000)
+})
+parent.postMessage('up', '*')
+</script>

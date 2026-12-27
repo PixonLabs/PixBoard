@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(GoogleAccount.class);
         registerPlugin(AiModels.class);
         registerPlugin(TextShare.class);
+        registerPlugin(WebSource.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }

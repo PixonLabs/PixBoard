@@ -1,11 +1,13 @@
 // One React page of an app, in its locked frame: compiled here each time, so the freeze guard is always in.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { BoardData } from '../../shared/types'
 import { useLocked } from '../parts/locked'
 import { TrashPanel } from '../parts/trash'
 import type { BoardActions } from '../views/contract'
+import { trashCount } from './functions'
 import { fromPage, withSaved, type FromPage } from './messages'
 import { boot, dataOf, themeNow } from './send'
+import type { Worked } from './use-functions'
 
 export interface PageProps {
   code: string
@@ -14,6 +16,8 @@ export interface PageProps {
   /** Where this device keeps what the page saved. */
   appKey: string
   keys: Record<string, string>
+  /** The board with the app's worked out values, which is what the page gets. */
+  worked: Worked
   data: BoardData
   actions: BoardActions
   onOpen(itemId: string): void
@@ -87,7 +91,7 @@ function Compiled(props: PageProps) {
   return <Frame page={made} {...props} />
 }
 
-function Frame({ code, page, label, appKey, keys, data, actions, onOpen, onScreen, onProblem }: PageProps & { page: { js: string; css: string } }) {
+function Frame({ code, page, label, appKey, keys, worked, data, actions, onOpen, onScreen, onProblem }: PageProps & { page: { js: string; css: string } }) {
   const flag = `opening:${appKey}`
   const [problem, setProblem] = useState('')
   const [trash, setTrash] = useState(false)
@@ -101,7 +105,10 @@ function Frame({ code, page, label, appKey, keys, data, actions, onOpen, onScree
       left()
     }
   }, [])
-  const { ready, post, view } = useLocked<FromPage>({
+  // An action answers later: by then the board and its actions may be newer.
+  const latest = useRef({ data, actions })
+  latest.current = { data, actions }
+  const { ready, post, view, ask } = useLocked<FromPage>({
     src: '/page.html',
     schema: fromPage,
     data,
@@ -110,7 +117,7 @@ function Frame({ code, page, label, appKey, keys, data, actions, onOpen, onScree
     start(post) {
       localStorage.setItem(flag, '1')
       setProblem('')
-      void boot(post, page, data, keys, savedOf(appKey))
+      void boot(post, page, worked.data, worked.keys, savedOf(appKey))
     },
     pong() {
       if (!ready) return
@@ -123,14 +130,26 @@ function Frame({ code, page, label, appKey, keys, data, actions, onOpen, onScree
       else if (message.do === 'save') localStorage.setItem(`page:${appKey}`, JSON.stringify(withSaved(savedOf(appKey), message.key, message.value)))
       else if (message.do === 'screen') onScreen(message.screen)
       else if (message.do === 'openTrash') setTrash(true)
+      else if (message.do === 'run') {
+        setProblem('')
+        worked.run(message.name, message.input).then(
+          ({ title, changes }) => {
+            const go = () => latest.current.actions.applyChanges(changes, title)
+            const count = trashCount(changes, latest.current.data)
+            if (count > 1) ask(count, go)
+            else go()
+          },
+          (error: Error) => setProblem(error.message),
+        )
+      }
       else return false
       return true
     },
   })
 
   useEffect(() => {
-    if (ready) post(dataOf(data, keys))
-  }, [ready, data.items, data.columns, keys])
+    if (ready) post(dataOf(worked.data, worked.keys))
+  }, [ready, worked.data.items, worked.data.columns, keys])
   useEffect(() => {
     if (!ready) return
     post(themeNow())
@@ -148,6 +167,9 @@ function Frame({ code, page, label, appKey, keys, data, actions, onOpen, onScree
         </p>
       ))}
       {/* On top: the board's app button floats over the bottom. */}
+      {worked.problems.map((text) => (
+        <Problem key={text} text={text} onProblem={onProblem} />
+      ))}
       {problem && <Problem text={problem} onProblem={onProblem} />}
       {!ready && !answered && !problem && <p className="text-soft">Opening…</p>}
       {view(label, { className: 'min-h-[50vh] w-full min-w-0 flex-1 border-0' })}

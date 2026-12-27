@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { expect, test, type BrowserContext } from '@playwright/test'
-import { attacksFail, importBoard, listApp, loopApp, outsideWorld } from './pages'
+import { attacksFail, functionsWork, importBoard, listApp, loopApp, outsideWorld } from './pages'
 
 test('the installed app needs no sign-in, works offline and keeps its boards', async ({ page, context }) => {
   await page.goto('/')
@@ -322,6 +322,11 @@ test('an app made of pages shows the board, adds and changes items, and remember
   await expect(page.getByText('This app did not open properly last time.')).toBeVisible()
   await page.getByRole('button', { name: 'Open anyway' }).click()
   await expect(frame.getByRole('listitem')).toHaveCount(5)
+})
+
+test('functions work out values, change items, run rules by permission and reach nothing', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await functionsWork(page, '')
 })
 
 test('a page reaches nothing outside its frame', async ({ page }) => {

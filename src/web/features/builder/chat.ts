@@ -84,8 +84,8 @@ export function transcript(s: Saved, now: { problem?: string; steps?: Step[] } =
   const steps = (list: Step[] = []) => list.map((x) => `- ${x.at} s: ${x.text}`)
   const said = s.chat.flatMap((m) => [`## ${m.role === 'user' ? 'You' : 'AI'}`, ...(m.replyTo ? [`> ${m.replyTo.replaceAll('\n', '\n> ')}`] : []), m.text, ...(m.changed ? [`Changed: ${m.changed.join(', ') || 'nothing in the app'}`] : []), ...(m.rating ? [`Rated: ${m.rating === 'good' ? 'good' : 'not right'}`] : []), ...(m.took === undefined ? [] : [`Took ${m.took} s`, ...steps(m.steps)]), ''])
   // Page code reads better on its own than inside the JSON.
-  const app = s.app?.format === 2 ? { ...s.app, screens: s.app.screens.map((x) => ({ ...x, code: undefined })) } : s.app && { ...s.app, parts: s.app.parts.map((p) => (p.type === 'html' ? { ...p, code: undefined } : p)) }
-  const pages = s.app?.format === 2 ? s.app.screens.flatMap((x) => (x.code ? [`### The page “${x.name}”`, '```tsx', x.code, '```', ''] : [])) : []
+  const app = s.app && s.app.format !== 1 ? { ...s.app, screens: s.app.screens.map((x) => ({ ...x, code: undefined })) } : s.app && { ...s.app, parts: s.app.parts.map((p) => (p.type === 'html' ? { ...p, code: undefined } : p)) }
+  const pages = s.app && s.app.format !== 1 ? s.app.screens.flatMap((x) => (x.code ? [`### The page “${x.name}”`, '```tsx', x.code, '```', ''] : [])) : []
   return [
     `# ${s.app?.name ?? s.name}`,
     '',

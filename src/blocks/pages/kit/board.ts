@@ -1,9 +1,9 @@
 // What a page knows about its board, and the ways it has to change it: messages to the app around the frame.
 import { useCallback, useDeferredValue, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { BoardData, Column, Item } from '../../../shared/types'
-import { family } from '../../columns/family'
 import { findColumnType, progressColumn } from '../../columns/registry'
 import { narrow, search } from '../../parts/data'
+import { options, read, worked, write } from '../cells'
 import type { BoardActions } from '../../views/contract'
 
 export const say = (message: unknown) => parent.postMessage(message, '*')
@@ -57,6 +57,8 @@ export interface Data {
   items: Item[]
   /** Which column each name in the page's code stands for. */
   keys: Record<string, string>
+  /** What the app's total functions gave, by name. */
+  totals?: Record<string, unknown>
 }
 export const data = store<Data>({ columns: [], items: [], keys: {} })
 export const saved = store<Record<string, unknown>>({})
@@ -106,43 +108,17 @@ export function columnId(key: string): string {
 }
 
 type Loose = Record<string, any>
-const options = (column: Column | undefined) => ((column?.settings as { options?: Loose[] } | undefined)?.options ?? []) as Loose[]
-
-/** A cell as a page reads it. A column that was removed reads as null. */
-function read(column: Column | undefined, item: Item, items: Item[]): unknown {
-  if (!column) return null
-  const value = item.values[column.id] as any
-  const option = (id: unknown) => options(column).find((o) => o.id === id)
-  if (column.type === 'tag') return option(value) ?? null
-  if (column.type === 'tags') return ((value ?? []) as string[]).flatMap((id) => option(id) ?? [])
-  if (column.type === 'status') return value ?? 'todo'
-  if (column.type === 'checkbox') return value === true
-  if (column.type === 'level') {
-    const type = option(value?.type)
-    return type ? { id: type.id, name: type.name, color: type.color, parent: family([column], items)!.parentOf(item)?.id ?? null } : null
-  }
-  return value ?? null
-}
-
-/** A value from a page, as the cell holds it. null empties. An option's object stands for its id. */
-function write(column: Column | undefined, value: any): unknown {
-  if (value === undefined || value === null || value === '') return null
-  const id = (v: any) => (v && typeof v === 'object' ? v.id : v)
-  if (column?.type === 'tag') return id(value)
-  if (column?.type === 'tags') return [value].flat().map(id)
-  if (column?.type === 'level') {
-    if (typeof value === 'string') return { type: value }
-    const type = value.type ?? value.id
-    return value.parent ? { type, parent: value.parent } : { type }
-  }
-  return value
-}
 
 /** Names and values as the board has them: by column id. */
 export function toColumns(values: Loose): Record<string, unknown> {
   return Object.fromEntries(
     Object.entries(values).map(([key, value]) => {
       const id = columnId(key)
+      if (worked(id)) {
+        const text = `${key} is worked out by a function, so it can't be set`
+        report(text)
+        throw new Error(text)
+      }
       return [id, write(data.get().columns.find((c) => c.id === id), value)]
     }),
   )
@@ -168,6 +144,7 @@ interface PageData {
   board: BoardData
   items: Loose[]
   columns: Loose
+  totals: Loose
 }
 // Made once for each change, and shared by the page and its pieces.
 const made = new WeakMap<Data, PageData>()
@@ -181,6 +158,7 @@ export function pageData(from: Data): PageData {
     board: { board: { id: '', name: '', view: '' }, groups: [{ id: 'g', name: 'Items', position: 'a0' }], apps: [], columns: from.columns, items: from.items },
     items: from.items.map((item) => strict({ id: item.id, name: item.name, ...Object.fromEntries(names.map(([key, id]) => [key, read(column(id), item, from.items)])) }, 'An item')),
     columns: strict(Object.fromEntries(names.map(([key, id]) => [key, { name: column(id)?.name ?? key, options: options(column(id)) }])), 'columns'),
+    totals: strict({ ...from.totals }, 'totals'),
   }
   made.set(from, found)
   return found
@@ -194,6 +172,8 @@ export const actions: BoardActions = {
   setValue: (item, column, value) => change({ do: 'set', item, column, value }),
   // shortcut: a piece cannot add an option to a column, when pages need it add a message for it.
   setSettings: nothing,
+  // Functions run in the app around the frame.
+  applyChanges: nothing,
   addItem: (_, name, values) => (change({ do: 'add', name, values }), ''),
   renameItem: (item, name) => change({ do: 'rename', item, name }),
   removeItem: (item) => trash([item.id]),
@@ -228,13 +208,15 @@ const api = {
   open,
   screen,
   openTrash: () => say({ do: 'openTrash' }),
+  /** Runs an action of the app's functions. */
+  run: (name: string, input?: unknown) => change({ do: 'run', name, input }),
 }
 
 export function useBoard() {
   const now = data.use()
   return useMemo(() => {
-    const { items, columns } = pageData(now)
-    return { items, columns, ...api }
+    const { items, columns, totals } = pageData(now)
+    return { items, columns, totals, ...api }
   }, [now])
 }
 

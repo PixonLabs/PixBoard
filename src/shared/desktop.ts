@@ -18,6 +18,8 @@ export interface DesktopBridge {
   /** Makes a new file in the person's Google Drive. Missing like `google`. */
   saveDriveFile?(name: string, text: string, type: string): Promise<void>
   ai?: AiNative
+  /** The text at an internet address an app names. See src/desktop/source.ts. */
+  readSource?(url: string): Promise<string>
 }
 
 /** Google sign-in on this device. */

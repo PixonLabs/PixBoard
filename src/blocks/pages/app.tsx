@@ -7,6 +7,7 @@ import { Tabs } from '../parts/tabs'
 import type { BoardActions } from '../views/contract'
 import { Page } from './page'
 import { locked } from './send'
+import { useFunctions } from './use-functions'
 
 interface Props {
   appKey: string
@@ -24,6 +25,8 @@ export function AppView({ app, ...props }: Props & { app: AnyApp }) {
 function Pages({ app, ...props }: Props & { app: ReactApp }) {
   const [screenId, setScreen] = useState(app.screens[0]!.id)
   const screen = app.screens.find((s) => s.id === screenId) ?? app.screens[0]!
+  // Functions run only where pages do.
+  const worked = useFunctions(locked() ? app : { ...app, functions: undefined }, props.data)
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
       <Tabs screens={app.screens} current={screen.id} onPick={setScreen} />
@@ -31,8 +34,10 @@ function Pages({ app, ...props }: Props & { app: ReactApp }) {
         <p className="glass p-4 text-soft">This app opens in the installed PixBoard apps.</p>
       ) : !screen.code ? (
         <p className="glass p-4 text-soft">This screen is not made yet. Ask for it in the app's chat.</p>
+      ) : !worked ? (
+        <p className="text-soft">Opening…</p>
       ) : (
-        <Page key={screen.id} {...props} code={screen.code} label={screen.about} keys={app.keys} onScreen={setScreen} />
+        <Page key={screen.id} {...props} code={screen.code} label={screen.about} keys={app.keys} worked={worked} onScreen={setScreen} />
       )}
     </div>
   )

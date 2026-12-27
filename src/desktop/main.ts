@@ -8,6 +8,7 @@ import { CSP } from '../shared/csp'
 import { desktopAi } from './ai'
 import { desktopGoogle } from './google'
 import { installDeb, startAgain } from './install-deb'
+import { desktopSource } from './source'
 
 // Put in by vite.desktop.config.ts. Empty in a build without a Google client.
 declare const __GOOGLE_CLIENT_ID__: string
@@ -22,6 +23,8 @@ const FRAME_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'un
 // The page an app's React screens run in: only our kit starts, and no network. public/page.html says the same.
 // Forms are allowed so a page hears its own submits. form-action keeps them from being sent anywhere.
 const PAGE_CSP = "default-src 'none'; script-src app://pixboard/mini-kit.js 'sha256-UCnKiPhGJjEavuWQA2+XOEhJSaNyK2Chr+0pZsqWgHk=' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts allow-forms"
+// The thread an app's functions run in: only its own script starts, and no network. public/functions.html says the same.
+const FN_CSP = "default-src 'none'; script-src 'sha256-O2a3vSnFBIUPe80msLwh8OY2KJ2BQe/DYvzEpqKB164=' 'unsafe-eval'; worker-src blob:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts"
 
 let win: BrowserWindow | undefined
 
@@ -41,7 +44,7 @@ function serveScreens() {
     if (!file.startsWith(SCREENS)) return new Response(null, { status: 404 })
     const res = await net.fetch(pathToFileURL(file).href).catch(() => new Response(null, { status: 404 }))
     const headers = new Headers(res.headers)
-    headers.set('content-security-policy', path === '/mini.html' ? FRAME_CSP : path === '/page.html' ? PAGE_CSP : APP_CSP)
+    headers.set('content-security-policy', path === '/mini.html' ? FRAME_CSP : path === '/page.html' ? PAGE_CSP : path === '/functions.html' ? FN_CSP : APP_CSP)
     return new Response(res.body, { status: res.status, headers })
   })
 }
@@ -174,6 +177,11 @@ function offerGoogle() {
   })
 }
 
+function offerSources() {
+  const read = desktopSource()
+  ipcMain.handle('source:read', (_, url: string) => read(url))
+}
+
 // Two copies would fight over the same boards.
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
@@ -201,6 +209,7 @@ else {
     offerUpdates()
     offerGoogle()
     offerAi()
+    offerSources()
     openWindow()
   })
 }

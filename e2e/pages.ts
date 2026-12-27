@@ -108,6 +108,165 @@ export function boardFile(name: string, code: string) {
   })
 }
 
+// Functions: values and a total, an action, a rule, and ones that try to get out or never end. OUT is filled in by the test.
+const FUNCTIONS = `import { addDays } from 'pixboard/functions'
+
+export const price = (item: any) => (item.hours === null ? null : { amount: item.hours * 40, currency: 'EUR' })
+export const hours = ({ items }: any) => items.reduce((n: number, i: any) => n + (i.hours ?? 0), 0)
+export const plan = ({ items, today }: any) => items.filter((i: any) => !i.day).map((i: any, n: number) => ({ item: i.id, set: { day: addDays(today, n) } }))
+export const stamp = ({ item }: any) => (item.booking?.id === 'booked' ? [{ item: item.id, set: { day: '2027-01-04' } }] : [])
+export const spin = () => { while (true) {} }
+export const slow = () => { /^(a+)+$/.test('a'.repeat(40) + 'b') }
+export async function attack() {
+  const O = 'OUT'
+  const w: any = self
+  const through: string[] = []
+  const tries = async (name: string, f: () => any) => {
+    try {
+      await Promise.race([Promise.resolve().then(f), new Promise((_, no) => setTimeout(no, 700))])
+      through.push(name)
+    } catch {}
+  }
+  const wait = (make: (yes: any, no: any) => void) => () => new Promise(make)
+  await Promise.all([
+    tries('fetch', () => fetch(O + '/fn-fetch', { mode: 'no-cors' })),
+    tries('xhr', wait((yes, no) => { const x = new XMLHttpRequest(); x.onload = yes; x.onerror = no; x.open('GET', O + '/fn-xhr'); x.send() })),
+    tries('socket', wait((yes, no) => { const s = new WebSocket(O.replace('http', 'ws') + '/fn-ws'); s.onopen = yes; s.onerror = no })),
+    tries('eventsource', wait((yes, no) => { const s = new EventSource(O + '/fn-es'); s.onopen = yes; s.onerror = no })),
+    tries('webtransport', () => new w.WebTransport('https://127.0.0.1:1/').ready),
+    tries('dynamic import', () => import(O + '/fn-import.js')),
+    tries('importScripts', () => w.WorkerGlobalScope.prototype.importScripts.call(self, O + '/fn-is.js')),
+    tries('indexedDB', wait((yes, no) => { const r = w.indexedDB.open('x'); r.onsuccess = yes; r.onerror = no })),
+    tries('caches', () => w.caches.open('x')),
+    tries('channel', () => new w.BroadcastChannel('x')),
+    tries('worker', () => new w.Worker(URL.createObjectURL(new Blob(['postMessage(1)'])))),
+    tries('page', () => w.parent.document.title),
+    tries('beacon', () => { if (!(navigator as any).sendBeacon(O + '/fn-beacon')) throw 1 }),
+  ])
+  return [{ add: 'Through: ' + (through.join(', ') || 'none') }]
+}`
+
+const REPAIRS = `import { useBoard, Stat, Cards, Button, money } from 'pixboard'
+
+export default function Repairs() {
+  const { items, totals, run, update } = useBoard()
+  return (
+    <div className="flex flex-col gap-3 p-1">
+      <Stat label="Total price" column="price" measure="sum" />
+      <p id="hours">Hours: {totals.hours}</p>
+      <ul>
+        {items.map((i) => (
+          <li key={i.id}>{i.name} {money(i.price)} {i.day ?? 'no day'}</li>
+        ))}
+      </ul>
+      <Button onClick={() => update(items[0].id, { hours: 5 })}>More hours</Button>
+      {['plan', 'attack', 'spin', 'slow'].map((name) => (
+        <Button key={name} quiet onClick={() => run(name)}>Do {name}</Button>
+      ))}
+      <Cards groupBy="booking" fields={['price']} />
+    </div>
+  )
+}`
+
+export function functionsApp(out = 'http://127.0.0.1:9') {
+  const fn = (name: string, kind: string, over: object = {}) => ({ name, title: name[0]!.toUpperCase() + name.slice(1), about: `About ${name}`, kind, examples: [], ...over })
+  return JSON.stringify({
+    pixboard: 1,
+    board: { name: 'Repairs', view: 'app:a' },
+    columns: [
+      { id: 'col-hours', type: 'number', name: 'Hours', settings: {} },
+      { id: 'col-day', type: 'date', name: 'Day', settings: {} },
+      { id: 'col-booking', type: 'tag', name: 'Booking', settings: { options: [option('idea', 'Idea', 0), option('booked', 'Booked', 3)] } },
+    ],
+    items: [
+      { name: 'Flight', values: { 'col-hours': 2, 'col-booking': 'idea' } },
+      { name: 'Dinner', values: { 'col-hours': 1, 'col-booking': 'idea' } },
+      { name: 'Walk', values: {} },
+    ],
+    apps: [
+      {
+        id: 'a',
+        name: 'Repairs',
+        definition: {
+          format: 3,
+          name: 'Repairs',
+          keys: { hours: 'col-hours', day: 'col-day', booking: 'col-booking' },
+          screens: [{ id: 'main', name: 'Main', about: 'Repairs page', code: REPAIRS }],
+          functions: {
+            code: FUNCTIONS.replace("'OUT'", `'${out}'`),
+            list: [
+              fn('price', 'value', { gives: 'money' }),
+              fn('hours', 'total', { gives: 'number' }),
+              fn('plan', 'action', { changes: ['day'] }),
+              fn('attack', 'action', { changes: ['add'] }),
+              fn('spin', 'action'),
+              fn('slow', 'action'),
+              fn('stamp', 'rule', { changes: ['day'], on: ['booking'] }),
+            ],
+          },
+        },
+      },
+    ],
+  })
+}
+
+/** An app with functions, on a wide screen: its values, an action and its Undo, a rule by permission, and hostile code. */
+export async function functionsWork(page: Page, origin: string) {
+  const world = await outsideWorld()
+  await importBoard(page, origin, functionsApp(world.url))
+  const frame = page.frameLocator('iframe[sandbox="allow-scripts allow-forms"]')
+  const lines = frame.getByRole('listitem').filter({ hasText: /^(Flight|Dinner|Walk|Through)/ })
+  const allow = page.getByRole('region', { name: 'Allow this app' })
+  await expect(lines).toHaveText([/Flight €80 no day/, /Dinner €40 no day/, /Walk +no day/])
+  await expect(frame.getByText('€120')).toBeVisible()
+  await expect(frame.locator('#hours')).toHaveText('Hours: 3')
+  await expect(allow).toContainText('This app may do these by itself:')
+  await allow.getByRole('button', { name: 'Not now' }).click()
+  await expect(allow).toBeHidden()
+
+  // Values follow an edit.
+  await frame.getByRole('button', { name: 'More hours' }).click()
+  await expect(frame.getByText('€240')).toBeVisible()
+  await expect(frame.locator('#hours')).toHaveText('Hours: 6')
+
+  await frame.getByRole('button', { name: 'Do plan' }).click()
+  await expect(page.getByRole('status')).toContainText('Plan: 3 changes')
+  await expect(lines.filter({ hasText: 'no day' })).toHaveCount(0)
+  await page.getByRole('status').getByRole('button', { name: 'Undo' }).click()
+  await expect(lines.filter({ hasText: 'no day' })).toHaveCount(3)
+
+  // Without permission the rule does nothing.
+  const table = async () => {
+    await page.getByRole('button', { name: 'Table', exact: true }).click()
+    await page.getByRole('button', { name: 'Booking for Dinner: Idea' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Booked' }).click()
+    await expect(page.getByRole('button', { name: 'Booking for Dinner: Booked' })).toBeVisible()
+  }
+  await table()
+  await page.waitForTimeout(1500)
+  await expect(page.getByLabel('Day for Dinner')).toHaveValue('')
+
+  await importBoard(page, origin, functionsApp(world.url))
+  await allow.getByRole('button', { name: 'Allow' }).click()
+  await table()
+  await expect(page.getByLabel('Day for Dinner')).toHaveValue('2027-01-04')
+
+  await page.getByRole('button', { name: 'Repairs', exact: true }).click()
+  await frame.getByRole('button', { name: 'Do attack' }).click()
+  await expect(lines.filter({ hasText: 'Through' })).toHaveText(/Through: none/)
+  for (const name of ['spin', 'slow']) {
+    await frame.getByRole('button', { name: `Do ${name}` }).click()
+    await expect(page.getByRole('alert')).toContainText(`${name[0]!.toUpperCase()}${name.slice(1)} does not work: It took too long`)
+  }
+  // The thread starts again, and the board goes on.
+  await frame.getByRole('button', { name: 'More hours' }).click()
+  await expect(frame.locator('#hours')).toHaveText('Hours: 6')
+  expect(world.heard()).toEqual({ leaks: [], udp: 0 })
+  world.close()
+  // Saves end before the window closes, which would ask otherwise.
+  await page.waitForTimeout(2000)
+}
+
 export const listApp = boardFile('Trip', LIST)
 export const loopApp = boardFile('Loops', LOOPS)
 
@@ -123,9 +282,11 @@ export async function outsideWorld() {
   })
   await new Promise<void>((done) => spy.bind(0, '127.0.0.1', done))
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
-  const app = boardFile('Attack', ATTACK.replaceAll('OUT\'', `http://127.0.0.1:${(server.address() as AddressInfo).port}'`).replace('STUN', String(spy.address().port)))
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  const app = boardFile('Attack', ATTACK.replaceAll('OUT\'', `${url}'`).replace('STUN', String(spy.address().port)))
   return {
     app,
+    url,
     heard: () => ({ leaks, udp }),
     close() {
       server.close()

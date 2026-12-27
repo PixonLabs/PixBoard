@@ -105,22 +105,27 @@ export function useLocked<M extends { do: string }>(options: Options<M>) {
       <>
         {/* Never allow-same-origin: that would hand the code the whole app. */}
         <iframe key={round} ref={frame} src={options.src} sandbox="allow-scripts allow-forms" title={title} {...props} />
-        {ask && (
-          <Panel label="Move to the trash" onClose={() => setAsk(undefined)} head={<h2 className="text-xl font-semibold">Move to the trash</h2>}>
-            <p>Move {ask.count} items to the trash?</p>
-            <button
-              type="button"
-              className="h-12 flex-none rounded-full bg-accent text-center font-semibold text-on-accent"
-              onClick={() => {
-                ask.yes()
-                setAsk(undefined)
-              }}
-            >
-              Move to the trash
-            </button>
-          </Panel>
-        )}
+        {ask && <TrashAsk ask={ask} onClose={() => setAsk(undefined)} />}
       </>
     )
-  return { ready: ready && !stuck, post, view }
+  return { ready: ready && !stuck, post, view, ask: (count: number, yes: () => void) => setAsk({ count, yes }) }
+}
+
+/** Asks before several items go to the trash. */
+export function TrashAsk({ ask, onClose }: { ask: { count: number; yes: () => void }; onClose(): void }) {
+  return (
+    <Panel label="Move to the trash" onClose={onClose} head={<h2 className="text-xl font-semibold">Move to the trash</h2>}>
+      <p>Move {ask.count} items to the trash?</p>
+      <button
+        type="button"
+        className="h-12 flex-none rounded-full bg-accent text-center font-semibold text-on-accent"
+        onClick={() => {
+          ask.yes()
+          onClose()
+        }}
+      >
+        Move to the trash
+      </button>
+    </Panel>
+  )
 }

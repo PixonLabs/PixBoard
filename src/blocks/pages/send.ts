@@ -27,10 +27,11 @@ export function themeNow() {
   return { type: 'theme', theme: root.dataset.theme ?? 'light', look: root.dataset.look ?? 'glass', clear: getComputedStyle(root).getPropertyValue('--clear').trim(), dir: root.dir || 'ltr' }
 }
 
-export const dataOf = (data: Pick<BoardData, 'columns' | 'items'>, keys: Record<string, string>) => ({ type: 'data', data: { columns: data.columns, items: data.items, keys } })
+type Shown = Pick<BoardData, 'columns' | 'items'> & { totals?: Record<string, unknown> }
+export const dataOf = (data: Shown, keys: Record<string, string>) => ({ type: 'data', data: { columns: data.columns, items: data.items, keys, totals: data.totals } })
 
 /** Everything a new frame needs, the code last. */
-export async function boot(post: Post, page: { js: string; css: string }, data: Pick<BoardData, 'columns' | 'items'>, keys: Record<string, string>, saved: Record<string, unknown>) {
+export async function boot(post: Post, page: { js: string; css: string }, data: Shown, keys: Record<string, string>, saved: Record<string, unknown>) {
   post({ type: 'fonts', fonts: await fonts() })
   post({ type: 'saved', saved })
   post(themeNow())

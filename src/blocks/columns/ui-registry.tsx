@@ -45,6 +45,8 @@ export function Cell({ item, column, data, actions, big }: { item: Item; column:
   const ui = columnUIs[column.type]
   // The column type was taken out of the app. Its values stay readable.
   if (!ui) return <span className="block px-3 text-soft">{cellText(column, value)}</span>
+  // Worked out by a function: nothing to edit.
+  if (column.id.startsWith('fn:')) return <span dir="auto" className="block px-3">{cellText(column, value)}</span>
   const View = big ? ui.Editor : ui.Cell
   return (
     <View

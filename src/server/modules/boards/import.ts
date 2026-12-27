@@ -13,7 +13,7 @@ const fresh = (list: { id?: string }[]): Ids => new Map(list.flatMap((x) => (x.i
 function renamed(app: AnyApp, ids: Ids): AnyApp {
   const to = (id: string) => ids.get(id) ?? id
   // Pages know columns by their keys only.
-  if (app.format === 2) return { ...app, keys: Object.fromEntries(Object.entries(app.keys).map(([k, id]) => [k, to(id)])) }
+  if (app.format !== 1) return { ...app, keys: Object.fromEntries(Object.entries(app.keys).map(([k, id]) => [k, to(id)])) }
   // Short ids are ordinary words, which the code may use for something else.
   const inCode = (code: string) => [...ids].reduce((c, [from, into]) => (from.length >= 8 ? c.replaceAll(from, into) : c), code)
   const keys = (set: Record<string, unknown>) => Object.fromEntries(Object.entries(set).map(([k, v]) => [to(k), v]))

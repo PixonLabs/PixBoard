@@ -62,10 +62,26 @@ function toJs(tsx: string): string {
     const { code } = transform(tsx, { transforms: ['typescript', 'jsx', 'imports'], jsxRuntime: 'automatic', production: true, disableESTransforms: true })
     return guard(code)
   } catch (error) {
-    const { message, loc } = error as Error & { loc?: { line: number } }
-    const line = loc?.line ?? /\((\d+):\d+\)/.exec(message)?.[1]
-    const what = message.replace(/^.*?Error transforming [^:]*:\s*/, '').replace(/\s*\(\d+:\d+\)/, '')
-    throw new Error(`Line ${line ?? '?'}: ${what}`.slice(0, 500))
+    throw atLine(error)
+  }
+}
+
+function atLine(error: unknown): Error {
+  const { message, loc } = error as Error & { loc?: { line: number } }
+  const line = loc?.line ?? /\((\d+):\d+\)/.exec(message)?.[1]
+  const what = message.replace(/^.*?Error transforming [^:]*:\s*/, '').replace(/\s*\(\d+:\d+\)/, '')
+  return new Error(`Line ${line ?? '?'}: ${what}`.slice(0, 500))
+}
+
+/** An app's functions as plain JavaScript. No guard: the frame they run in ends what takes too long. */
+export function compileFunctions(ts: string): string {
+  try {
+    const { code } = transform(ts, { transforms: ['typescript', 'imports'], disableESTransforms: true })
+    // Sucrase lets some mistakes through, such as a name declared twice.
+    parse(code, { ecmaVersion: 'latest', sourceType: 'script' })
+    return code
+  } catch (error) {
+    throw atLine(error)
   }
 }
 

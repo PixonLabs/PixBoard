@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { attacksFail, importBoard, loopApp, outsideWorld } from './pages'
+import { attacksFail, functionsWork, importBoard, loopApp, outsideWorld } from './pages'
 
 const leaks: string[] = []
 let udp = 0
@@ -229,4 +229,8 @@ test("an app's React page reaches nothing, and a loop in one is stopped", async 
   await expect(page.getByRole('alert')).toContainText('The page did not finish: a loop never ends')
   await frame.getByRole('button', { name: /^Count/ }).click()
   await expect(frame.getByRole('button', { name: 'Count 1' })).toBeVisible()
+})
+
+test("an app's functions work in the window, and reach nothing", async () => {
+  await functionsWork(page, 'app://pixboard')
 })

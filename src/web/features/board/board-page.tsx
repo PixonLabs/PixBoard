@@ -1,7 +1,9 @@
-import { useDeferredValue, useEffect, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { useLocation } from 'wouter'
 import { findColumnType, itemProgress } from '../../../blocks/columns/registry'
+import { locked } from '../../../blocks/pages/send'
 import { views } from '../../../blocks/views/registry'
+import { anyApp } from '../../../shared/mini-app'
 import type { BoardData } from '../../../shared/types'
 import { ApiError } from '../../api'
 import { useBoardMenu } from '../../app/board-menu'
@@ -17,6 +19,7 @@ import { progressText, Squares } from '../../ui/squares'
 import { ColumnsPanel } from './columns-panel'
 import { ItemPanel } from './item-panel'
 import { useBoard, type AllBoardActions } from './use-board'
+import { useRules } from './use-rules'
 
 export function BoardPage({ id }: { id: string }) {
   const { query, actions } = useBoard(id)
@@ -39,7 +42,19 @@ export function BoardPage({ id }: { id: string }) {
   )
 }
 
-function Board({ data, actions }: { data: BoardData; actions: AllBoardActions }) {
+function Board({ data, actions: plain }: { data: BoardData; actions: AllBoardActions }) {
+  // Rules run only where pages do, in the installed apps.
+  const apps = useMemo(
+    () =>
+      locked()
+        ? data.apps.flatMap((a) => {
+            const app = anyApp.safeParse(a.definition).data
+            return app && app.format !== 1 && app.functions ? [{ id: a.id, app }] : []
+          })
+        : [],
+    [data.apps],
+  )
+  const { actions, dialog } = useRules(data, plain, apps, true)
   const isPhone = useIsPhone()
   const menu = useMenu()
   const boardMenu = useBoardMenu()
@@ -57,7 +72,7 @@ function Board({ data, actions }: { data: BoardData; actions: AllBoardActions })
   const view = choices.find((v) => v.id === data.board.view) ?? choices.find((v) => v.id === 'checklist') ?? choices[0]!
   const app = data.apps.find((a) => `app:${a.id}` === data.board.view)
   // A page app fills the screen under the header.
-  const paged = (app?.definition as { format?: unknown } | undefined)?.format === 2
+  const paged = [2, 3].includes((app?.definition as { format?: number } | undefined)?.format ?? 0)
   const [picking, setPicking] = useState<HTMLElement | null>(null)
   const missing = !app && view.needs && !data.columns.some((c) => c.type === view.needs!.type) ? view.needs : null
   const current = data.items.find((i) => i.id === openItem)
@@ -142,6 +157,7 @@ function Board({ data, actions }: { data: BoardData; actions: AllBoardActions })
   )
   const panels = (
     <>
+      {dialog}
       {current && <ItemPanel key={current.id} data={data} item={current} actions={actions} onClose={() => setOpenItem(null)} onOpen={setOpenItem} />}
       {showColumns && <ColumnsPanel data={data} actions={actions} onClose={() => setShowColumns(false)} onRemoveBoard={() => void boardMenu.remove(data.board)} />}
     </>

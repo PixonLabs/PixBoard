@@ -96,6 +96,23 @@ export function useBoard(boardId: string) {
       },
 
       removeItems,
+      applyChanges(changes, title, quiet) {
+        const d = now()
+        if (!d) return
+        const drop = (item: Item) => run(to.dropItem(item.id), () => api.updateItem(boardId, item.id, { removed: true }))
+        const bring = (item: Item) => run(to.putItem(item), () => api.updateItem(boardId, item.id, { removed: false }))
+        const { count, undo } = to.applyAll(d, changes, {
+          set: put,
+          rename: (itemId, name) => run(to.editItem(itemId, { name }), () => api.updateItem(boardId, itemId, { name })),
+          add({ values, notes, ...item }) {
+            run(to.putItem({ ...item, notes, values: {} }), () => api.addItem(boardId, item))
+            for (const [columnId, value] of Object.entries(values)) put(item.id, columnId, value)
+          },
+          remove: drop,
+          restore: bring,
+        })
+        if (count || !quiet) toast({ text: to.changedWords(title, count), undo: count ? undo : undefined })
+      },
       trash: () => api.trash(boardId),
       restore: (item) => run(to.putItem(item), () => api.updateItem(boardId, item.id, { removed: false })),
       purge: (ids) => api.purge(boardId, { ids }),

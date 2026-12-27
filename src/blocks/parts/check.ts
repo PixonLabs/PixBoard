@@ -12,10 +12,21 @@ const childrenOf = (p: Part) => (p.type === 'row' ? p.parts : [])
 
 function checkPages(app: ReactApp, columns: Column[]): { app?: ReactApp; errors: string[] } {
   const errors: string[] = []
-  if (JSON.stringify({ ...app, screens: app.screens.map((s) => ({ ...s, code: undefined })) }).length > APP_SIZE) errors.push('The app is too big')
-  if (app.screens.map((s) => s.code ?? '').join('').length > CODE_SIZE) errors.push('The pages are too big')
+  if (JSON.stringify({ ...app, screens: app.screens.map((s) => ({ ...s, code: undefined })), functions: app.functions && { ...app.functions, code: undefined } }).length > APP_SIZE) errors.push('The app is too big')
+  if (app.screens.map((s) => s.code ?? '').join('').length + (app.functions?.code.length ?? 0) > CODE_SIZE) errors.push('The pages are too big')
   if (new Set(app.screens.map((s) => s.id)).size !== app.screens.length) errors.push('Two screens have the same id')
   for (const [key, id] of Object.entries(app.keys)) if (!columns.some((c) => c.id === id)) errors.push(`${key}: there is no column "${id}"`)
+  const list = app.functions?.list ?? []
+  const names = new Set<string>()
+  for (const f of list) {
+    if (names.has(f.name) || Object.hasOwn(app.keys, f.name)) errors.push(`${f.name}: this name is used twice`)
+    names.add(f.name)
+    if ((f.kind === 'value' || f.kind === 'total') && !f.gives) errors.push(`${f.name}: a ${f.kind} needs "gives"`)
+    if (f.kind === 'rule' && !f.on) errors.push(`${f.name}: a rule needs "on"`)
+    const named = (words: string[] | undefined, more: string[]) => words?.forEach((w) => Object.hasOwn(app.keys, w) || more.includes(w) || errors.push(`${f.name}: there is no column "${w}"`))
+    named(f.changes, ['name', 'add', 'trash'])
+    named(f.on, ['add'])
+  }
   return errors.length ? { errors } : { app, errors }
 }
 
@@ -24,7 +35,7 @@ export function checkApp(input: unknown, columns: Column[]): { app?: AnyApp; err
   const parsed = anyApp.safeParse(input)
   if (!parsed.success) return { errors: parsed.error.issues.slice(0, 5).map((i) => `${i.path.join('.') || 'app'}: ${i.message}`) }
   const app = parsed.data
-  if (app.format === 2) return checkPages(app, columns)
+  if (app.format !== 1) return checkPages(app, columns)
   const errors: string[] = []
   const code = app.parts.flatMap((p) => (p.type === 'html' ? [p.code ?? ''] : [])).join('')
   if (JSON.stringify({ ...app, parts: app.parts.map((p) => (p.type === 'html' ? { ...p, code: undefined } : p)) }).length > APP_SIZE) errors.push('The app is too big')

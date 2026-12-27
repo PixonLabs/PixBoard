@@ -6,6 +6,7 @@ import type { Message } from '../../../shared/ai'
 import type { AnyApp } from '../../../shared/mini-app'
 import { positionAfter } from '../../../shared/position'
 import type { BoardData, Column, Item } from '../../../shared/types'
+import { useToast } from '../../ui/overlays'
 import * as to from '../board/changes'
 import type { AllBoardActions } from '../board/use-board'
 
@@ -85,6 +86,7 @@ export function keptItems(columns: Column[], items: Item[], newBoard = true, giv
 
 /** A draft stays on this device until it is kept or thrown away. */
 export function useDraft(key: string, start: () => Saved, board?: BoardData, pending?: Pending, editPending: (change: (p: Pending) => Pending) => void = () => {}) {
+  const toast = useToast()
   const [saved, setSaved] = useState<Saved>(() => {
     try {
       const found = localStorage.getItem(key)
@@ -154,6 +156,21 @@ export function useDraft(key: string, start: () => Saved, board?: BoardData, pen
       moveItem: (id, groupId) => items(to.editItem(id, { groupId })),
       removeItem: (item) => remove([item, ...(family(data.columns, data.items)?.inside(item) ?? [])]),
       removeItems: remove,
+      applyChanges(changes, title, quiet) {
+        const real = new Set(copy.map((i) => i.id))
+        const { count, undo } = to.applyAll(data, changes, {
+          set: (id, column, value) => items(to.setCell(id, column, value)),
+          rename: (id, name) => items(to.editItem(id, { name })),
+          add: (item) => update((s) => ({ ...s, items: [...s.items, item] })),
+          remove: (item) => remove([item]),
+          restore(item) {
+            setGone((list) => list.filter((g) => g.item.id !== item.id))
+            if (real.has(item.id)) setCopy((list) => [...list, item])
+            else update((s) => ({ ...s, items: [...s.items, item] }))
+          },
+        })
+        if (count || !quiet) toast({ text: to.changedWords(title, count), undo: count ? undo : undefined })
+      },
       trash: async () => gone.map((g) => g.item),
       restore(item) {
         const found = gone.find((g) => g.item.id === item.id)

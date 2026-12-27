@@ -9,7 +9,7 @@ import { boardTypes } from '../../../blocks/pages/types'
 import { checkApp } from '../../../blocks/parts/check'
 import type { AiNative, Message } from '../../../shared/ai'
 import { AiError, ask } from '../../../shared/ai-swap'
-import { CODE_SIZE, type AnyApp, type ReactApp } from '../../../shared/mini-app'
+import { CODE_SIZE, withKeys, type AnyApp, type ReactApp } from '../../../shared/mini-app'
 import { positionAfter } from '../../../shared/position'
 import type { Column, Item } from '../../../shared/types'
 import { changed, dataWords } from './changed'
@@ -62,7 +62,7 @@ export function pagePrompt(app: ReactApp, screenId: string, columns: Column[]): 
   const others = app.screens.flatMap(({ id, name }) => (id === screenId ? [] : [{ id, name }]))
   return `${PAGE_RULES}
 <board>
-${boardTypes(columns, app.keys)}
+${boardTypes(columns, app.keys, app.functions?.list)}
 ${others.length ? `// The app's other screens, for screen('id'): ${asData(others)}\n` : ''}</board>`
 }
 
@@ -281,8 +281,8 @@ export function apply(draft: Draft, text: string, board: { name: string; groupId
       if ((s.write ?? about !== before?.about) || !code || uses(code)) write.push({ id, now: code ?? old.now[id] })
       return { id, name: s.name.trim().slice(0, 80) || before?.name || name, about, ...(code && { code }) }
     })
-    app = { format: 2, name, keys: nextKeys, screens }
-  } else if (app) app = { ...app, name, ...(app.format === 2 && { keys: nextKeys }) }
+    app = shown?.functions ? { ...withKeys(shown, nextKeys), name, screens } : { format: 2, name, keys: nextKeys, screens }
+  } else if (app) app = app.format === 1 ? { ...app, name } : { ...withKeys(app, nextKeys), name }
 
   return { draft: { app, columns, items }, say: said.say, sent: Boolean(said.screens.length || said.columns.length || said.items.length), write }
 }
@@ -338,10 +338,10 @@ async function writePages(ai: AiNative, app: ReactApp, columns: Column[], write:
       let problems: string[]
       try {
         code = tsxIn(text)
-        const others = screens.reduce((n, s) => n + (s === screen ? 0 : (s.code?.length ?? 0)), 0)
+        const others = screens.reduce((n, s) => n + (s === screen ? 0 : (s.code?.length ?? 0)), app.functions?.code.length ?? 0)
         on.page?.('Checking the page…')
         on.step?.('Checking the page')
-        problems = code.length + others > CODE_SIZE ? ['The pages are too big together. Make this one much shorter'] : await check(code, columns, app.keys)
+        problems = code.length + others > CODE_SIZE ? ['The pages are too big together. Make this one much shorter'] : await check(code, columns, app.keys, app.functions?.list)
       } catch (error) {
         problems = [(error as Error).message]
       }
@@ -422,7 +422,7 @@ export async function turn(ai: AiNative, draft: Draft, board: Board, chat: Messa
   const data = dataWords(draft, read.draft)
   on.data?.(read.draft, data)
   let { app } = read.draft
-  if (app?.format === 2 && read.write.length) app = await writePages(ai, app, read.draft.columns, read.write, board.check ?? tryPage, swap, on)
+  if (app && app.format !== 1 && read.write.length) app = await writePages(ai, app, read.draft.columns, read.write, board.check ?? tryPage, swap, on)
   const next = { ...read.draft, app }
   const what = changed(draft, next)
   const page = read.write.length ? 'Built and checked' : what.some((w) => w.includes('the page')) ? 'Updated' : 'No change'
