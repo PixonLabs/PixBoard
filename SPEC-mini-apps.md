@@ -87,7 +87,7 @@ export default function Trip() {
 ```
 
 - Limits: 6 screens, 100 KB of code. PixBoard draws the tabs between screens.
-- Only the TSX is saved. It is compiled on the device each time it opens (about 65 ms in the test), so the freeze guard is always in and a changed file from Drive can't skip it.
+- Only the TSX is saved. It is compiled on the device each time it opens (65 to 130 ms on the test machine), so the freeze guard is always in and a changed file from Drive can't skip it.
 - A PixBoard before this version shows "Update PixBoard to open this".
 
 ### Apps people already have
@@ -111,7 +111,7 @@ The messages, the checks on them and the sign of life stay as in [Custom screens
 
 | Tried | Electron 45.8.2, Linux | Chromium with one process, like a phone |
 |---|---|---|
-| A React page with our calendar, a tap that changes an item | Page shows | Works |
+| A React page with our calendar and dialog, adding an item, a tap that changes one. Dragging was not tried | Page shows | Works |
 | 18 ways out: app page, storage, native, fetch, socket, image, style, pop-up, moving the window, WebRTC, inline script, inner frames, worker | All blocked | All blocked, nothing reached the test server |
 | Form, beacon, prefetch, preload, leaving, refreshing to another address | Not tried | Nothing reached the test server |
 | Endless loop, endless promises, endless recursion | Not tried | Stopped within 2 seconds |
