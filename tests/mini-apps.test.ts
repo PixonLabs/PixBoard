@@ -601,6 +601,10 @@ describe('answers that name things loosely', () => {
     expect(made.columns[2]).toMatchObject({ type: 'tag', name: 'level' })
     expect(made.items[0]!.values).toEqual({ [made.columns[2]!.id]: 'B', c1: 'x' })
   })
+  it('marks the stages of a list that names a done one', () => {
+    const made = said({ columns: [{ do: 'add', as: 'status', type: 'tag', name: 'Status', settings: { options: ['todo', 'done', 'skipped'].map((id, color) => ({ id, name: id, color })) } }] })
+    expect((made.columns[2]!.settings as { options: { progress?: string }[] }).options.map((o) => o.progress)).toEqual(['todo', 'done', undefined])
+  })
 })
 
 describe('when a model cannot answer', () => {

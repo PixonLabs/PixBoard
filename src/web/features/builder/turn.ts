@@ -85,6 +85,15 @@ const settingsFor = (type: string, settings: unknown) => {
 
 type Named = { options?: { id: string; name: string; inside?: string; progress?: string }[]; follow?: boolean }
 
+const STAGES = ['todo', 'doing', 'stuck', 'done']
+
+/** Models name a done stage and forget to say it is one: then ticks and progress never move. */
+function staged(type: string, settings: unknown) {
+  const { options } = settings as Named
+  if (type !== 'tag' || !options || options.some((o) => o.progress) || !options.some((o) => o.id === 'done')) return settings
+  return { ...(settings as Named), options: options.map((o) => (STAGES.includes(o.id) ? { ...o, progress: o.id } : o)) }
+}
+
 /** An option that keeps its name keeps its id, so the items that have it do not lose it. `sent` learns the ids that were replaced. */
 function keepIds(before: unknown, after: unknown, sent: Map<string, string>) {
   const { options: old, follow } = before as Named
@@ -183,7 +192,7 @@ export function apply(draft: Draft, text: string, board: { name: string; groupId
   for (const c of changes) {
     if (c.do === 'add') {
       // `as` holds the new id by now.
-      columns.push({ id: c.as, type: c.type, name: c.name, settings: settingsFor(c.type, c.settings), position: positionAfter(columns) })
+      columns.push({ id: c.as, type: c.type, name: c.name, settings: staged(c.type, settingsFor(c.type, c.settings)), position: positionAfter(columns) })
       continue
     }
     const at = columns.findIndex((x) => x.id === c.column)
