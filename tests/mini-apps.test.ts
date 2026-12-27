@@ -108,6 +108,12 @@ describe('the two steps', () => {
   const made = () => ask(empty, [trip, '```tsx\n' + tsx('one') + '\n```', 'Here it is:\n' + tsx('two')])
   const pages = (app: AnyApp | null) => (app as ReactApp).screens.map((s) => s.code)
 
+  it('asks again for a page when a new app only got a table', async () => {
+    const out = await ask(empty, [said({ columns: [{ do: 'add', as: 'cost', type: 'money', name: 'Price' }] }), trip, tsx('one'), tsx('two')])
+    expect(out.asked[1]!.messages.at(-1)!.content).toContain('has no page yet')
+    expect(pages(out.draft.app)).toEqual([tsx('one'), tsx('two')])
+  })
+
   it('makes a new app: the table first, then each page', async () => {
     const out = await made()
     const [price, booking] = out.draft.columns

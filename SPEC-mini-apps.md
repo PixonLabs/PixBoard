@@ -104,6 +104,7 @@ The messages, the checks on them and the sign of life stay as in [Custom screens
 - `mini.html` loads one file of ours, `mini-kit.js` (React, the pieces, the helper). Its rules become `script-src <that file> 'unsafe-eval'`, without `'unsafe-inline'`. No other script can start, also not in a frame inside the frame, unless our file ran there first.
 - `mini-kit.js` removes WebRTC before anything else. The window's own policy stays on Linux and Windows.
 - **Freeze guard.** The compiler adds a check to every loop and function. Code that runs for 1.5 seconds without a pause is stopped, and the app keeps working.
+- The frame also has `allow-forms`, so a page hears its own submits. `form-action 'none'` keeps a form from being sent anywhere.
 - `index.html` gets the strict network rules on Android too, as a `<meta>` tag in the device build.
 - Two more messages from the page: `error` and `warn`. Both are text for the chat, cut to 500 characters.
 - The compiler (Sucrase, Acorn, Tailwind) is 0.65 MB and loads only when an app opens. `mini-kit.js` is 0.7 MB.
@@ -114,9 +115,11 @@ The messages, the checks on them and the sign of life stay as in [Custom screens
 |---|---|---|
 | A React page with our calendar and dialog, adding an item, a tap that changes one. Dragging was not tried | Page shows | Works |
 | 18 ways out: app page, storage, native, fetch, socket, image, style, pop-up, moving the window, WebRTC, inline script, inner frames, worker | All blocked | All blocked, nothing reached the test server |
-| Form, beacon, prefetch, preload, leaving, refreshing to another address | Not tried | Nothing reached the test server |
+| Beacon, prefetch, preload, leaving, refreshing to another address | Not tried | Nothing reached the test server |
 | Endless loop, endless promises, endless recursion | Not tried | Stopped within 2 seconds |
 | Wrong column name, code that does not compile | Not tried | Clear reason to send back |
+
+The committed tests also send a form, in Electron and in the phone build: nothing reached the test server.
 
 **Not known:** a real Android phone, Windows, and how well real models, mainly small free ones, write these pages: the test page was written by Claude. Whether a page can make the device look up an address name (DNS) could not be tested.
 

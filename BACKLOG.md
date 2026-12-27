@@ -26,4 +26,4 @@
   - [x] 3.7 The builder checks what its answers really changed, and people can rate an answer
   - [x] 3.8 The builder remembers your newest ratings in your other apps. Settings shows them and can forget them
   - [x] 3.9 Types inside types: a lesson in a course in a path, with status that follows
-  - [ ] 3.10 AI apps like monday: data in the table, then a page in React (SPEC-mini-apps.md, "Pages in React"). Being built. Replaces 3.5 and 3.6
+  - [ ] 3.10 AI apps like monday: data in the table, then a page in React (SPEC-mini-apps.md, "Pages in React"). Built; left: the phone check and real models. Replaces 3.5 and 3.6
