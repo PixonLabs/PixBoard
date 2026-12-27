@@ -78,6 +78,11 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
+### 0.18.0
+- Ask the builder for currencies and each price gets a currency picker, with totals, charts and numbers converted to one currency.
+- Ask for a currency converter and the app gets one: pick the shown currency, use live or your own exchange rates, and see when they were updated.
+- Exchange rates come from ExchangeRate-API once a day and are kept on the device, so converting also works offline.
+
 ### 0.17.0
 - Apps the AI makes are now built like on monday: it first fills the table from your message, then writes each page in React. This works on computer and phone.
 - Each page is run hidden before you see it, and mistakes go back to the AI, up to 3 tries. A page that freezes is stopped, and pages can't reach the internet or your files.
