@@ -27,3 +27,4 @@
   - [x] 3.8 The builder remembers your newest ratings in your other apps. Settings shows them and can forget them
   - [x] 3.9 Types inside types: a lesson in a course in a path, with status that follows
   - [x] 3.10 AI apps like monday: data in the table, then a page in React (SPEC-mini-apps.md, "Pages in React"). Replaces 3.5 and 3.6
+  - [ ] 3.11 Functions: the AI writes calculations, actions and rules that run apart from the page (SPEC-mini-apps.md, "Functions"). Designed, waiting for approval

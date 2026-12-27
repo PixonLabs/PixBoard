@@ -1,6 +1,6 @@
 # Mini apps
 
-Status: the parts and the builder below are released (0.7.0 to 0.15.0). [Pages in React](#pages-in-react) replaces how the AI makes an app. Approved on 2026-12-27, released in 0.17.0.
+Status: the parts and the builder below are released (0.7.0 to 0.15.0). [Pages in React](#pages-in-react) replaces how the AI makes an app. Approved on 2026-12-27, released in 0.17.0. [Functions](#functions) lets the AI write logic too: a design, not built.
 
 A **mini app** is a screen made for one job, on top of a board. You describe it in a chat, and it appears next to the chat while you talk. The board still holds the data, so the same items also show in the table, kanban and checklist.
 
@@ -146,6 +146,162 @@ Coding by Sonnet 5.6 at medium effort, design and review by Opus at high effort.
 | 3 | The two steps, the check, chat and Data tab | With a stand-in AI: a new app, a follow-up change, items only, a question, three bad answers in a row |
 | 4 | Old apps turned into pages | Every part type gives a page that shows the same |
 | 5 | Phone check, and real models with the owner's key | See above |
+
+## Functions
+
+Status: a design, not built. Waiting for the owner's approval.
+
+Asked for on 2026-12-27: "add an option for the ai to write code … don't make his job ui only" and "so it can write functions on the backend". Where this section and an older one differ, this one wins once it is built.
+
+**Why it is needed.** A page can already run code of its own, but:
+- The first step is told what a page can't do and has no word for logic, so it refuses. Seen with a real model: asked to convert currencies in a total, it answered that it cannot.
+- Ready pieces (`Stat`, `Chart`, the total of `Cards`) count only columns, never a value the code worked out.
+- What one page works out, the other pages don't have. Nothing runs when no page is open.
+- Nobody checks the result. A page that shows a wrong sum passes today's check.
+
+An app gets a third thing beside its table and its pages: one file of functions.
+
+### What it may write
+
+| Kind | Runs | Gives | Example |
+|---|---|---|---|
+| Value | For each item, after every change | One read-only value: number, money, text, date, yes or no | Hours × rate + parts |
+| Total | For the whole board, after every change | The same, once | What each person owes |
+| Action | When the person taps a button | A list of changes to items | Spread the open jobs over the week |
+| Rule | By itself, when an item is added or a named column changes | A list of changes to items | When a job is done, fill in the day |
+
+```ts
+import { convert, addDays } from 'pixboard/functions'
+
+export const price = (item) =>
+  item.hours === null ? null : { amount: item.hours * 40 + (item.parts?.amount ?? 0), currency: 'EUR' }
+
+export function planWeek({ items, today }) {
+  // … any code
+  return [{ item: items[0].id, set: { day: today } }]
+}
+```
+
+- **Any code is allowed inside a function**: loops, helpers, sorting, its own algorithms. Only what goes in and comes out is fixed.
+- A page reads a value like a column: `item.price`, `<Stat column="price" measure="sum" />`, `<Chart>`, `<Cards fields>`. It calls an action with `run('planWeek')`. Values can't be edited, and are not stored, so they never conflict in Drive.
+- An item reads the same as in a page, so there is one set of names to learn.
+- Values and totals get `today` handed in, and have no clock and no random. The same board always gives the same result. Actions and rules may use `random()`.
+
+### Where they run
+
+PixBoard has no server of ours yet. Its server part already runs inside the installed app, in a background thread on the person's device. An app's functions run beside it, on the device, in a thread of their own.
+
+| | Now, in the installed apps | Later, with the online version |
+|---|---|---|
+| Place | The person's computer or phone | Our server, or still the device |
+| Runs when | The board is open in PixBoard, in any view | Also when PixBoard is closed |
+| Adds | – | Schedules, messages from other services |
+
+The file does not know where it runs: items in, values or changes out. So the same file can move to the server without the AI writing it again. Until then the builder says plainly that nothing runs while PixBoard is closed.
+
+A rule runs once, on the device where the person made the change. Its result syncs like any change, and a change that came through sync starts no rule.
+
+### What they may reach
+
+| | |
+|---|---|
+| Read | The items and columns of its own board, without the trash |
+| Change | Only by the list it returns: `add`, `set`, `rename`, `trash`. Each value passes the column's own check. One wrong change drops the whole list |
+| At most | 200 changes in one run. 2 seconds. 30 KB of code, counted in the app's 100 KB |
+| Undo | One Undo for the whole run. More than one item to the trash asks first, as today |
+| Never | Keys, other boards, files, columns, deleting for good, the page's elements, the internet directly |
+
+A change made by a function starts no rule, so rules can't chase each other.
+
+**The internet.** A function never opens a connection. An app can name up to 3 addresses, and PixBoard reads them:
+
+```json
+{ "sources": [{ "as": "holidays", "about": "Public holidays in Portugal", "url": "https://…", "every": "day" }] }
+```
+
+- The person allows each address, once in the chat and again on Keep. A changed address asks again. An app from a file or from Drive asks on each device.
+- The address is fixed text in the app. No code can add to it, so no item can leave in it. The AI that writes it sees no items, except ones written in the chat, and the person sees the whole address.
+- Read only: `https`, no key, no cookies, no redirect, no address inside a home or office network, JSON or text up to 1 MB, at most once an hour. The service does see the person's internet address, as any website does.
+- The last answer is kept, so the app works without a connection. The function gets it as data, or `null`.
+- PixBoard reads the address before the functions are written. One that a model made up fails here. The AI then gets the shape of the answer and a short sample of it, marked as data.
+
+This changes two older rules, only for apps where the person agreed: "No network" (sandbox rule 4) and "Nothing by itself" (sandbox rule 6).
+
+### Safety
+
+A hidden frame of its own, `functions.html`, separate from the page's: `sandbox="allow-scripts"`, `default-src 'none'`, `worker-src blob:`. Inside it the functions run in a worker. PixBoard ends the worker after 2 seconds and starts a new one.
+
+**What was tried** (2026-12-27, a throwaway prototype)
+
+| Tried | Electron 45.8.2, Linux | Chromium 159, also with one process, like a phone |
+|---|---|---|
+| 15 ways out: fetch, socket, event stream, WebTransport, import, storage, a worker in the worker, the app's page, beacon | All blocked, nothing reached the test server | The same |
+| The same code without the network rules, to test the test | Not tried | 8 requests reached the test server |
+| Endless loop | Stopped after 2 to 3 s, the app kept working | Stopped after 2 s, the app kept working |
+| One slow text pattern, which the freeze guard of pages can't stop | Stopped after 3 s | Stopped after 2 s |
+
+So functions are safer than pages on a phone, where a slow pattern in a page can freeze the app. **Not known:** a real Android phone, Windows, and address lookups (DNS). They join the committed attack tests and the phone check. A worker needs no page, so an old WebView that puts its bridge in every frame keeps functions off, as it does pages.
+
+### How mistakes get caught
+
+The builder gets one step more, only when functions change: **Data → Functions → Page**.
+
+1. The first step names each function in plain words and gives **two to four examples**, an input and the right result, before any code exists. It may not say "cannot" for something that can be worked out from the table.
+2. The second step writes the whole file of functions, in one request under 6,000 tokens. Its prompt has the same board types as a page's.
+3. PixBoard runs it, without AI, on made-up items:
+   - It compiles, and names only columns and helpers that exist.
+   - Every example gives its result.
+   - Every kind of value holds up: empty cells, zero, no items, 1,000 items in time.
+   - The result is of the promised type, never `NaN`. The same input twice gives the same result.
+   - Each change an action returns passes the column's check, and touches only the columns it named.
+4. A mistake goes back with its reason, up to 3 tries, the next try to another model where there is one.
+5. **When only an example disagrees,** either the code or the example is wrong, and small models get sums wrong. Then PixBoard shows both results and the person picks. The page is not held up by it, but Keep is.
+6. The page is then written, with the functions in place, and checked as today.
+
+| Later, in use | What happens |
+|---|---|
+| A value fails for one item | "–" in its place, the reason above the page, **Fix it** |
+| An action or rule fails | Nothing changes, the reason shows, **Fix it**. After 3 failures in a row a rule is switched off, and PixBoard says so |
+| A used column was removed | The values that use it are empty, and PixBoard names the column |
+
+**Not caught:** a function that does what its examples say, when the examples miss a case. That is why the person sees them in plain words, not as code.
+
+**Free small models.** Shorter jobs suit them: a function is a few lines, the examples tell the next try exactly what is wrong, and a change to a sum no longer rewrites the page. How well they do it is not known: no real model was tried.
+
+### On the screen
+
+- The chat shows a third step, **Functions**, only when an app has them.
+- A third tab, **Functions**: each one in plain words, when it runs, which columns it changes, its examples, and its code for who wants it.
+- **Keep** lists what the app may do by itself and which addresses it reads, each with its own tick. Without the tick the app still works, without that part.
+- Mockups: `ai-functions-desktop.png` and `ai-functions-phone.png` in the project's design files.
+
+### Beside the currency converter
+
+A converter is being built into PixBoard itself: it reads the rates, converts, and has a ready picker. Functions don't replace it.
+
+- **Ready first, own code for the rest**, as with pieces and pages. Rates are a fixed job that every app needs right, so PixBoard does it. The AI uses `convert(amount, 'EUR')` in a function when a sum also needs something else, such as splitting the cost between people.
+- The rates reach a function as data, as an address does. They need no permission, because PixBoard reads them, not the app.
+- When a ready helper is missing, the AI writes its own instead of refusing. What many apps write again becomes a helper later.
+
+### Format 3
+
+`{ "format": 3, …, "functions": { "code": "…", "list": [{ "name", "title", "kind", "about", "gives", "changes", "on", "examples" }] }, "sources": [] }`
+
+Only an app with functions gets format 3. A PixBoard before it shows "Update PixBoard to open this". What the person agreed to is kept on the device, not in the app, so a changed file can't agree for them.
+
+### Build order
+
+Coding by Sonnet 5.6 at medium effort, design and review by Opus at high effort. Nothing here waits for the online version.
+
+| Step | What | Done when |
+|---|---|---|
+| 1 | The locked place, values and totals, ready pieces that count them | The attacks and loops above are committed tests in Electron and the phone build. A hand-written file feeds `Stat`, `Chart` and `Cards` |
+| 2 | Actions, with one Undo | A run of 50 changes is saved at once and undone at once. A wrong change drops all |
+| 3 | The builder's step, examples, the Functions tab, the question when examples disagree | With a stand-in AI: a new app, a changed sum that leaves the page alone, three bad files in a row, a wrong example |
+| 4 | Rules, and their tick on Keep | A rule works from the table view, starts no other rule, and runs once with two devices |
+| 5 | Addresses | A redirect, a home address and a changed address are refused. Works offline |
+| 6 | Phone check, and real models with the owner's key | At least five different kinds of app, none of them made to fit |
+
 
 ## User flow
 
