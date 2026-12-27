@@ -57,10 +57,12 @@ export interface Asking {
   now?(): number
   /** How long to wait before asking a service that is down once more. */
   pause?: number
+  /** How long one model may take before the next one is asked too. */
+  patience?: number
 }
 
 /** Asks the model in use, and with swap on the next one when it cannot answer. */
-export async function ask(ai: AiNative, system: string, messages: Message[], swap: boolean, { json, quick, images, step, avoid = [], answered, now = Date.now, pause = 3000 }: Asking = {}): Promise<string> {
+export async function ask(ai: AiNative, system: string, messages: Message[], swap: boolean, { json, quick, images, step, avoid = [], answered, now = Date.now, pause = 3000, patience = 45_000 }: Asking = {}): Promise<string> {
   const saved = await ai.list()
   if (!saved.length) throw new AiError('Add an AI model first.')
   const on = saved.filter((m) => m.enabled !== false)
@@ -80,6 +82,14 @@ export async function ask(ai: AiNative, system: string, messages: Message[], swa
   // Every model that could not answer, so the person sees more than the last one.
   const failed: string[] = []
   let offline = 0
+  // Models that take long. The next one is asked meanwhile, and the first answer wins.
+  const slow: Promise<{ id: string; answer: string }>[] = []
+  const won = ({ id, answer }: { id: string; answer: string }) => {
+    resting.delete(id)
+    limited.delete(id)
+    answered?.(id)
+    return answer
+  }
   // A rate-limited model goes back into the queue, behind every model not tried yet.
   for (let i = 0; i < queue.length; i++) {
     const model = queue[i]!
@@ -102,19 +112,38 @@ export async function ask(ai: AiNative, system: string, messages: Message[], swa
           const { path, body } = toRequest(model, system + note, history, extras)
           return ai.post(model.id, path, body)
         }
-        let res = await post()
-        if (extras && res.status === 400) {
+        const settled = async () => {
+          const res = await post()
+          if (!extras || res.status !== 400) return res
           step?.(`${model.name} refused the settings. Asking without them`)
           extras = false
-          res = await post()
+          return post()
         }
+        const asked = settled()
+        let timer: ReturnType<typeof setTimeout> | undefined
+        const first = await Promise.race([
+          asked,
+          // One that fails after all is out of the race.
+          ...slow.map((s) => s.catch(() => new Promise<never>(() => {}))),
+          ...(last() ? [] : [new Promise<'slow'>((done) => (timer = setTimeout(done, patience, 'slow')))]),
+        ]).finally(() => clearTimeout(timer))
+        if (first === 'slow') {
+          slow.push(asked.then((res) => ({ id: model.id, answer: fromResponse(model.provider, res.text) })))
+          // Handled when it is waited for.
+          slow.at(-1)!.catch(() => {})
+          resting.set(model.id, now() + REST)
+          failed.push(`${model.name} took too long.`)
+          step?.(`${model.name} is taking long. Asking another model too`)
+          break
+        }
+        if ('answer' in first) {
+          asked.catch(() => {})
+          return won(first)
+        }
+        const res = first
         if (res.status >= 200 && res.status < 300) {
           try {
-            const answer = fromResponse(model.provider, res.text)
-            resting.delete(model.id)
-            limited.delete(model.id)
-            answered?.(model.id)
-            return answer
+            return won({ id: model.id, answer: fromResponse(model.provider, res.text) })
           } catch (error) {
             if (!(error instanceof CutOff)) throw error
             // A little of it is enough to go on, and free services count every token.
@@ -163,6 +192,11 @@ export async function ask(ai: AiNative, system: string, messages: Message[], swa
       // Linux and Windows wrap the reason in their own words.
       fail(`${model.name} did not answer: ${why.replace(/^Error invoking remote method '[^']*': /, '')}`)
     }
+  }
+  if (slow.length) {
+    step?.('Waiting for the slow one after all')
+    const late = await Promise.any(slow).catch(() => undefined)
+    if (late) return won(late)
   }
   throw new AiError(offline === failed.length ? 'Could not reach the AI service. Check your internet connection and try again.' : failed.join(' '))
 }

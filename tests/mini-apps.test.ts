@@ -614,6 +614,22 @@ describe('when a model cannot answer', () => {
   it('tries a busy one again and asks for less after a cut answer', async () => {
     expect(await ask(fake([down, ok('{"a"', 'length'), ok('yes')]), 's', [], true, { pause: 0 })).toBe('yes')
   })
+  it('asks the next model beside a slow one, and takes the first answer', async () => {
+    const race = async (one: number, two: { after: number; reply: { status: number; text: string } }) => {
+      const ai = fake([])
+      const wait = (ms: number, reply: object) => new Promise((done) => setTimeout(done, ms, reply))
+      ai.post = ((id: string) => (id.endsWith('one') ? wait(one, ok('one')) : wait(two.after, two.reply))) as AiNative['post']
+      const by: string[] = []
+      const answer = await ask(ai, 's', [], true, { patience: 20, pause: 0, answered: (id) => by.push(id.slice(-3)) })
+      expect(by).toEqual([answer])
+      return answer
+    }
+    expect(await race(5, { after: 0, reply: ok('two') })).toBe('one')
+    expect(await race(300, { after: 5, reply: ok('two') })).toBe('two')
+    expect(await race(60, { after: 400, reply: ok('two') })).toBe('one')
+    // The other one can't answer: the slow one is still waited for.
+    expect(await race(80, { after: 5, reply: { status: 401, text: '' } })).toBe('one')
+  })
   it('hands a cut-off answer to the next model', async () => {
     const bodies: string[] = []
     const replies = [ok('{"say":"half', 'length'), ok('yes')]
