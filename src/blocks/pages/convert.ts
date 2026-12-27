@@ -30,7 +30,6 @@ const list = (names: string[], last = 'and') => (names.length > 1 ? `${names.sli
 const ADD_BUTTON = `function AddButton({ label, values }: { label: string; values?: Record<string, unknown> }) {
   const { add } = useBoard()
   const [name, setName] = useState<string>()
-  // Not a form: the page's frame does not allow them.
   const save = () => {
     add(name?.trim() || 'New item', values)
     setName(undefined)

@@ -104,7 +104,7 @@ export function useLocked<M extends { do: string }>(options: Options<M>) {
     ) : (
       <>
         {/* Never allow-same-origin: that would hand the code the whole app. */}
-        <iframe key={round} ref={frame} src={options.src} sandbox="allow-scripts" title={title} {...props} />
+        <iframe key={round} ref={frame} src={options.src} sandbox="allow-scripts allow-forms" title={title} {...props} />
         {ask && (
           <Panel label="Move to the trash" onClose={() => setAsk(undefined)} head={<h2 className="text-xl font-semibold">Move to the trash</h2>}>
             <p>Move {ask.count} items to the trash?</p>

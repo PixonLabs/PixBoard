@@ -14,6 +14,9 @@ const reason = (error: unknown) => (error instanceof Error ? error.message : Str
 window.addEventListener('error', (e) => e.error && report(reason(e.error)))
 window.addEventListener('unhandledrejection', (e) => report(reason(e.reason)))
 
+// Nothing takes a form here: sending one would only replace the page with a browser error. After the page's own handler, which React's form actions need.
+window.addEventListener('submit', (e) => e.preventDefault())
+
 class Catch extends React.Component<{ children: React.ReactNode }, { error?: unknown }> {
   state: { error?: unknown } = {}
   static getDerivedStateFromError = (error: unknown) => ({ error })

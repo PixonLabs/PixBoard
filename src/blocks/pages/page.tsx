@@ -87,7 +87,7 @@ function Compiled(props: PageProps) {
   return <Frame page={made} {...props} />
 }
 
-function Frame({ page, label, appKey, keys, data, actions, onOpen, onScreen, onProblem }: PageProps & { page: { js: string; css: string } }) {
+function Frame({ code, page, label, appKey, keys, data, actions, onOpen, onScreen, onProblem }: PageProps & { page: { js: string; css: string } }) {
   const flag = `opening:${appKey}`
   const [problem, setProblem] = useState('')
   const [trash, setTrash] = useState(false)
@@ -139,12 +139,12 @@ function Frame({ page, label, appKey, keys, data, actions, onOpen, onScreen, onP
     return () => watch.disconnect()
   }, [ready])
 
-  const missing = Object.entries(keys).flatMap(([key, id]) => (data.columns.some((c) => c.id === id) ? [] : [key]))
+  const missing = Object.keys(keys).filter((key) => !data.columns.some((c) => c.id === keys[key]) && new RegExp(`\\b${key}\\b`).test(code))
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
       {missing.map((key) => (
         <p key={key} className="glass flex-none px-4 py-2">
-          The column {key} this app uses was removed.
+          The column “{key}” this app uses was removed.
         </p>
       ))}
       {!ready && !answered && !problem && <p className="text-soft">Opening…</p>}

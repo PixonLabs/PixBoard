@@ -44,7 +44,7 @@ function run(page: { js: string; css: string }, columns: Column[], items: Item[]
   return new Promise<void>((done) => {
     // In view and see-through: a frame off the screen is slowed down.
     const frame = document.createElement('iframe')
-    frame.setAttribute('sandbox', 'allow-scripts')
+    frame.setAttribute('sandbox', 'allow-scripts allow-forms')
     frame.setAttribute('aria-hidden', 'true')
     frame.inert = true
     frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;opacity:0;pointer-events:none;z-index:-1'

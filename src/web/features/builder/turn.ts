@@ -387,6 +387,8 @@ export async function turn(ai: AiNative, draft: Draft, board: Board, chat: Messa
     try {
       on.step?.('Reading the answer')
       read = apply(draft, text, board)
+      // A table alone is no app yet. The last try keeps what there is.
+      if (read.sent && !read.draft.app && attempt < TRIES) throw new Error('"screens" is empty, but the app has no page yet: describe at least one')
       break
     } catch (error) {
       console.error(error)

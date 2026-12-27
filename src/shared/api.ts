@@ -24,7 +24,7 @@ export const purgeItems = z.object({ ids: z.array(id).min(1).max(LIMITS.itemsPer
 
 export const setValue = z.object({ value: z.unknown() })
 
-/** Keeping a mini app: the app, what the board gets, and for a new board the items tried out in the preview. */
+/** Keeping a mini app: the app, what the board gets, and the items the person wrote or added. */
 export const keepApp = z.object({
   boardId: id,
   /** Present when the board does not exist yet. */
@@ -32,7 +32,7 @@ export const keepApp = z.object({
   app: z.object({ id, name: name.max(80), definition: z.unknown() }),
   columns: z.array(z.object({ id, type: z.string().max(40), name, settings: z.unknown(), position })).max(LIMITS.columnsPerBoard),
   removed: z.array(id).max(LIMITS.columnsPerBoard),
-  items: z.array(z.object({ id, name, position, values: z.record(z.string(), z.unknown()) })).max(200),
+  items: z.array(z.object({ id, name, position, values: z.record(z.string(), z.unknown()) })).max(1000),
 })
 export const updateApp = z.object({ name: name.max(80), removed }).partial()
 

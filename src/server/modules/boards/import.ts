@@ -9,12 +9,13 @@ import { badRequest } from '../../platform/http'
 type Ids = Map<string, string>
 const fresh = (list: { id?: string }[]): Ids => new Map(list.flatMap((x) => (x.id ? [[x.id, crypto.randomUUID()] as const] : [])))
 
-/** An app names columns in these places. A custom screen's code may name them too. */
+/** An app names columns in these places. An HTML screen's code may name them too. */
 function renamed(app: AnyApp, ids: Ids): AnyApp {
   const to = (id: string) => ids.get(id) ?? id
+  // Pages know columns by their keys only.
+  if (app.format === 2) return { ...app, keys: Object.fromEntries(Object.entries(app.keys).map(([k, id]) => [k, to(id)])) }
   // Short ids are ordinary words, which the code may use for something else.
   const inCode = (code: string) => [...ids].reduce((c, [from, into]) => (from.length >= 8 ? c.replaceAll(from, into) : c), code)
-  if (app.format === 2) return { ...app, keys: Object.fromEntries(Object.entries(app.keys).map(([k, id]) => [k, to(id)])), screens: app.screens.map((s) => (s.code ? { ...s, code: inCode(s.code) } : s)) }
   const keys = (set: Record<string, unknown>) => Object.fromEntries(Object.entries(set).map(([k, v]) => [to(k), v]))
   const part = (p: Part): Part => {
     const out: any = { ...p }

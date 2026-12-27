@@ -20,7 +20,8 @@ const APP_CSP = [...CSP, "frame-ancestors 'none'"].join('; ')
 // The empty page a custom screen runs in. It gets no network at all, and is locked even when opened on its own.
 const FRAME_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts"
 // The page an app's React screens run in: only our kit starts, and no network. public/page.html says the same.
-const PAGE_CSP = "default-src 'none'; script-src app://pixboard/mini-kit.js 'sha256-UCnKiPhGJjEavuWQA2+XOEhJSaNyK2Chr+0pZsqWgHk=' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts"
+// Forms are allowed so a page hears its own submits. form-action keeps them from being sent anywhere.
+const PAGE_CSP = "default-src 'none'; script-src app://pixboard/mini-kit.js 'sha256-UCnKiPhGJjEavuWQA2+XOEhJSaNyK2Chr+0pZsqWgHk=' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts allow-forms"
 
 let win: BrowserWindow | undefined
 

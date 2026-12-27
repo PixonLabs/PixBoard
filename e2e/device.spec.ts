@@ -303,10 +303,14 @@ test('an app made of pages shows the board, adds and changes items, and remember
   await expect(frame.getByRole('listitem').first()).toHaveText(/Flight €240 Booked/)
   await frame.getByRole('button', { name: 'Add plan' }).click()
   await expect(frame.getByRole('listitem')).toHaveText([/Flight/, /Dinner/, /Fado night €40 Idea/])
+  await frame.getByRole('button', { name: 'Submit plan' }).click()
+  await frame.getByLabel('Add an item').fill('Tram')
+  await frame.getByLabel('Add an item').press('Enter')
+  await expect(frame.getByRole('listitem')).toHaveText([/Flight/, /Dinner/, /Fado night/, /Surf lesson/, /Tram/])
   // The database writes on the device after the screen has changed.
-  await page.waitForTimeout(500)
+  await page.waitForTimeout(2000)
   await page.reload()
-  await expect(frame.getByRole('listitem')).toHaveCount(3)
+  await expect(frame.getByRole('listitem')).toHaveCount(5)
   await expect(frame.locator('#taps')).toHaveText('Taps: 1')
 
   // As after an opening that froze the app: it asks before doing that again.
@@ -317,7 +321,7 @@ test('an app made of pages shows the board, adds and changes items, and remember
   await page.goto(app)
   await expect(page.getByText('This app did not open properly last time.')).toBeVisible()
   await page.getByRole('button', { name: 'Open anyway' }).click()
-  await expect(frame.getByRole('listitem')).toHaveCount(3)
+  await expect(frame.getByRole('listitem')).toHaveCount(5)
 })
 
 test('a page reaches nothing outside its frame', async ({ page }) => {
