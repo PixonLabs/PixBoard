@@ -175,6 +175,10 @@ function offerGoogle() {
     win?.focus()
     return text
   })
+  ipcMain.handle('google:saveFile', async (_, name: string, text: string) => {
+    await google.saveFile(name, text)
+    win?.focus()
+  })
 }
 
 // Two copies would fight over the same boards.

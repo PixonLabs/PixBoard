@@ -102,3 +102,10 @@ it('reads the one file the person picks in Drive, and keeps no key from it', asy
   expect(t.key()).toBeNull()
   expect(await setup().google.pickFile()).toBeNull()
 })
+
+it('puts an exported file in Drive with the same narrow scope', async () => {
+  const t = setup()
+  await t.google.saveFile('Shop.pixboard.json', '{"pixboard":1}')
+  expect(t.opened().searchParams.get('scope')).toBe('https://www.googleapis.com/auth/drive.file')
+  expect(t.key()).toBeNull()
+})

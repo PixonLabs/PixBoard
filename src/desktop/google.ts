@@ -24,7 +24,7 @@ interface Tokens {
   error?: string
 }
 
-export function desktopGoogle({ clientId, clientSecret, openBrowser, fetch, store }: Settings): Google & { pickFile(): Promise<string | null> } {
+export function desktopGoogle({ clientId, clientSecret, openBrowser, fetch, store }: Settings): Google & { pickFile(): Promise<string | null>; saveFile(name: string, text: string): Promise<void> } {
   let cached: { token: string; until: number } | undefined
   let refreshing: Promise<string | null> | undefined
   let cancel: (() => void) | undefined
@@ -144,9 +144,25 @@ export function desktopGoogle({ clientId, clientSecret, openBrowser, fetch, stor
       return res.text()
     })
 
+  /** A new file in the person's Drive. The same narrow scope as picking: PixBoard reaches only files it made or was given. */
+  const saveFile = (name: string, text: string) =>
+    consent({ scope: PICK_SCOPE, prompt: 'consent select_account' }, 'Saving to your Drive. You can close this tab and go back to PixBoard.', async (_, grant) => {
+      const { ok, status, tokens } = await ask(grant)
+      if (!ok) throw new Error(`Google answered ${status} ${tokens.error ?? ''}`)
+      const edge = randomBytes(16).toString('hex')
+      const part = (body: string) => `--${edge}\r\ncontent-type: application/json; charset=utf-8\r\n\r\n${body}\r\n`
+      const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${tokens.access_token}`, 'content-type': `multipart/related; boundary=${edge}` },
+        body: `${part(JSON.stringify({ name, mimeType: 'application/json' }))}${part(text)}--${edge}--`,
+      })
+      if (!res.ok) throw new Error(`Google Drive answered ${res.status}`)
+    })
+
   return {
     signIn,
     pickFile,
+    saveFile,
     async token(_email, refused) {
       if (refused && cached?.token === refused) cached = undefined
       if (cached && Date.now() < cached.until) return cached.token

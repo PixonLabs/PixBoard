@@ -23,6 +23,8 @@ const bridge = (globalThis as { pixboardDesktop?: DesktopBridge }).pixboardDeskt
 
 /** Only Linux and Windows: Android's own file picker shows Drive. */
 export const pickDriveFile = bridge?.pickDriveFile
+/** Linux and Windows too: Android's own "save as" screen offers Drive. */
+export const saveDriveFile = bridge?.saveDriveFile
 
 /** Undefined on the website, and in a desktop app built without a client id. */
 export const google: Google | undefined = Capacitor.getPlatform() === 'android' ? androidGoogle() : bridge?.google

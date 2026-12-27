@@ -4,6 +4,7 @@ import type { BoardData, BoardSummary } from '../../shared/types'
 import { writeBoardFile } from '../../shared/board-file'
 import { api } from '../api'
 import { onAndroid, saveText } from '../platform/export-file'
+import { saveDriveFile } from '../platform/google'
 import type { MenuAction } from '../ui/menu'
 import { useToast } from '../ui/overlays'
 
@@ -42,22 +43,30 @@ export function useBoardMenu() {
     })
   }
 
-  const exportBoard = async ({ id, name }: { id: string; name: string }) => {
+  const exportBoard = async ({ id, name }: { id: string; name: string }, toDrive = false) => {
     try {
       const data = await api.board(id)
       // Characters that no file name may hold.
       const file = `${name.replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').trim() || 'board'}.pixboard.json`
+      if (toDrive) {
+        toast({ text: 'Allow access in your browser to save to Google Drive.' })
+        await saveDriveFile!(file, writeBoardFile(data))
+        return toast({ text: `${name} saved to Google Drive` })
+      }
       if (!(await saveText(file, writeBoardFile(data), 'application/json'))) return
       // Linux and Windows don't say whether the person saved or cancelled.
       if (onAndroid) toast({ text: `${name} saved` })
     } catch (failed) {
-      toast({ text: `The board was not exported. ${(failed as Error).message}` })
+      // Electron puts its own words before an error from the other side.
+      const why = (failed as Error).message.replace(/^Error invoking remote method '[^']*': (Error: )?/, '')
+      toast({ text: `The board was not exported. ${why}` })
     }
   }
 
   const menu = (board: { id: string; name: string }): MenuAction[] => [
     { label: 'Rename', rename: { value: board.name, save: (name) => void rename(board.id, name) } },
     { label: 'Export board', run: () => void exportBoard(board) },
+    ...(saveDriveFile ? [{ label: 'Export to Google Drive', run: () => void exportBoard(board, true) }] : []),
     { label: 'Delete board', sure: 'Press again to delete', run: () => void remove(board) },
   ]
   return { menu, remove }

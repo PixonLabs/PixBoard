@@ -49,7 +49,7 @@ After changing `src/server/platform/schema.ts`, run `pnpm db:generate --name wha
 The installed apps need their own Google clients before anyone can sign in. Set them up once:
 
 1. Create a project in the [Google Cloud console](https://console.cloud.google.com).
-2. Enable the Google Drive API and the Google Picker API (the second one is for importing a model list from Drive on Linux and Windows).
+2. Enable the Google Drive API and the Google Picker API (the second one is for importing a model list or a board from Drive on Linux and Windows).
 3. Set up the consent screen: External, with the scopes `https://www.googleapis.com/auth/drive.appdata` and `https://www.googleapis.com/auth/drive.file`. On "Branding", give the home page `https://pixonlabs.github.io/PixBoard/`, the privacy policy `https://pixonlabs.github.io/PixBoard/privacy.html` and the authorized domain `pixonlabs.github.io`. Those two pages are in `docs/`, served by GitHub Pages (repository Settings, Pages: branch `main`, folder `/docs`). Then press **Publish app**. While it is in "Testing", sign-ins end after 7 days and only listed people can use it.
 4. Create an OAuth client of type "Desktop app", for Linux and Windows. Save its id and secret as the Actions secrets `GOOGLE_DESKTOP_CLIENT_ID` and `GOOGLE_DESKTOP_CLIENT_SECRET`. A release without them can't sign in on these two.
 5. Create an OAuth client of type "Android" with the package `com.pixonlabs.pixboard` and the SHA-1 `C1:6C:FB:5D:FB:0B:54:2B:2F:E9:F6:B5:5C:86:8B:B9:3C:74:0D:4D`, the public fingerprint of the release key. Nothing goes into the code.
@@ -79,7 +79,7 @@ The first release makes the Android signing key and keeps it in a draft release,
 ## Changelog
 
 ### Unreleased
-- Export a board to a file from its menu, and import it from the New board screen.
+- Export a board to a file or to Google Drive from its menu, and import it from either on the New board screen.
 
 ### 0.14.2
 - When an AI model is at its limit or busy, the builder asks another one at once instead of waiting.
