@@ -1,6 +1,6 @@
 # Mini apps
 
-Status: the parts and the builder below are released (0.7.0 to 0.15.0). [Pages in React](#pages-in-react) replaces how the AI makes an app. Approved on 2026-12-27, released in 0.17.0. [Functions](#functions) lets the AI write logic too: a design, not built.
+Status: the parts and the builder below are released (0.7.0 to 0.15.0). [Pages in React](#pages-in-react) replaces how the AI makes an app. Approved on 2026-12-27, released in 0.17.0. [Functions](#functions) lets the AI write logic too: approved, being built.
 
 A **mini app** is a screen made for one job, on top of a board. You describe it in a chat, and it appears next to the chat while you talk. The board still holds the data, so the same items also show in the table, kanban and checklist.
 
@@ -149,7 +149,7 @@ Coding by Sonnet 5.6 at medium effort, design and review by Opus at high effort.
 
 ## Functions
 
-Status: a design, not built. Waiting for the owner's approval.
+Status: approved on 2026-12-27, with internet by permission. Being built.
 
 Asked for on 2026-12-27: "add an option for the ai to write code … don't make his job ui only" and "so it can write functions on the backend". Where this section and an older one differ, this one wins once it is built.
 
