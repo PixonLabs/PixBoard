@@ -78,7 +78,7 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
-### Unreleased
+### 0.19.0
 - The AI can write an app's logic too: values and totals it works out, buttons that change items, and rules that act by themselves after your change. Before, it said it couldn't.
 - A new Functions tab shows each one in plain words with its examples and code. When the AI's example and its code disagree, you pick which is right.
 - An app can read a few internet addresses, only reading, and only after you allow each one. Your items are never sent there.
