@@ -13,16 +13,22 @@ function camel(name: string): string {
   return joined.replace(/^\d+/, '').replace(/^./, (c) => c.toLowerCase()).slice(0, 36)
 }
 
+/** The wished name when a page's code can use it and it is free, else one made from the column's own. `at` numbers a name with no letters we can use. */
+export function keyFor(wished: string, name: string, at: number, keys: Record<string, string>): string {
+  const free = (k: string) => !TAKEN.has(k) && !Object.hasOwn(keys, k)
+  if (/^[a-z][A-Za-z0-9]{0,39}$/.test(wished) && free(wished)) return wished
+  const base = camel(name) || `column${at + 1}`
+  let key = base
+  for (let n = 2; !free(key); n++) key = `${base}${n}`
+  return key
+}
+
 /** Keeps every key there is, and gives each column without one a new one. */
 export function keysFor(columns: Column[], keys: Record<string, string> = {}): Record<string, string> {
   const made = { ...keys }
   const named = new Set(Object.values(keys))
   columns.forEach((column, i) => {
-    if (named.has(column.id)) return
-    const base = camel(column.name) || `column${i + 1}`
-    let key = base
-    for (let n = 2; TAKEN.has(key) || Object.hasOwn(made, key); n++) key = `${base}${n}`
-    made[key] = column.id
+    if (!named.has(column.id)) made[keyFor('', column.name, i, made)] = column.id
   })
   return made
 }

@@ -44,6 +44,8 @@ const SHORTER = '\nYour last answer was cut off because it was too long. Answer 
 export interface Asking {
   /** The answer must be one JSON object. */
   json?: boolean
+  /** Little thinking, for an answer that is not JSON. */
+  quick?: boolean
   /** The request sends images, so only models that read them may answer. */
   images?: boolean
   /** Told what is happening, in words for the person. */
@@ -58,7 +60,7 @@ export interface Asking {
 }
 
 /** Asks the model in use, and with swap on the next one when it cannot answer. */
-export async function ask(ai: AiNative, system: string, messages: Message[], swap: boolean, { json, images, step, avoid = [], answered, now = Date.now, pause = 3000 }: Asking = {}): Promise<string> {
+export async function ask(ai: AiNative, system: string, messages: Message[], swap: boolean, { json, quick, images, step, avoid = [], answered, now = Date.now, pause = 3000 }: Asking = {}): Promise<string> {
   const saved = await ai.list()
   if (!saved.length) throw new AiError('Add an AI model first.')
   const on = saved.filter((m) => m.enabled !== false)
@@ -94,7 +96,7 @@ export async function ask(ai: AiNative, system: string, messages: Message[], swa
         await new Promise((done) => setTimeout(done, wait + Math.min(wait, 1000)))
       }
       step?.(`Asking ${model.name} (${model.model})`)
-      let extras = json
+      let extras: boolean | 'quick' = json ? true : quick ? 'quick' : false
       for (let attempt = 1; ; attempt++) {
         const post = () => {
           const { path, body } = toRequest(model, system + note, history, extras)

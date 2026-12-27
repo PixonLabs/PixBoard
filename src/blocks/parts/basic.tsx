@@ -12,7 +12,7 @@ import type { PartProps, Screen } from './contract'
 import { measure } from './data'
 import { Missing } from './missing'
 
-export function Table({ spec, data, items, actions, onOpen }: PartProps<'table'>) {
+export function Table({ spec, data, items, actions, onOpen }: Pick<PartProps<'table'>, 'spec' | 'data' | 'items' | 'actions' | 'onOpen'>) {
   const menu = useMenu()
   const columns = spec.columns.flatMap((id) => data.columns.find((c) => c.id === id) ?? [])
   return (

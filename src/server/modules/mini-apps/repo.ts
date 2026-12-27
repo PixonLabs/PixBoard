@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNull } from 'drizzle-orm'
-import type { KeepApp } from '../../../shared/api'
+import { LIMITS, type KeepApp } from '../../../shared/api'
+import { positionAfter } from '../../../shared/position'
 import type { Column } from '../../../shared/types'
 import type { Db } from '../../platform/db'
 import { boards, columns, groups, items, miniApps } from '../../platform/schema'
@@ -18,8 +19,8 @@ export const miniAppsRepo = (db: Db) => ({
       .where(and(eq(columns.boardId, boardId), isNull(columns.removedAt)))
   },
 
-  /** All of it or nothing. False when an id belongs to another board. */
-  async keep(k: Kept): Promise<boolean> {
+  /** All of it or nothing. 'taken' when an id belongs to another board, 'full' when the items do not fit. */
+  async keep(k: Kept): Promise<'taken' | 'full' | undefined> {
     const { boardId } = k
     try {
       await db.transaction(async (tx) => {
@@ -34,24 +35,33 @@ export const miniAppsRepo = (db: Db) => ({
             .values({ ...c, boardId })
             .onConflictDoUpdate({ target: columns.id, set: { name: c.name, settings: c.settings, removedAt: null }, setWhere: eq(columns.boardId, boardId) })
             .returning({ id: columns.id })
-          if (!done.length) throw new Taken()
+          if (!done.length) throw new Refused('taken')
         }
         if (k.removed.length) await tx.update(columns).set({ removedAt: new Date() }).where(and(eq(columns.boardId, boardId), inArray(columns.id, k.removed)))
         if (k.items.length) {
-          const [group] = await tx.select({ id: groups.id }).from(groups).where(and(eq(groups.boardId, boardId), isNull(groups.removedAt))).limit(1)
-          await tx.insert(items).values(k.items.map((i) => ({ ...i, boardId, groupId: group!.id }))).onConflictDoNothing()
+          const [group] = await tx.select({ id: groups.id }).from(groups).where(and(eq(groups.boardId, boardId), isNull(groups.removedAt))).orderBy(groups.position).limit(1)
+          const had = await tx.select({ id: items.id, position: items.position, removedAt: items.removedAt }).from(items).where(eq(items.boardId, boardId))
+          // Sent twice, they are there already.
+          const known = new Set(had.map((i) => i.id))
+          const fresh = k.items.filter((i) => !known.has(i.id))
+          if (had.filter((i) => !i.removedAt).length + fresh.length > LIMITS.itemsPerBoard) throw new Refused('full')
+          if (fresh.length) {
+            // After the board's own items, in the order they came.
+            let position = had.reduce((last, i) => (i.position > last ? i.position : last), '')
+            const placed = fresh.map((i) => ({ ...i, boardId, groupId: group!.id, position: (position = positionAfter(position ? [{ position }] : [])) }))
+            await tx.insert(items).values(placed).onConflictDoNothing()
+          }
         }
         const saved = await tx
           .insert(miniApps)
           .values({ id: k.app.id, boardId, name: k.app.name, definition: k.app.definition })
           .onConflictDoUpdate({ target: miniApps.id, set: { name: k.app.name, definition: k.app.definition, removedAt: null }, setWhere: eq(miniApps.boardId, boardId) })
           .returning({ id: miniApps.id })
-        if (!saved.length) throw new Taken()
+        if (!saved.length) throw new Refused('taken')
         await tx.update(boards).set({ view }).where(eq(boards.id, boardId))
       })
-      return true
     } catch (error) {
-      if (error instanceof Taken) return false
+      if (error instanceof Refused) return error.why
       throw error
     }
   },
@@ -65,4 +75,8 @@ export const miniAppsRepo = (db: Db) => ({
   },
 })
 
-class Taken extends Error {}
+class Refused extends Error {
+  constructor(readonly why: 'taken' | 'full') {
+    super(why)
+  }
+}

@@ -1,15 +1,15 @@
 // What the chat actions do to a draft.
 import type { Message } from '../../../shared/ai'
 import type { Rated } from '../../app/ratings'
-import type { Said, Saved, Step } from './use-draft'
+import { fromAnswer, type Said, type Saved, type Step } from './use-draft'
 
 /** The draft as it was before message `at`: it and everything after it go, with their changes. */
-export function rewind(s: Saved, at: number, onBoard: boolean): Saved {
+export function rewind(s: Saved, at: number): Saved {
   const before = s.chat.slice(at).find((m) => m.before)?.before
   const chat = s.chat.slice(0, at)
   if (!before) return { ...s, chat }
-  // A real board's items are not the draft's to restore.
-  const items = onBoard ? s.items : [...before.samples, ...s.items.filter((i) => !i.id.startsWith('sample-'))]
+  // Items typed by hand are not an answer's to take away.
+  const items = [...before.samples, ...s.items.filter((i) => !fromAnswer(i))]
   return { ...s, chat, app: before.app, columns: before.columns, items }
 }
 
@@ -62,7 +62,7 @@ const reviewWords = ({ asked, answered, changed, wanted }: NonNullable<Said['rev
     `You answered: "${answered.slice(0, 500)}"`,
     ...(changed ? [`PixBoard compared the app: that answer ${didWords(changed)}.`] : []),
     ...(wanted ? [`They wanted instead: "${wanted}"`] : []),
-    'Compare what they asked for with the app in <board> as it is now, point by point. Fix what is missing or wrong in this same answer, and say in one or two sentences what was wrong. If the parts cannot do it, say so plainly and name the closest thing.',
+    'Compare what they asked for with the table and the pages in <board> as they are now, point by point. Fix what is missing or wrong in this same answer, and say in one or two sentences what was wrong. If it cannot be done, say so plainly and name the closest thing.',
   ].join('\n')
 
 /** What the model reads: a reply carries the words it answers, and after an answer, what that one really did. */
@@ -83,7 +83,9 @@ export const forModel = (chat: Said[]): Message[] =>
 export function transcript(s: Saved, now: { problem?: string; steps?: Step[] } = {}): string {
   const steps = (list: Step[] = []) => list.map((x) => `- ${x.at} s: ${x.text}`)
   const said = s.chat.flatMap((m) => [`## ${m.role === 'user' ? 'You' : 'AI'}`, ...(m.replyTo ? [`> ${m.replyTo.replaceAll('\n', '\n> ')}`] : []), m.text, ...(m.changed ? [`Changed: ${m.changed.join(', ') || 'nothing in the app'}`] : []), ...(m.rating ? [`Rated: ${m.rating === 'good' ? 'good' : 'not right'}`] : []), ...(m.took === undefined ? [] : [`Took ${m.took} s`, ...steps(m.steps)]), ''])
-  const app = s.app && { ...s.app, parts: s.app.parts.map((p) => (p.type === 'html' ? { ...p, code: undefined } : p)) }
+  // Page code reads better on its own than inside the JSON.
+  const app = s.app?.format === 2 ? { ...s.app, screens: s.app.screens.map((x) => ({ ...x, code: undefined })) } : s.app && { ...s.app, parts: s.app.parts.map((p) => (p.type === 'html' ? { ...p, code: undefined } : p)) }
+  const pages = s.app?.format === 2 ? s.app.screens.flatMap((x) => (x.code ? [`### The page “${x.name}”`, '```tsx', x.code, '```', ''] : [])) : []
   return [
     `# ${s.app?.name ?? s.name}`,
     '',
@@ -94,5 +96,6 @@ export function transcript(s: Saved, now: { problem?: string; steps?: Step[] } =
     JSON.stringify({ columns: s.columns.map(({ id, type, name, settings }) => ({ id, type, name, settings })), app }, null, 2),
     '```',
     '',
+    ...pages,
   ].join('\n')
 }

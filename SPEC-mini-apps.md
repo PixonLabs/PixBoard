@@ -1,6 +1,6 @@
 # Mini apps
 
-Status: the parts and the builder below are released (0.7.0 to 0.15.0). [Pages in React](#pages-in-react) replaces how the AI makes an app. Approved on 2026-12-27, being built, in no release yet.
+Status: the parts and the builder below are released (0.7.0 to 0.15.0). [Pages in React](#pages-in-react) replaces how the AI makes an app. Approved on 2026-12-27, built, in no release yet.
 
 A **mini app** is a screen made for one job, on top of a board. You describe it in a chat, and it appears next to the chat while you talk. The board still holds the data, so the same items also show in the table, kanban and checklist.
 
@@ -44,18 +44,19 @@ Asked for on 2026-12-27: "change the whole ai apps to be like Monday", with an A
 **1. Data.** Gets the messages, the board's columns, and each screen's name and description. Never the items on the board. Answers JSON:
 
 ```json
-{ "say": "…", "columns": [], "items": [{ "name": "Flight", "values": { "cost": { "amount": 240, "currency": "EUR" } } }],
+{ "say": "…", "name": "Lisbon", "columns": [], "items": [{ "name": "Flight", "values": { "cost": { "amount": 240, "currency": "EUR" } } }], "samples": [],
   "screens": [{ "id": "trip", "name": "Trip", "about": "Days as a timeline…", "write": true }] }
 ```
 
 - `columns` works as today, plus a `key` for each new column: the name the page's code uses.
 - `items` are the ones the person wrote or pasted. On a new board with none, a few are marked "Sample", as today.
-- Only screens with `write` go to step 2. "Add these five items" or a question needs one request only.
+- The model names columns by key. `screens` empty means no page changes; otherwise it is the whole app.
+- Only screens with `write` go to step 2, and any with no page yet or one that uses a removed column. "Add these five items" or a question needs one request only.
 - The table shows at once, under **Data**, while the page is being written.
 
 **2. Page.** One request for each screen to write. Gets the page rules, the list of pieces, the board as TypeScript types, `about`, and the page as it is now. Answers TSX only.
 
-**3. Check, without AI.** PixBoard compiles the page and runs it hidden, twice: with made-up items that fit the columns, and with none. A mistake goes back with its reason, up to 3 tries. The last working page stays until a new one passes. Real items are never used here, so an error text can't carry one to the AI service.
+**3. Check, without AI.** PixBoard compiles the page and runs it hidden, twice: with made-up items that fit the columns, and with none. A mistake goes back with its reason, up to 3 tries. If a page still fails, the whole answer is dropped and nothing changes. Real items are never used here, so an error text can't carry one to the AI service.
 - Caught: code that does not compile, a crash, a column that does not exist (the error lists those that do), an import that is not ours, a loop that never ends, an empty page.
 - Not caught: a page that works but isn't what was asked. That is what rating is for.
 - A crash later, while the person uses the page, shows the reason and **Fix it**, which asks the AI.
@@ -127,7 +128,9 @@ The messages, the checks on them and the sign of life stay as in [Custom screens
 
 - The preview has two tabs, **App** and **Data**. On a phone: Chat, App, Data.
 - The chat shows the two steps with what each did.
-- **Keep** lists the new columns, and the items from the message with one tick. On an existing board they are added to the real items.
+- **Keep** lists the new columns, and the items from the message with one tick. On an existing board they are added to the real items, after the last one.
+- While a new app's first page is written, a computer shows the Data tab by itself.
+- A message holds up to 6,000 characters. On a computer Enter sends and Shift+Enter makes a new line.
 
 ### Build order
 
@@ -297,11 +300,11 @@ A mini app is stored as data. One zod schema in `src/shared/mini-app.ts` describ
 
 **What the builder can change**, only after Keep: add a column, add an option, and with a separate tick for each, rename or remove one.
 
-**What the AI provider receives:** your messages, the board's name, its column names, types and options, and the current app. In the builder it also receives your newest ratings from other apps: what you asked for, what you wanted, what changed and how you rated it. **Never the items.** The key prompt says this before the first message. With automatic swap on, the same text can go to any model you saved.
+**What the AI provider receives:** your messages (with any items you list in them), the board's name, its column names, types and options, and the current app with its pages. In the builder it also receives your newest ratings from other apps: what you asked for, what you wanted, what changed and how you rated it. **Never the items.** The key prompt says this before the first message. With automatic swap on, the same text can go to any model you saved.
 
 **Preview:** `BoardActions` over a copy in memory. The parts can't tell the difference.
 
-**Keep:** one request holding the app and the board changes, saved in one transaction. It uses ids made on the device, so sending it twice changes nothing.
+**Keep:** one request holding the app, the board changes and the items to add, saved in one transaction. It uses ids made on the device, so sending it twice changes nothing.
 
 ### Storage
 
@@ -338,7 +341,7 @@ For our parts there is no code to lock in, so the sandbox is what the format can
 
 Status: built for Linux and Windows, not yet tried with a real model or on Windows. One new part, `html`, holds a page the AI wrote. It sits on a screen like any other part, so one app can mix both.
 
-**When it is used.** The builder tries our parts first. When they can't do what was asked, it says so and offers a custom screen. The person chooses.
+**Old apps only.** The builder no longer makes these: see [Pages in React](#pages-in-react). Apps that have one still open.
 
 **How the AI writes it.** Two requests, so the everyday one stays small enough for free models:
 1. The usual JSON answer, with an `html` part that has an id and a short description, but no code.
@@ -385,19 +388,14 @@ Windows was not tried. These attempts are tests in `e2e/window.spec.ts`, except 
 
 ## The builder
 
-**One turn:** send the rules, the kit, the board's columns, the current app and the last messages. Get back:
+A turn is the [two steps](#the-two-steps).
 
-```json
-{ "say": "Added a price and a total for each group.", "app": { }, "board": [{ "do": "addColumn", "as": "new_price", "type": "money", "name": "Price" }] }
-```
-
-- The app is sent whole each time. It is small, and this avoids half-applied changes.
-- New columns get a temporary name (`new_price`). Real ids are made on Keep.
-- PixBoard compares the app before and after and shows what really changed under the answer, or that nothing did. It never takes the model's word, and the model is told the same with the next message.
-- An answer that sends changes but changes nothing is asked about once more. If that fails, the first answer stays.
+- New columns get real ids in the preview.
+- PixBoard compares the draft before and after and shows what really changed under the answer, or that nothing did. It never takes the model's word, and the model is told the same with the next message.
+- A first-step answer that sends changes but changes nothing is asked about once more. If that fails, the first answer stays.
 - The person can rate an answer. "Not right" sends a review: what was asked, what was answered and changed, and what was wanted instead (optional). Ratings stay on this device, with the draft and in a list of at most 10, newest first, that is not synced to Drive. They reach only the AI provider and an exported chat. The newest ones go with requests in other apps, and Settings shows them and can forget them.
-- A wrong answer goes back once with the error. If it is wrong again: "That didn't work. Nothing changed."
-- `app` is empty when the wish can't be built, and `say` explains what is missing and the closest thing possible.
+- A wrong answer goes back with the error, up to 3 tries. Then: "Nothing changed."
+- When the wish can't be built, nothing changes and `say` explains what is missing and the closest thing possible.
 - Use the provider's own structured output where it has one, and ask for plain JSON elsewhere. Providers differ in what they enforce, so our check always decides.
 - "Real time" means the preview changes when an answer arrives. The first version doesn't stream half-finished answers.
 

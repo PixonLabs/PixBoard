@@ -1,9 +1,9 @@
 // The draft of a mini app, and the copy of the board the preview plays on. Nothing here reaches a real board.
 import { useMemo, useState } from 'react'
 import { family, followed } from '../../../blocks/columns/family'
-import { findColumnType, progressColumn } from '../../../blocks/columns/registry'
+import { cleanValue, findColumnType, progressColumn } from '../../../blocks/columns/registry'
 import type { Message } from '../../../shared/ai'
-import type { MiniApp } from '../../../shared/mini-app'
+import type { AnyApp } from '../../../shared/mini-app'
 import { positionAfter } from '../../../shared/position'
 import type { BoardData, Column, Item } from '../../../shared/types'
 import * as to from '../board/changes'
@@ -29,15 +29,17 @@ export interface Said extends Message {
   lesson?: string
   /** This message reviews an earlier answer as not right. */
   review?: { asked: string; answered: string; changed?: string[]; wanted?: string; lesson?: string }
-  /** The draft as it was before this answer, so it can be undone. */
-  before?: { app: MiniApp | null; columns: Column[]; samples: Item[] }
+  /** What each of the two steps did. Older saved chats do not have it. */
+  card?: { data: string; page: string }
+  /** The draft as it was before this answer, so it can be undone. `samples`: the items answers had added, made up or not. */
+  before?: { app: AnyApp | null; columns: Column[]; samples: Item[] }
 }
 
 export interface Saved {
   name: string
-  app: MiniApp | null
+  app: AnyApp | null
   columns: Column[]
-  /** Items of the preview that are not on a real board yet. Only kept for a new board. */
+  /** Items of the preview that are not on a real board yet. */
   items: Item[]
   chat: Said[]
   /** The ids the board and the app will get. */
@@ -45,23 +47,44 @@ export interface Saved {
   appId: string
 }
 
+/** What the first step did to the table, while the pages are written. The person's edits go in here too. */
+export interface Pending {
+  columns: Column[]
+  added: Item[]
+  gone: string[]
+}
+
 export const GROUP = 'preview-group'
 
 const isSample = (i: Item) => i.id.startsWith('sample-')
+const isGiven = (i: Item) => i.id.startsWith('given-')
+/** Put there by an answer, not typed by hand. */
+export const fromAnswer = (i: Item) => isSample(i) || isGiven(i)
 
-/** What a new board starts with: the person's own items, and the samples they put them in, under ids that no longer say "sample". */
-export function keptItems(columns: Column[], items: Item[]): Item[] {
+/** The id on a real board: the same each time Keep is sent. */
+const real = (id: string) => id.replace(/^(sample|given)-/, '')
+
+/**
+ * What goes to the board on Keep. A new board takes the person's own items and the samples they put them in,
+ * an existing one only the items from their messages. `given`: they ticked those.
+ */
+export function keptItems(columns: Column[], items: Item[], newBoard = true, given = true): Item[] {
   const found = family(columns, items)
-  const ids = new Map(items.filter((i) => !isSample(i)).flatMap((i) => found?.above(i) ?? []).filter(isSample).map((i) => [i.id, crypto.randomUUID() as string]))
-  return items.flatMap((i) => {
-    if (isSample(i) && !ids.has(i.id)) return []
-    const parent = ids.get(found?.parentOf(i)?.id ?? '')
-    return [{ ...i, id: ids.get(i.id) ?? i.id, values: parent ? { ...i.values, [found!.column.id]: { type: found!.typeOf(i)!.id, parent } } : i.values }]
-  })
+  const mine = items.filter((i) => !isSample(i) && (isGiven(i) ? given : newBoard))
+  const kept = new Set([...mine, ...mine.flatMap((i) => found?.above(i) ?? []).filter(isSample)])
+  return items
+    .filter((i) => kept.has(i))
+    .map((i) => {
+      // A value that no longer fits, after its column or option went, is left out.
+      const values = Object.fromEntries(columns.flatMap((c) => (cleanValue(c, i.values[c.id]) === undefined ? [] : [[c.id, i.values[c.id]]])))
+      const parent = found?.parentOf(i)?.id
+      if (parent) values[found!.column.id] = { type: found!.typeOf(i)!.id, parent: real(parent) }
+      return { ...i, id: real(i.id), values }
+    })
 }
 
 /** A draft stays on this device until it is kept or thrown away. */
-export function useDraft(key: string, start: () => Saved, board?: BoardData) {
+export function useDraft(key: string, start: () => Saved, board?: BoardData, pending?: Pending, editPending: (change: (p: Pending) => Pending) => void = () => {}) {
   const [saved, setSaved] = useState<Saved>(() => {
     try {
       const found = localStorage.getItem(key)
@@ -73,13 +96,15 @@ export function useDraft(key: string, start: () => Saved, board?: BoardData) {
   const [copy, setCopy] = useState(() => (board ? board.items : []))
   // What was deleted while trying the preview.
   const [gone, setGone] = useState<{ item: Item; real: boolean }[]>([])
-  const data: BoardData = {
+  const shown: BoardData = {
     board: { id: saved.boardId, name: saved.name, view: 'table' },
     columns: saved.columns,
     groups: board?.groups.length ? board.groups : [{ id: GROUP, name: 'Items', position: 'a0' }],
     items: [...copy, ...saved.items],
     apps: [],
   }
+  // The table while pages are still being written: what the first step did, on top.
+  const data: BoardData = pending ? { ...shown, columns: pending.columns, items: [...shown.items.filter((i) => !pending.gone.includes(i.id)), ...pending.added] } : shown
 
   const update = (change: (s: Saved) => Saved) =>
     setSaved((s) => {
@@ -97,14 +122,19 @@ export function useDraft(key: string, start: () => Saved, board?: BoardData) {
     const items = (change: (d: BoardData) => BoardData) => {
       setCopy((list) => change({ ...data, items: list }).items)
       update((s) => ({ ...s, items: change({ ...data, items: s.items }).items }))
+      editPending((p) => ({ ...p, added: change({ ...data, items: p.added }).items }))
     }
-    const columns = (change: (d: BoardData) => BoardData) => update((s) => ({ ...s, columns: change({ ...data, columns: s.columns }).columns }))
+    const columns = (change: (d: BoardData) => BoardData) => {
+      update((s) => ({ ...s, columns: change({ ...data, columns: s.columns }).columns }))
+      editPending((p) => ({ ...p, columns: change({ ...data, columns: p.columns }).columns }))
+    }
     const find = (id: string) => data.items.find((i) => i.id === id)
     const remove = (list: Item[]) => {
       const ids = new Set(list.map((i) => i.id))
       setGone((before) => [...list.map((item) => ({ item, real: copy.some((c) => c.id === item.id) })), ...before])
       setCopy((all) => all.filter((i) => !ids.has(i.id)))
       update((s) => ({ ...s, items: s.items.filter((i) => !ids.has(i.id)) }))
+      editPending((p) => ({ ...p, added: p.added.filter((i) => !ids.has(i.id)) }))
     }
     const setValue = (itemId: string, columnId: string, value: unknown) => {
       const more = followed(data.columns, data.items, itemId, columnId, value)
@@ -147,7 +177,13 @@ export function useDraft(key: string, start: () => Saved, board?: BoardData) {
       removeGroup: () => {},
     }
     // The actions read the draft as it is now, so they are made again when it changes.
-  }, [saved, copy, gone])
+  }, [saved, copy, gone, pending])
 
-  return { saved, data, actions, update, forget: () => localStorage.removeItem(key) }
+  /** The draft and what its preview pages saved. */
+  const forget = () => {
+    for (const name of [key, `page:draft-${saved.appId}`, `opening:draft-${saved.appId}`]) localStorage.removeItem(name)
+  }
+
+  // `preview` is what the app shows, `data` what the table does.
+  return { saved, data, preview: shown, actions, update, forget }
 }

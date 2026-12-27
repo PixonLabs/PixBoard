@@ -111,8 +111,9 @@ export function safeUrl(url: string): boolean {
   }
 }
 
-/** `json` asks for a JSON answer and little thinking. A service that refuses either is asked again without. */
-export function toRequest(m: SavedModel, system: string, messages: Message[], json = false): { path: string; body: string } {
+/** `true` asks for a JSON answer and little thinking, 'quick' for little thinking only. A service that refuses is asked again without. */
+export function toRequest(m: SavedModel, system: string, messages: Message[], extras: boolean | 'quick' = false): { path: string; body: string } {
+  const json = extras === true
   if (m.provider === 'anthropic') {
     return { path: '/v1/messages', body: JSON.stringify({ model: m.model, max_tokens: 16000, system, messages: messages.map((x) => ({ role: x.role, content: x.text })) }) }
   }
@@ -120,10 +121,10 @@ export function toRequest(m: SavedModel, system: string, messages: Message[], js
     return {
       path: `/v1beta/models/${encodeURIComponent(m.model)}:generateContent`,
       // Newer Gemini models think at length by default: minutes for one app.
-      body: JSON.stringify({ ...(json && { generationConfig: { responseMimeType: 'application/json', ...(/^gemini-[3-9]/.test(m.model) && { thinkingConfig: { thinkingLevel: 'low' } }) } }), systemInstruction: { parts: [{ text: system }] }, contents: messages.map((x) => ({ role: x.role === 'user' ? 'user' : 'model', parts: [{ text: x.text }] })) }),
+      body: JSON.stringify({ ...((json || (extras && /^gemini-[3-9]/.test(m.model))) && { generationConfig: { ...(json && { responseMimeType: 'application/json' }), ...(/^gemini-[3-9]/.test(m.model) && { thinkingConfig: { thinkingLevel: 'low' } }) } }), systemInstruction: { parts: [{ text: system }] }, contents: messages.map((x) => ({ role: x.role === 'user' ? 'user' : 'model', parts: [{ text: x.text }] })) }),
     }
   }
-  return { path: '/chat/completions', body: JSON.stringify({ model: m.model, ...(json && { response_format: { type: 'json_object' }, ...(m.model.includes('gpt-oss') && { reasoning_effort: 'low' }) }), messages: [{ role: 'system', content: system }, ...messages.map((x) => ({ role: x.role, content: x.text }))] }) }
+  return { path: '/chat/completions', body: JSON.stringify({ model: m.model, ...(json && { response_format: { type: 'json_object' } }), ...(extras && m.model.includes('gpt-oss') && { reasoning_effort: 'low' }), messages: [{ role: 'system', content: system }, ...messages.map((x) => ({ role: x.role, content: x.text }))] }) }
 }
 
 export class CutOff extends Error {

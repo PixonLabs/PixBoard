@@ -1,4 +1,4 @@
-import { Copy, Edit, Reply, Retry, ThumbDown, ThumbUp, Trash } from '../../ui/icons'
+import { Check, Copy, Edit, Reply, Retry, ThumbDown, ThumbUp, Trash } from '../../ui/icons'
 import type { Said, Step } from './use-draft'
 
 /** What the request did, folded away. */
@@ -22,6 +22,30 @@ export function Steps({ steps, title }: { steps: Step[]; title: string }) {
         ))}
       </ol>
     </details>
+  )
+}
+
+function Step({ n, title, note, done }: { n: number; title: string; note?: string; done: boolean }) {
+  return (
+    <li className="flex items-start gap-3">
+      <span aria-hidden className={`grid size-8 flex-none place-items-center rounded-full text-sm font-bold ${done ? 'bg-done text-on-done' : note ? 'bg-accent text-on-accent' : 'bg-ink/8'}`}>
+        {done ? <Check size={16} /> : n}
+      </span>
+      <span className="min-w-0">
+        <span className="block font-semibold">{title}</span>
+        {note && <span className="block text-sm text-soft wrap-anywhere">{note}</span>}
+      </span>
+    </li>
+  )
+}
+
+/** The two steps of an answer. A step is done when it has its words, the second only with the whole answer. */
+export function TwoSteps({ data, page, done }: { data?: string; page?: string; done?: boolean }) {
+  return (
+    <ol aria-label="Steps of the answer" className="mb-2 flex w-full flex-col gap-3 rounded-2xl border border-line p-3">
+      <Step n={1} title="Data" note={data ?? 'Working out the table…'} done={data !== undefined} />
+      <Step n={2} title="Page" note={page} done={Boolean(done)} />
+    </ol>
   )
 }
 
@@ -54,7 +78,8 @@ export function ChatMessages({ chat, working, on }: { chat: Said[]; working: boo
             {m.replyTo}
           </p>
         )}
-        <p dir="auto" className={mine ? 'max-w-[85%] rounded-[20px] rounded-ee-md bg-ink px-4 py-2.5 text-card wrap-anywhere' : 'wrap-anywhere'}>
+        {m.card && <TwoSteps {...m.card} done />}
+        <p dir="auto" className={mine ? 'max-w-[85%] rounded-[20px] rounded-ee-md bg-ink px-4 py-2.5 text-card whitespace-pre-wrap wrap-anywhere' : 'wrap-anywhere'}>
           {m.text}
         </p>
         {m.changed &&

@@ -72,7 +72,7 @@ export function NewBoard() {
           </label>
           <p className="text-soft">Write what you need. You see it right away and can change it as you talk.</p>
           <div className="flex gap-2">
-            <input id="prompt" name="prompt" dir="auto" maxLength={2000} placeholder="A shopping list where I set priorities" className="h-12 min-w-0 flex-1 rounded-full bg-ink/8 px-4" />
+            <input id="prompt" name="prompt" dir="auto" maxLength={6000} placeholder="A shopping list where I set priorities" className="h-12 min-w-0 flex-1 rounded-full bg-ink/8 px-4" />
             <button type="submit" className="h-12 flex-none rounded-full bg-accent px-5 font-semibold text-on-accent">
               Start
             </button>

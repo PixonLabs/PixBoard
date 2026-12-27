@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'wouter'
-import { customScreens } from '../../../blocks/parts/html'
-import { MiniAppView } from '../../../blocks/parts/mini-app'
-import { miniApp } from '../../../shared/mini-app'
-import type { BoardData } from '../../../shared/types'
+import { AppView } from '../../../blocks/pages/app'
+import { Table } from '../../../blocks/parts/basic'
+import { anyApp } from '../../../shared/mini-app'
+import type { BoardData, Item } from '../../../shared/types'
 import { api, ApiError } from '../../api'
 import { Models, swapOn, useModels } from '../../app/models'
 import { forgetRating, lessonOf, ratings, remember } from '../../app/ratings'
@@ -14,13 +14,16 @@ import { Back, Close, Share } from '../../ui/icons'
 import { useIsPhone, useToast } from '../../ui/overlays'
 import { ItemPanel } from '../board/item-panel'
 import { exchange, forModel, mistake, ratedBy, reviewOf, rewind, transcript, userMessage } from './chat'
-import { ChatMessages, Steps, type ChatActions } from './chat-messages'
+import { ChatMessages, Steps, TwoSteps, type ChatActions } from './chat-messages'
 import { changesBetween, KeepSheet } from './keep-sheet'
-import { endRun, runOf, startRun, useRun, type Typed } from './runs'
+import { editRun, endRun, runOf, startRun, useRun, type Typed } from './runs'
 import { turn } from './turn'
-import { keptItems, useDraft, type Said, type Saved } from './use-draft'
+import { fromAnswer, keptItems, useDraft, type Said, type Saved } from './use-draft'
 
 const REMEMBERED = 'Remembered for your next apps. You can see it in Settings.'
+
+/** Also in the field on the New board screen. */
+const MOST = 6000
 
 const EXAMPLES = ['A shopping list where I set priorities and prices', 'A study planner with subjects, hours and exam dates', 'A packing list grouped by bag']
 
@@ -42,20 +45,23 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
   const key = `draft:${board?.board.id ?? 'new'}:${appId ?? ''}`
   const start = (): Saved => ({
     name: board?.board.name ?? 'New app',
-    app: miniApp.safeParse(existing?.definition).data ?? null,
+    app: anyApp.safeParse(existing?.definition).data ?? null,
     columns: board?.columns ?? [],
     items: [],
     chat: [],
     boardId: board?.board.id ?? crypto.randomUUID(),
     appId: appId ?? crypto.randomUUID(),
   })
-  const { saved, data, actions, update, forget } = useDraft(key, start, board)
-  const [text, setText] = useState(() => (history.state as { prompt?: string } | null)?.prompt ?? '')
   const run = useRun(key)
+  const { saved, data, preview: shownData, actions, update, forget } = useDraft(key, start, board, run?.data, (change) => editRun(key, change))
+  const [text, setText] = useState(() => (history.state as { prompt?: string } | null)?.prompt ?? '')
   const working = run?.working ?? false
   const problem = run?.problem ?? ''
   const steps = run?.steps ?? []
-  const [tab, setTab] = useState<'chat' | 'preview'>('chat')
+  /** On a phone, the chat is over the app and its data. */
+  const [chatting, setChatting] = useState(true)
+  /** The tab the person picked since their last message. */
+  const [picked, setPicked] = useState<'app' | 'data'>()
   const [unseen, setUnseen] = useState(false)
   const [openItem, setOpenItem] = useState<string | null>(null)
   const [keeping, setKeeping] = useState(false)
@@ -82,19 +88,22 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
     if (!run || run.working) return
     if (run.problem) return giveBack(run.typed)
     // The answer is saved already: read it.
-    update((s) => JSON.parse(localStorage.getItem(key) ?? 'null') ?? s)
-    setUnseen(true)
+    const next = JSON.parse(localStorage.getItem(key) ?? 'null') as Saved | null
+    if (next) {
+      if (JSON.stringify(next.app) !== JSON.stringify(saved.app)) setUnseen(true)
+      update(() => next)
+    }
     endRun(key)
   }, [run])
   const current = data.items.find((i) => i.id === openItem)
-  const input = useRef<HTMLInputElement>(null)
+  const input = useRef<HTMLTextAreaElement>(null)
 
   /** `at` asks again from that message on, replacing it and what came after. */
   const send = (said: string, { at, replyTo, review }: { at?: number; replyTo?: string; review?: Said['review'] } = {}) => {
     // Asking a review again, edited or not, keeps it a review.
     const reviewed = review ?? (at === undefined ? undefined : saved.chat[at]!.review)
     if ((!said.trim() && !reviewed) || runOf(key)?.working) return
-    const base = at === undefined ? saved : rewind(saved, at, Boolean(board))
+    const base = at === undefined ? saved : rewind(saved, at)
     const chat: Said[] = [...base.chat, userMessage(said, replyTo, reviewed)]
     const typed = { text, editing, quote }
     // Sent with Check, or edited: what was wanted goes with the mistake.
@@ -108,19 +117,44 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
     setQuote(undefined)
     setEditing(undefined)
     setReviewing(undefined)
-    const before = { app: base.app, columns: base.columns, samples: base.items.filter((i) => i.id.startsWith('sample-')) }
-    const about = { name: base.name, groupId: data.groups[0]!.id, wantSamples: !board && !base.app, custom: customScreens(), onBoard: Boolean(board), lessons }
-    void startRun(key, { pending: at === undefined ? undefined : chat, typed }, async (step, took, done) => {
-      const { draft, say, changed } = await turn(ai!, before, about, forModel(chat), swapOn(), step)
-      return (s) => {
-        const own = (board ? base.items : s.items).filter((i) => !i.id.startsWith('sample-'))
+    setPicked(undefined)
+    const table = { app: base.app, columns: base.columns, items: base.items }
+    const before = { app: base.app, columns: base.columns, samples: base.items.filter(fromAnswer) }
+    const about = { name: base.name, groupId: data.groups[0]!.id, wantSamples: !board && !base.app, onBoard: Boolean(board), lessons }
+    const asSent = { columns: JSON.stringify(saved.columns), items: saved.items }
+    /** What an answer's table does to the one there was when it was asked for. */
+    const diff = (next: { items: Item[] }) => {
+      const had = new Set(asSent.items.map((i) => i.id))
+      const has = new Set(next.items.map((i) => i.id))
+      return { added: next.items.filter((i) => !had.has(i.id)), gone: asSent.items.filter((i) => fromAnswer(i) && !has.has(i.id)).map((i) => i.id) }
+    }
+    void startRun(key, { pending: at === undefined ? undefined : chat, typed }, async ({ step, show, took, steps }) => {
+      let written = false
+      let columnsAsBefore = false
+      const card: { data?: string; page?: string } = {}
+      show({ card })
+      const answered = await turn(ai!, table, about, forModel(chat), swapOn(), {
+        step,
+        data(draft, words) {
+          columnsAsBefore = JSON.stringify(draft.columns) === asSent.columns
+          written = true
+          card.data = words
+          show({ card: { ...card }, data: { columns: draft.columns, ...diff(draft) } })
+        },
+        page: (words) => show({ card: { ...card, page: words } }),
+      })
+      const { draft, say, changed } = answered
+      return (s, live) => {
+        // With the person's own edits since the first step.
+        const { added, gone } = (written && live) || diff(draft)
         return {
           ...s,
           app: draft.app,
-          columns: draft.columns,
+          // Columns the answer left alone keep what was done to them meanwhile.
+          columns: columnsAsBefore ? s.columns : (live?.columns ?? draft.columns),
           name: board ? s.name : (draft.app?.name ?? s.name),
-          items: board ? own : [...draft.samples, ...own],
-          chat: [...chat, { role: 'assistant', text: say, changed, before, steps: done, took: took() }],
+          items: [...s.items.filter((i) => !gone.includes(i.id)), ...added],
+          chat: [...chat, { role: 'assistant', text: say, changed, card: answered.card, before, steps, took: took() }],
         }
       }
     })
@@ -208,28 +242,35 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
       if (reviewed >= 0) setQuote(undefined)
       setEditing(undefined)
       endRun(key)
-      update((s) => rewind(s, from, Boolean(board)))
+      update((s) => rewind(s, from))
     },
   }
   const shown = run?.pending ?? saved.chat
   const unanswered = !working && !problem && shown.at(-1)?.role === 'user'
 
-  const keep = async (agreed: Set<string>) => {
+  const given = saved.items.filter((i) => i.id.startsWith('given-')).length
+  const keep = async (agreed: Set<string>, addItems: boolean) => {
     const changes = changesBetween(board?.columns ?? [], saved.columns)
     // A rename without a tick keeps the old name.
     const columns = saved.columns.map((c) => {
       const old = changes.renamed.find((r) => r.column.id === c.id)
       return old && !agreed.has(c.id) ? { ...c, name: old.from } : c
     })
+    const removed = changes.removed.filter((c) => agreed.has(c.id)).map((c) => c.id)
+    // The board's columns after this, also the ones whose removal was not agreed to.
+    const after = [...columns, ...changes.removed.filter((c) => !agreed.has(c.id))]
+    const app = saved.app!
+    // A page's name for a column that is not there any more would be refused.
+    const definition = app.format === 2 ? { ...app, keys: Object.fromEntries(Object.entries(app.keys).filter(([, id]) => after.some((c) => c.id === id))) } : app
     setBusy(true)
     try {
       await api.keepApp({
         boardId: saved.boardId,
         newBoard: board ? undefined : saved.name,
-        app: { id: saved.appId, name: saved.app!.name, definition: saved.app },
+        app: { id: saved.appId, name: app.name, definition },
         columns: columns.map(({ id, type, name, settings, position }) => ({ id, type, name, settings, position })),
-        removed: changes.removed.filter((c) => agreed.has(c.id)).map((c) => c.id),
-        items: board ? [] : keptItems(columns, saved.items).map(({ id, name, position, values }) => ({ id, name, position, values })),
+        removed,
+        items: keptItems(after, saved.items, !board, addItems).map(({ id, name, position, values }) => ({ id, name, position, values })),
       })
       forget()
       await client.invalidateQueries({ queryKey: ['boards'] })
@@ -248,7 +289,7 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
     // Braces matter: newer Chrome's scrollTo returns a promise, which React would call as a cleanup.
     list.current?.scrollTo({ top: list.current.scrollHeight })
     // Reviewing the last answer opens a line that would cover its buttons.
-  }, [shown.length, working, problem, steps.length, tab, reviewing === shown.length - 1])
+  }, [shown.length, working, problem, steps.length, run?.card?.page, chatting, reviewing === shown.length - 1])
   const noModel = models.data?.length === 0
   const chat = (
     <section aria-label="Chat" className="glass flex min-h-0 flex-1 flex-col p-3 md:w-[360px] md:flex-none">
@@ -271,6 +312,7 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
           )
         )}
         <ChatMessages chat={shown} working={working} on={on} />
+        {working && run?.card && <TwoSteps {...run.card} />}
         <p role="status" className="text-sm text-soft empty:hidden">
           {working ? (steps.at(-1)?.text ?? 'Working…') : unanswered ? 'No answer came. Send it again, or edit it.' : problem}
         </p>
@@ -298,13 +340,29 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
       )}
       {!noModel && (
         <form
-          className="flex gap-2"
+          className="flex items-end gap-2"
           onSubmit={(e) => {
             e.preventDefault()
             send(text, { at: editing, replyTo: quote, review: reviewing === undefined ? undefined : reviewOf(saved.chat, reviewing) })
           }}
         >
-          <input ref={input} dir="auto" aria-label="Message" placeholder={reviewing !== undefined ? 'What did you want?' : existing || saved.chat.length ? 'Ask for a change' : 'Describe your app'} value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} className="h-12 min-w-0 flex-1 rounded-full bg-ink/8 px-4" />
+          <textarea
+            ref={input}
+            dir="auto"
+            rows={1}
+            aria-label="Message"
+            placeholder={reviewing !== undefined ? 'What did you want?' : existing || saved.chat.length ? 'Ask for a change' : 'Describe your app'}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            maxLength={MOST}
+            // A phone's Enter makes a new line: it has the button to send.
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || isPhone) return
+              e.preventDefault()
+              e.currentTarget.form!.requestSubmit()
+            }}
+            className="field-sizing-content max-h-40 min-h-12 min-w-0 flex-1 resize-none rounded-3xl bg-ink/8 px-4 py-3"
+          />
           {working ? (
             <button type="button" onClick={stop} className="h-12 flex-none rounded-full border border-line px-4 font-semibold">
               Stop
@@ -318,13 +376,56 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
       )}
     </section>
   )
+  // The table shows by itself while the first page of an app is being written.
+  const view = picked ?? (!saved.app && (run?.data || saved.items.length) ? 'data' : 'app')
+  const seesApp = view === 'app' && !(isPhone && chatting)
+  useEffect(() => {
+    if (seesApp) setUnseen(false)
+  }, [seesApp, unseen])
+  const tabs = (names: ('chat' | 'app' | 'data')[], className: string) => (
+    <div role="group" aria-label="Builder" className={`glass flex flex-none gap-1 p-1 ${className}`}>
+      {names.map((t) => {
+        const on = isPhone && chatting ? t === 'chat' : t === view
+        return (
+          <button
+            key={t}
+            type="button"
+            aria-pressed={on}
+            onClick={() => {
+              setChatting(t === 'chat')
+              if (t !== 'chat') setPicked(t)
+            }}
+            className="h-11 flex-1 rounded-full px-5 text-center font-medium capitalize aria-pressed:bg-ink aria-pressed:text-card"
+          >
+            {t}
+            {t === 'app' && isPhone && unseen && !on && <span aria-label="changed" className="ms-1.5 inline-block size-2 rounded-full bg-accent" />}
+          </button>
+        )
+      })}
+    </div>
+  )
+  const problemToAI = (found: string) => {
+    setChatting(true)
+    send(`The page has an error: ${found.replace(/\.$/, '')}. Fix it.`)
+  }
   const preview = (
     <section aria-label="Preview" className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto">
-      {saved.app ? (
-        <>
-          <p className="text-sm text-soft">Preview. Try anything: nothing is saved to a board until you press Keep.</p>
-          <MiniAppView app={saved.app} data={data} actions={actions} onOpen={setOpenItem} />
-        </>
+      {!isPhone && (
+        <div className="flex flex-none flex-wrap items-center gap-3">
+          {tabs(['app', 'data'], 'w-fit')}
+          <p className="text-sm text-soft">{view === 'data' ? 'What is in your table. The app uses exactly this.' : 'Try anything: nothing is saved until you press Keep.'}</p>
+        </div>
+      )}
+      {view === 'data' ? (
+        data.items.length || data.columns.length ? (
+          <div className="flex-none">
+            <Table spec={{ id: 'data', type: 'table', columns: data.columns.map((c) => c.id) }} data={data} items={data.items} actions={actions} onOpen={setOpenItem} />
+          </div>
+        ) : (
+          <p className="text-soft">Your table shows here.</p>
+        )
+      ) : saved.app ? (
+        <AppView app={saved.app} appKey={`draft-${saved.appId}`} data={shownData} actions={actions} onOpen={setOpenItem} onProblem={working ? undefined : problemToAI} />
       ) : (
         <p className="text-soft">Your app shows here.</p>
       )}
@@ -370,27 +471,9 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
           Keep
         </button>
       </header>
-      {isPhone && (
-        <div role="group" aria-label="Builder" className="glass flex flex-none gap-1 p-1">
-          {(['chat', 'preview'] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              aria-pressed={tab === t}
-              onClick={() => {
-                setTab(t)
-                if (t === 'preview') setUnseen(false)
-              }}
-              className="h-11 flex-1 rounded-full text-center font-medium capitalize aria-pressed:bg-ink aria-pressed:text-card"
-            >
-              {t}
-              {t === 'preview' && unseen && tab !== t && <span aria-label="changed" className="ms-1.5 inline-block size-2 rounded-full bg-accent" />}
-            </button>
-          ))}
-        </div>
-      )}
+      {isPhone && tabs(['chat', 'app', 'data'], '')}
       {isPhone ? (
-        tab === 'chat' ? chat : preview
+        chatting ? chat : preview
       ) : (
         <div className="flex min-h-0 flex-1 gap-4">
           {chat}
@@ -398,7 +481,7 @@ function Builder({ board, appId }: { board?: BoardData; appId?: string }) {
         </div>
       )}
       {current && <ItemPanel key={current.id} data={data} item={current} actions={actions} onClose={() => setOpenItem(null)} onOpen={setOpenItem} />}
-      {keeping && <KeepSheet changes={changesBetween(board?.columns ?? [], saved.columns)} busy={busy} newBoard={!board} onKeep={(agreed) => void keep(agreed)} onClose={() => setKeeping(false)} />}
+      {keeping && <KeepSheet changes={changesBetween(board?.columns ?? [], saved.columns)} items={given} samples={saved.items.some((i) => i.id.startsWith('sample-'))} busy={busy} newBoard={!board} onKeep={(agreed, addItems) => void keep(agreed, addItems)} onClose={() => setKeeping(false)} />}
     </main>
   )
 }

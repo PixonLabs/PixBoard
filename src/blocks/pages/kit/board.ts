@@ -8,6 +8,27 @@ import type { BoardActions } from '../../views/contract'
 
 export const say = (message: unknown) => parent.postMessage(message, '*')
 
+/** A little under the host's limit of 20 a second, which drops what is over it. */
+const PACE = 15
+const waiting: unknown[] = []
+let sent: number[] = []
+let later: ReturnType<typeof setTimeout> | undefined
+function drain() {
+  later = undefined
+  const now = Date.now()
+  sent = sent.filter((at) => now - at < 1000)
+  while (waiting.length && sent.length < PACE) {
+    sent.push(now)
+    say(waiting.shift())
+  }
+  if (waiting.length) later = setTimeout(drain, sent[0]! + 1000 - now)
+}
+/** A change to the board: the first go at once, a burst of them in turn. */
+function change(message: unknown) {
+  waiting.push(message)
+  if (later === undefined) drain()
+}
+
 const told = new Set<string>()
 /** What went wrong, for the app to show: each once. */
 export function report(text: string) {
@@ -165,22 +186,22 @@ export function pageData(from: Data): PageData {
   return found
 }
 
-const trash = (items: string[]) => say({ do: 'trash', items })
+const trash = (items: string[]) => change({ do: 'trash', items })
 const nothing = () => {}
 
 /** The board's actions, for the pieces. A frame has no way to change columns or groups. */
 export const actions: BoardActions = {
-  setValue: (item, column, value) => say({ do: 'set', item, column, value }),
+  setValue: (item, column, value) => change({ do: 'set', item, column, value }),
   // shortcut: a piece cannot add an option to a column, when pages need it add a message for it.
   setSettings: nothing,
-  addItem: (_, name, values) => (say({ do: 'add', name, values }), ''),
-  renameItem: (item, name) => say({ do: 'rename', item, name }),
+  addItem: (_, name, values) => (change({ do: 'add', name, values }), ''),
+  renameItem: (item, name) => change({ do: 'rename', item, name }),
   removeItem: (item) => trash([item.id]),
   removeItems: (items) => trash(items.map((i) => i.id)),
   tapSquare(item) {
     const column = progressColumn(data.get().columns)
     const next = column && findColumnType(column.type)!.progress!.next(item.values[column.id] ?? null, column.settings)
-    if (column) say({ do: 'set', item: item.id, column: column.id, value: next })
+    if (column) change({ do: 'set', item: item.id, column: column.id, value: next })
   },
   trash: () => new Promise(nothing),
   restore: nothing,
@@ -197,11 +218,11 @@ export const open = (item: string) => say({ do: 'open', item })
 export const screen = (screen: string) => say({ do: 'screen', screen })
 
 const api = {
-  add: (name: string, values: Loose = {}) => say({ do: 'add', name, values: Object.fromEntries(Object.entries(toColumns(values)).filter(([, v]) => v !== null)) }),
+  add: (name: string, values: Loose = {}) => change({ do: 'add', name, values: Object.fromEntries(Object.entries(toColumns(values)).filter(([, v]) => v !== null)) }),
   update(item: string, { name, ...values }: Loose) {
     const cells = Object.entries(toColumns(values))
-    if (name) say({ do: 'rename', item, name })
-    for (const [column, value] of cells) say({ do: 'set', item, column, value })
+    if (name) change({ do: 'rename', item, name })
+    for (const [column, value] of cells) change({ do: 'set', item, column, value })
   },
   remove: (items: string | string[]) => trash([items].flat()),
   open,

@@ -92,8 +92,15 @@ function Frame({ page, label, appKey, keys, data, actions, onOpen, onScreen, onP
   const [problem, setProblem] = useState('')
   const [trash, setTrash] = useState(false)
   const [answered, setAnswered] = useState(false)
-  // Gone before the frame answered means the person left, not that the app froze.
-  useEffect(() => () => localStorage.removeItem(flag), [])
+  // Gone before the frame answered means the person left or reloaded, not that the app froze.
+  useEffect(() => {
+    const left = () => localStorage.removeItem(flag)
+    addEventListener('pagehide', left)
+    return () => {
+      removeEventListener('pagehide', left)
+      left()
+    }
+  }, [])
   const { ready, post, view } = useLocked<FromPage>({
     src: '/page.html',
     schema: fromPage,

@@ -182,8 +182,7 @@ test('developer options record a debug log only in debug mode, and run a self-te
 test('a rating is remembered for the next app, until it is forgotten', async ({ page }) => {
   // Stands in for the desktop window and the AI service.
   await page.addInitScript(() => {
-    const app = { format: 1, name: 'Shop', screens: [{ id: 's', name: 'Main', parts: ['t'] }], parts: [{ id: 't', type: 'text', text: 'Hello', style: 'note' }] }
-    const content = JSON.stringify({ say: 'Made it.', app })
+    const content = JSON.stringify({ say: 'Made it.' })
     const sent: string[] = []
     Object.assign(window, {
       sent,
@@ -291,8 +290,11 @@ test('an app made of pages shows the board, adds and changes items, and remember
   await expect(frame.locator('#taps')).toHaveText('Taps: 1')
 
   // As after an opening that froze the app: it asks before doing that again.
+  // Set away from the app: a reload alone is not a freeze, and takes the flag down.
+  const app = page.url()
+  await page.goto('/')
   await page.evaluate(() => localStorage.setItem(`opening:${Object.keys(localStorage).find((k) => k.startsWith('page:'))!.slice(5)}`, '1'))
-  await page.reload()
+  await page.goto(app)
   await expect(page.getByText('This app did not open properly last time.')).toBeVisible()
   await page.getByRole('button', { name: 'Open anyway' }).click()
   await expect(frame.getByRole('listitem')).toHaveCount(3)

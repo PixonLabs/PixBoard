@@ -4,7 +4,7 @@ import { framePage, fromFrame } from './html-frame'
 import { useLocked } from './locked'
 
 /** Custom screens run in the Linux and Windows apps only, so far. */
-export const customScreens = () => 'pixboardDesktop' in globalThis
+const customScreens = () => 'pixboardDesktop' in globalThis
 
 const COLORS = ['ground', 'card', 'ink', 'soft', 'line', 'accent', 'on-accent']
 

@@ -41,29 +41,6 @@ function options(words: unknown[]) {
   return { options: list }
 }
 
-/** Some models answer in the form of the schema they were shown, with the app under `properties`. */
-function unschema(data: Loose): Loose {
-  const app = data.app
-  if (!isObject(app) || app.screens || !isObject(app.properties)) return data
-  return { ...data, app: app.properties, columns: data.columns ?? app.columns, samples: data.samples ?? app.samples }
-}
-
-/** A part sent as its JSON in a string, or, when it did not change, as its bare id. */
-function wholeParts(parts: unknown[], before: Loose[]) {
-  const sent = new Set(parts.filter(isObject).map((p) => p.id))
-  return parts.flatMap((p) => {
-    if (typeof p !== 'string') return [p]
-    try {
-      const read: unknown = JSON.parse(p)
-      if (isObject(read)) return [noNulls(read)]
-    } catch {
-      // Not JSON: an id.
-    }
-    // Named twice: the whole one is enough.
-    return sent.has(p) ? [] : [before.find((x) => x.id === p) ?? p]
-  })
-}
-
 /** The answer's JSON object. Models close it too early, forget the last brackets, send it in two objects or wrap it in words. */
 export function readJson(answer: string): unknown {
   const text = answer.replace(/```\s*$/, '')
@@ -99,24 +76,29 @@ export function readJson(answer: string): unknown {
   return Object.assign({}, ...objects)
 }
 
-export function tolerate(answer: unknown, before: Loose[] = []): unknown {
-  if (!isObject(answer)) return answer
-  const data = unschema(noNulls(answer) as Loose)
-  const samples = list(data.samples)
+/** An item sent as its bare name. */
+const entries = (x: unknown, most: number) =>
+  list(x)
     .map((s) => (typeof s === 'string' ? { name: s } : s))
-    .slice(0, 12)
+    .slice(0, most)
+
+export function tolerate(answer: unknown): unknown {
+  if (!isObject(answer)) return answer
+  const data = noNulls(answer) as Loose
+  const samples = entries(data.samples, 12)
+  const items = entries(data.items, 60)
   // A column named by a bare word says nothing to do.
   const columns = list(data.columns)
     .filter(isObject)
     .map((raw) => {
       const c: Loose = { ...raw, do: raw.do ?? (raw.type ? 'add' : raw.options ? 'options' : undefined) }
-      if (c.do === 'add') c.as ??= c.id ?? c.name
+      if (c.do === 'add') c.as ??= c.key ?? c.id ?? c.name
       const names = given(c)
       const follow = (isObject(c.settings) ? c.settings.follow : undefined) ?? c.follow
       const withFollow = (settings: object) => ({ ...settings, ...(typeof follow === 'boolean' && { follow }) })
       if (c.do === 'add' && (c.type === 'tag' || c.type === 'tags')) {
-        const used = samples.flatMap((s) => (isObject(s) && isObject(s.values) ? [s.values[String(c.as)] ?? []].flat() : []))
-        c.settings = options(names ?? used)
+        const used = [...items, ...samples].flatMap((s) => (isObject(s) && isObject(s.values) ? [s.values[String(c.as)] ?? []].flat() : []))
+        c.settings = options(names ?? [...new Set(used)])
       }
       if (c.do === 'add' && c.type === 'level') c.settings = withFollow(options(names ?? []))
       // Changing a list without giving one would empty it.
@@ -124,13 +106,10 @@ export function tolerate(answer: unknown, before: Loose[] = []): unknown {
       return c
     })
     .filter((c) => c.do !== 'options' || c.settings !== undefined)
-  let app = data.app
-  if (isObject(app)) {
-    const parts = Array.isArray(app.parts) ? wholeParts(app.parts, before) : app.parts
-    const whole: Loose = { format: 1, ...app, ...(parts !== undefined && { parts }) }
-    // Some repeat the filters beside the parts.
-    if (list(parts).some((p) => isObject(p) && p.type === 'filters')) delete whole.filters
-    app = whole
-  }
-  return { ...data, say: data.say ?? '', app, columns, samples }
+  // Some nest the pages as <board> shows them.
+  const app = isObject(data.app) ? data.app : {}
+  const screens = list(data.screens ?? app.screens)
+    .filter(isObject)
+    .map((s) => ({ ...s, id: String(s.id ?? s.name ?? ''), name: String(s.name ?? s.id ?? '') }))
+  return { ...data, say: data.say ?? '', name: data.name ?? app.name, columns, items, samples, screens }
 }

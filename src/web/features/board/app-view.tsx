@@ -20,8 +20,9 @@ export function AppView({ saved, data, actions, onOpen }: { saved: SavedApp; dat
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const [trash, setTrash] = useState(false)
   const app = anyApp.safeParse(saved.definition).data
-  // Pages fill what is left of the screen and scroll inside their frame. The builder can't change them yet.
+  // Pages fill what is left of the screen and scroll inside their frame.
   const paged = app?.format === 2
+  const builder = `/build/${data.board.id}/${saved.id}`
   const change = async (body: { name?: string; removed?: boolean }) => {
     try {
       await api.updateApp(saved.id, body)
@@ -78,9 +79,9 @@ export function AppView({ saved, data, actions, onOpen }: { saved: SavedApp; dat
         </Popover>
       )}
       {trash && <TrashPanel actions={actions} onClose={() => setTrash(false)} />}
-      {app ? <Screens app={app} appKey={saved.id} data={data} actions={actions} onOpen={onOpen} /> : <p>Update PixBoard to open this app.</p>}
-      {ai && !paged && (
-        <button type="button" aria-label="Change this app" onClick={() => go(`/build/${data.board.id}/${saved.id}`)} className="fixed end-4 bottom-24 z-20 rounded-full shadow-[0_8px_24px_rgb(0_0_0/0.35)] md:bottom-6">
+      {app ? <Screens app={app} appKey={saved.id} data={data} actions={actions} onOpen={onOpen} onProblem={ai && ((text) => go(builder, { state: { prompt: `The page has an error: ${text.replace(/\.$/, '')}. Fix it.` } }))} /> : <p>Update PixBoard to open this app.</p>}
+      {ai && (
+        <button type="button" aria-label="Change this app" onClick={() => go(builder)} className="fixed end-4 bottom-24 z-20 rounded-full shadow-[0_8px_24px_rgb(0_0_0/0.35)] md:bottom-6">
           <AppBadge size={56} />
         </button>
       )}

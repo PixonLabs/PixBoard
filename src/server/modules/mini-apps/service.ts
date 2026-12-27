@@ -40,8 +40,8 @@ export function miniAppsService(db: Db, workspaces: Workspaces, boards: Boards) 
       const { puts, all } = columnsAfter(fresh ? [] : await repo.columnsOf(input.boardId), input)
       const { app, errors } = checkApp(input.app.definition, all)
       if (!app) throw badRequest(errors[0]!)
-      // Only a new board takes the items tried out in the preview. A real one never does.
-      const items = input.newBoard === undefined ? [] : input.items
+      // The builder sends what the person agreed to add: never what was only tried out on a real board's copy.
+      const items = input.items
       for (const item of items) {
         for (const [columnId, value] of Object.entries(item.values)) {
           const column = all.find((c) => c.id === columnId)
@@ -49,7 +49,9 @@ export function miniAppsService(db: Db, workspaces: Workspaces, boards: Boards) 
         }
       }
       const workspaceId = fresh ? await workspaces.personal(userId) : ''
-      if (!(await repo.keep({ ...input, app: { ...input.app, definition: app }, columns: puts, items, fresh, workspaceId }))) throw badRequest('This id is taken')
+      const failed = await repo.keep({ ...input, app: { ...input.app, definition: app }, columns: puts, items, fresh, workspaceId })
+      if (failed === 'taken') throw badRequest('This id is taken')
+      if (failed === 'full') throw badRequest(`A board holds up to ${LIMITS.itemsPerBoard} items`)
     },
 
     async update(userId: string, id: string, { removed, name }: UpdateApp) {

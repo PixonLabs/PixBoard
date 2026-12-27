@@ -17,6 +17,56 @@ let model: Server
 let app: ElectronApplication
 let page: Page
 let data: string
+let own: string
+
+const TRIP = (label: string) => `import { useBoard, Button, money } from 'pixboard'
+
+export default function Trip() {
+  const { items, update } = useBoard()
+  return (
+    <ul className="flex flex-col gap-2">
+      <li className="font-bold">${label}</li>
+      {items.map((i) => (
+        <li key={i.id} className="glass flex items-center gap-3 p-3">
+          <span className="flex-1">{i.name} {money(i.cost)}</span>
+          <Button quiet onClick={() => update(i.id, { booking: 'booked' })}>{i.booking?.name ?? 'Idea'}</Button>
+        </li>
+      ))}
+    </ul>
+  )
+}`
+
+const option = (id: string, name: string, color: number) => ({ id, name, color })
+const plan = (about: string) => [{ id: 'trip', name: 'Trip', about, write: true }]
+/** The first page is wrong on purpose: the check has to send it back. */
+let wrong = true
+const sent: string[] = []
+
+/** Answers as a model would, in each of the two steps. */
+function pretend(messages: { role: string; content: string }[]): string {
+  sent.push(messages[0]!.content)
+  const last = messages.at(-1)!.content
+  if (messages[0]!.content.startsWith('You write one page')) {
+    if (wrong) {
+      wrong = false
+      return TRIP('All plans').replace('i.cost', 'i.price.amount')
+    }
+    return '```tsx\n' + TRIP(messages[1]!.content.includes('booked first') ? 'Booked first' : 'All plans') + '\n```'
+  }
+  if (last.includes('booked plans first')) return JSON.stringify({ say: 'Booked plans come first now.', items: [{ name: 'Fado night', values: { cost: { amount: 80, currency: 'EUR' } } }], screens: plan('All plans, booked first') })
+  return JSON.stringify({
+    say: 'Your trip is ready.',
+    name: 'Lisbon',
+    columns: [
+      { do: 'add', as: 'cost', type: 'money', name: 'Cost', settings: { currency: 'EUR' } },
+      { do: 'add', as: 'booking', type: 'tag', name: 'Booking', settings: { options: [option('idea', 'Idea', 0), option('booked', 'Booked', 3)] } },
+    ],
+    items: [{ name: 'Flight', values: { cost: { amount: 240, currency: 'EUR' }, booking: 'booked' } }, { name: 'Dinner', values: { cost: { amount: 90, currency: 'EUR' }, booking: 'idea' } }],
+    screens: plan('All plans with their cost'),
+  })
+}
+
+const size = (width: number, height: number) => app.evaluate(({ BrowserWindow }, s) => BrowserWindow.getAllWindows()[0]!.setContentSize(s[0]!, s[1]!), [width, height])
 
 const listen = (server: Server) => new Promise<number>((done) => server.listen(0, '127.0.0.1', () => done((server.address() as AddressInfo).port)))
 
@@ -59,19 +109,20 @@ test.beforeAll(async () => {
   const out = `http://127.0.0.1:${await listen(outside)}`
   await new Promise<void>((done) => spy.bind(0, '127.0.0.1', done))
   const code = PAGE.replaceAll('OUT', out).replace('STUN', String(spy.address().port))
-  const first = {
-    say: 'Here is your screen.',
-    app: { format: 1, name: 'Custom', screens: [{ id: 'main', name: 'Main', parts: ['own'] }], parts: [{ id: 'own', type: 'html', about: 'A list of the items with buttons' }] },
+  // An old app with a custom screen, as earlier versions of the builder made them.
+  own = JSON.stringify({
+    pixboard: 1,
+    board: { name: 'Custom', view: 'app:a' },
     columns: [],
-    samples: [{ name: 'Bread' }, { name: 'Eggs' }],
-  }
+    items: [{ name: 'Bread' }, { name: 'Eggs' }],
+    apps: [{ id: 'a', name: 'Custom', definition: { format: 1, name: 'Custom', screens: [{ id: 'main', name: 'Main', parts: ['own'] }], parts: [{ id: 'own', type: 'html', about: 'A list of the items with buttons', code }] } }],
+  })
   model = createServer((q, r) => {
     let body = ''
     q.on('data', (d) => (body += d))
     q.on('end', () => {
-      const system = (JSON.parse(body).messages as { content: string }[])[0]!.content
-      const content = system.startsWith('You write one screen') ? '```html\n' + code + '\n```' : JSON.stringify(first)
-      r.end(JSON.stringify({ choices: [{ message: { content } }] }))
+      const messages = JSON.parse(body).messages as { role: string; content: string }[]
+      r.end(JSON.stringify({ choices: [{ message: { content: pretend(messages) } }] }))
     })
   })
   const url = `http://127.0.0.1:${await listen(model)}`
@@ -91,9 +142,7 @@ test.afterAll(async () => {
 })
 
 test('a custom screen works on its board and reaches nothing else', async () => {
-  await page.goto('app://pixboard/build/new')
-  await page.getByLabel('Message').fill('A screen your parts cannot do')
-  await page.getByRole('button', { name: 'Send' }).click()
+  await importBoard(page, 'app://pixboard', own)
   const screen = page.frameLocator('iframe')
   await expect(screen.getByRole('listitem')).toHaveText(['Bread', 'Eggs'])
 
@@ -127,12 +176,45 @@ test('takes away a screen that is stuck, and the app keeps working', async () =>
   await expect(screen.getByRole('button', { name: 'Loop' })).toBeVisible()
 })
 
-test('is kept on the board with its page', async () => {
+test('the builder fills the table, builds the page, and keeps both', async () => {
+  await page.goto('app://pixboard/build/new')
+  const say = async (text: string) => {
+    await page.getByLabel('Message').fill(text)
+    await page.getByLabel('Message').press('Enter')
+  }
+  await say('Plan our trip:\nFlight 240 booked\nDinner 90')
+  const frame = page.frameLocator('iframe[title="All plans with their cost"]')
+  await expect(frame.getByRole('listitem')).toHaveText(['All plans', /Flight €240 *Booked/, /Dinner €90 *Idea/])
+  await expect(page.getByText('2 columns and 2 items in the table')).toBeVisible()
+  await expect(page.getByText('Built and checked')).toBeVisible()
+  // The wrong page went back with its reason, and the second one passed.
+  expect(sent).toHaveLength(3)
+
+  await page.getByRole('button', { name: 'data', exact: true }).click()
+  await expect(page.getByRole('row')).toHaveCount(3)
+  await page.getByRole('button', { name: 'app', exact: true }).click()
+  await frame.getByRole('button', { name: 'Idea' }).click()
+  await expect(frame.getByRole('button', { name: 'Booked' })).toHaveCount(2)
+
+  await size(390, 844)
+  await expect(page.getByRole('group', { name: 'Builder' }).getByRole('button')).toHaveText(['chat', 'app', 'data'])
+  await page.getByRole('button', { name: 'chat', exact: true }).click()
+  // A phone's Enter makes a new line: the button sends.
+  await page.getByLabel('Message').fill('Show booked plans first, and add fado night 80')
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await page.getByRole('button', { name: 'app', exact: true }).click()
+  await expect(page.frameLocator('iframe[title="All plans, booked first"]').getByRole('listitem')).toHaveText(['Booked first', /Flight/, /Dinner €90 *Booked/, /Fado night €80/])
+  await size(1280, 800)
+
   await page.getByRole('button', { name: 'Keep' }).click()
-  await page.getByLabel('Keep this app').getByRole('button', { name: 'Keep' }).click()
+  const sheet = page.getByLabel('Keep this app')
+  await expect(sheet.getByText('Add the 3 items from your message')).toBeVisible()
+  await sheet.getByRole('button', { name: 'Keep' }).click()
   await expect(page).toHaveURL(/\/b\//)
   await page.reload()
-  await expect(page.frameLocator('iframe').getByRole('button', { name: 'Loop' })).toBeVisible()
+  await expect(page.frameLocator('iframe[title="All plans, booked first"]').getByRole('listitem')).toHaveCount(4)
+  await page.getByRole('button', { name: 'Change this app' }).click()
+  await expect(page.getByText('What should change?')).toBeVisible()
 })
 
 test("an app's React page reaches nothing, and a loop in one is stopped", async () => {
@@ -144,7 +226,7 @@ test("an app's React page reaches nothing, and a loop in one is stopped", async 
   await importBoard(page, 'app://pixboard', loopApp)
   const frame = page.frameLocator('iframe[sandbox]')
   await frame.getByRole('button', { name: 'Loop' }).click()
-  await expect(page.getByRole('alert')).toHaveText('The page did not finish: a loop never ends')
+  await expect(page.getByRole('alert')).toContainText('The page did not finish: a loop never ends')
   await frame.getByRole('button', { name: /^Count/ }).click()
   await expect(frame.getByRole('button', { name: 'Count 1' })).toBeVisible()
 })
