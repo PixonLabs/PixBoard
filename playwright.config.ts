@@ -18,7 +18,8 @@ export default defineConfig({
         launchOptions: { args: ['--disable-site-isolation-trials', '--disable-features=IsolateSandboxedIframes,IsolateOrigins,site-per-process'] },
       }, testMatch: /device/, timeout: 90_000, expect: { timeout: 30_000 } },
     // The Linux window itself. It needs a display, so run under xvfb-run where there is none.
-    { name: 'window', testMatch: /window/, timeout: 60_000 },
+    // Its first save starts the database, which took over 5 seconds on GitHub.
+    { name: 'window', testMatch: /window/, timeout: 60_000, expect: { timeout: 30_000 } },
   ],
   // A fresh database in memory for every run. Needs `pnpm build` and `pnpm build:device` first.
   webServer: [
