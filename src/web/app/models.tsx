@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { DEFAULT_URL, isVision, SERVICES, type Provider, type SavedModel, type Service } from '../../shared/ai'
 import { restingFor, testModel } from '../../shared/ai-swap'
 import { ai } from '../platform/ai'
-import { Back } from '../ui/icons'
+import { ArrowDown, ArrowUp, Back } from '../ui/icons'
 import { Panel } from '../ui/overlays'
 import { ModelFiles } from './model-file'
 import { useStorage } from './sync'
@@ -15,6 +15,7 @@ export const useModels = () => useQuery({ queryKey: ['models'], queryFn: () => a
 
 const field = 'h-11 w-full min-w-0 rounded bg-ground px-3'
 const link = 'h-11 px-2 font-semibold underline'
+const arrow = 'grid size-11 place-items-center rounded-full disabled:opacity-25'
 
 /** `edit` changes a saved model. `from` fills a new one in from a service. */
 function Form({ edit, from, onDone, onExample }: { edit?: SavedModel; from?: Service; onDone(): void; onExample(): void }) {
@@ -142,9 +143,9 @@ export function Models() {
       () => setStatus(note),
       () => setStatus('That did not work.'),
     )
-  const up = (i: number) => {
+  const move = (i: number, by: -1 | 1) => {
     const ids = list.map((m) => m.id)
-    ids.splice(i - 1, 2, ids[i]!, ids[i - 1]!)
+    ;[ids[i], ids[i + by]] = [ids[i + by]!, ids[i]!]
     change(ai!.order(ids), 'Order changed.')
   }
   const inUse = list.find((m) => m.enabled !== false)?.id
@@ -185,8 +186,8 @@ export function Models() {
       </p>
       <ul className="flex flex-col gap-3 empty:hidden">
         {list.map((m, i) => (
-          <li key={m.id} className="rounded-2xl border border-line wrap-anywhere">
-            <details className="group">
+          <li key={m.id} className="flex items-start rounded-2xl border border-line wrap-anywhere">
+            <details className="group min-w-0 flex-1">
               <summary className="flex cursor-pointer list-none items-center gap-3 p-3 [&::-webkit-details-marker]:hidden">
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold">{m.name + (m.id === inUse ? '  ·  in use' : m.enabled === false ? '  ·  off' : '')}</span>
@@ -214,11 +215,6 @@ export function Models() {
                   <button type="button" className={link} onClick={() => fill({ edit: m })}>
                     Edit
                   </button>
-                  {i > 0 && (
-                    <button type="button" className={link} onClick={() => up(i)}>
-                      Up
-                    </button>
-                  )}
                   <button type="button" className={link} onClick={() => change(ai!.save({ ...m, enabled: m.enabled === false }), m.enabled === false ? `${m.name} is on.` : `${m.name} is off.`)}>
                     {m.enabled === false ? 'Turn on' : 'Turn off'}
                   </button>
@@ -233,6 +229,16 @@ export function Models() {
                 )}
               </div>
             </details>
+            {list.length > 1 && (
+              <div className="flex flex-none flex-col p-1">
+                <button type="button" aria-label={`Move ${m.name} up`} disabled={i === 0} onClick={() => move(i, -1)} className={arrow}>
+                  <ArrowUp />
+                </button>
+                <button type="button" aria-label={`Move ${m.name} down`} disabled={i === list.length - 1} onClick={() => move(i, 1)} className={arrow}>
+                  <ArrowDown />
+                </button>
+              </div>
+            )}
           </li>
         ))}
       </ul>
