@@ -1,12 +1,12 @@
 // One React page of an app, in its locked frame: compiled here each time, so the freeze guard is always in.
 import { useEffect, useRef, useState } from 'react'
 import type { BoardData } from '../../shared/types'
-import { cleanSettings } from '../columns/registry'
+import { cleanSettings, converts } from '../columns/registry'
 import { useRates } from '../columns/ui-registry'
 import { useLocked } from '../parts/locked'
 import { TrashPanel } from '../parts/trash'
 import type { BoardActions } from '../views/contract'
-import { trashCount } from './functions'
+import { trashCount, usesRates } from './functions'
 import { fromPage, withSaved, type FromPage } from './messages'
 import { boot, dataOf, themeNow } from './send'
 import type { Worked } from './use-functions'
@@ -152,7 +152,8 @@ function Frame({ code, page, label, appKey, keys, worked, data, actions, onOpen,
     },
   })
 
-  const known = useRates(data.columns.some((c) => c.type === 'money') || /\bconvert\(/.test(code))
+  // Only for an app that converts: a price alone needs no rates.
+  const known = useRates(data.columns.some(converts) || usesRates(code) || /<Converter\b/.test(code))
   useEffect(() => {
     if (ready) post(dataOf(worked.data, worked.keys))
   }, [ready, worked.data.items, worked.data.columns, keys, known])

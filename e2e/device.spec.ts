@@ -330,7 +330,14 @@ test('functions work out values, change items, run rules by permission and reach
 })
 
 test('money converts in totals, with the converter a page asked for', async ({ page }) => {
+  let read = 0
+  page.on('request', (r) => r.url().startsWith('https://open.er-api.com/') && read++)
   await page.route('https://open.er-api.com/**', (r) => r.fulfill({ json: { result: 'success', time_last_update_unix: 1798329600, rates: { USD: 1, ILS: 3.7, EUR: 0.9, GBP: 0.8 } }, headers: { 'access-control-allow-origin': '*' } }))
+  // An app with prices that does not convert loads no rates.
+  await importBoard(page, '', listApp)
+  await expect(page.frameLocator('iframe[sandbox]').getByRole('listitem').first()).toBeVisible()
+  await page.waitForTimeout(2000)
+  expect(read).toBe(0)
   await importBoard(page, '', moneyApp())
   const frame = page.frameLocator('iframe[sandbox="allow-scripts allow-forms"]')
   await expect(frame.getByText('$150', { exact: true })).toBeVisible()
