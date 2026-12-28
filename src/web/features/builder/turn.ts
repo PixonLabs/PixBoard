@@ -1,7 +1,7 @@
 // One turn of the builder, in steps: first what goes in the table and what the pages are, then the functions, then each page in React.
 import { z } from 'zod'
 import type { LevelSettings, LevelValue } from '../../../blocks/columns/level/logic'
-import { findColumnType, columnTypes } from '../../../blocks/columns/registry'
+import { converts, findColumnType, columnTypes } from '../../../blocks/columns/registry'
 import { toPages } from '../../../blocks/pages/convert'
 import { keyFor, keysFor } from '../../../blocks/pages/keys'
 import { tryPage } from '../../../blocks/pages/try-page'
@@ -15,7 +15,7 @@ import { sourceData } from '../../../shared/source'
 import { positionAfter } from '../../../shared/position'
 import type { Column, Item } from '../../../shared/types'
 import { changed, dataWords } from './changed'
-import { asData, codeIn, functionNames, mergeFunctions, mergeSources, plain, saidFunction, saidSource, TRIES, writeFunctions, type LeftOut } from './logic'
+import { asData, codeIn, Failed, functionNames, mergeFunctions, mergeSources, plain, saidFunction, saidSource, TRIES, writeFunctions, type Builtin, type LeftOut } from './logic'
 import { DATA_RULES, EXAMPLE_ACTION, EXAMPLE_VALUE, PAGE_RULES } from './rules'
 import { readJson, tolerate } from './tolerate'
 
@@ -39,7 +39,8 @@ const answer = z.object({
   sources: z.array(saidSource).max(6).default([]),
   items: z.array(entry).max(60).default([]),
   samples: z.array(entry).max(12).default([]),
-  screens: z.array(z.object({ id: z.string(), name: z.string(), about: z.string().optional(), write: z.boolean().optional() })).max(6).default([]),
+  // Up to 6 pages, and as many to take away.
+  screens: z.array(z.object({ id: z.string(), name: z.string(), about: z.string().optional(), write: z.boolean().optional(), remove: z.boolean().optional() })).max(12).default([]),
 })
 
 /** An old app as the pages it would be, and what stands in for the page of a screen that has none. */
@@ -153,10 +154,38 @@ export interface ToWrite {
   now?: string
   /** Functions that were left out of the app. */
   without?: string[]
+  /** Functions a column's conversion does instead. */
+  builtin?: string[]
 }
 
-/** What the draft becomes after the first step. Throws with a reason the model can act on. `last`: no more tries, so what can't be used is left out. */
-export function apply(draft: Draft, text: string, board: { name: string; groupId: string; onBoard?: boolean }, last = false): { draft: Draft; say: string; sent: boolean; write: ToWrite[]; writes: string[]; left: LeftOut[] } {
+const mentions = (text: string, words: string[]) => words.some((w) => new RegExp(`\\b${w}\\b`).test(text))
+
+/** Money columns told to convert, unless the answer said itself whether they do. */
+const converting = (columns: Column[], ids: Set<string>, noConvert: Set<string>) => columns.map((c) => (ids.has(c.id) && !noConvert.has(c.id) ? { ...c, settings: { ...(c.settings as object), convert: true } } : c))
+
+const quoted = (words: string[]) => [...new Set(words)].map((w) => `“${w}”`).join(', ').replace(/, (?=[^,]*$)/, ' and ')
+
+function builtinNote(builtin: Builtin[], columns: Column[]): string {
+  const named = builtin.flatMap((b) => columns.find((c) => c.id === b.column)?.name ?? [])
+  return `PixBoard now converts ${quoted(named)} by itself, so ${quoted(builtin.map((b) => b.title))} needed no function.`
+}
+
+export interface Applied {
+  draft: Draft
+  say: string
+  sent: boolean
+  write: ToWrite[]
+  writes: string[]
+  left: LeftOut[]
+  builtin: Builtin[]
+  /** The functions this answer sent that are in the app. */
+  mine: string[]
+  /** Money columns the answer itself set not to convert. */
+  noConvert: Set<string>
+}
+
+/** What the draft becomes after the first step. Throws with a reason the model can act on. `last`: no more tries, so what can't be used is left out. `failed`: the functions could not be written, so the app keeps the ones it had. */
+export function apply(draft: Draft, text: string, board: { name: string; groupId: string; onBoard?: boolean }, last = false, failed = false): Applied {
   const data = tolerate(readJson(text)) as { functions?: { name: string; title?: unknown }[] } | null
   // On the last try, a function that can't even be read does not take the rest with it.
   const unread = (last ? (data?.functions ?? []) : []).flatMap((f) => {
@@ -242,6 +271,9 @@ export function apply(draft: Draft, text: string, board: { name: string; groupId
     }
   }
 
+  const noConvert = new Set(changes.flatMap((c) => ('settings' in c && (c.settings as { convert?: unknown } | undefined)?.convert !== undefined ? [c.do === 'add' ? c.as : c.column] : [])))
+  for (const c of columns) if (converts(c)) noConvert.delete(c.id)
+
   // A type may be named by its id, its name, or the id it was sent under.
   const level = columns.find((c) => c.type === 'level')
   const types = (level?.settings as LevelSettings | undefined)?.options ?? []
@@ -305,22 +337,30 @@ export function apply(draft: Draft, text: string, board: { name: string; groupId
   }
   // Columns a function named and that are gone are dropped from what it may change.
   const still = shown?.functions ? withKeys(shown, nextKeys).functions!.list : []
-  const read = mergeFunctions(still, said.functions, names, { columns, keys: nextKeys, column: keyOf }, last)
-  const { list } = read
+  const read = mergeFunctions(still, said.functions, names, { columns, keys: nextKeys, column: keyOf, noConvert }, last)
+  let { list } = read
+  const { builtin } = read
   const left = [...unread, ...read.left]
-  const asSent = names.filter((n, i) => !said.functions[i]!.remove && !read.left.some((f) => f.name === n))
+  let asSent = names.filter((n, i) => !said.functions[i]!.remove && ![...read.left, ...builtin].some((f) => f.name === n))
+  if (failed) {
+    left.push(...asSent.map((name) => ({ name, title: list.find((f) => f.name === name)!.title, why: 'it could not be written' })))
+    list = list.flatMap((f) => (asSent.includes(f.name) ? still.filter((x) => x.name === f.name) : [f]))
+    asSent = []
+  }
+  const table = converting(columns, read.convert, noConvert)
   // Addresses are not asked for when no function that came with them is left.
   const wantedSources = left.length && !asSent.length ? said.sources.filter((s) => s.remove) : said.sources
   if (left.length && said.functions.length === read.left.length && ![said.columns, said.items, said.screens, wantedSources].some((x) => x.length)) throw new Error(left.map((f) => f.why).join('\n'))
-  if (said.sources.some((s) => !s.remove) && !list.length && !last) throw new Error('An address is only read by functions, and there are none')
+  if (said.sources.some((s) => !s.remove) && !list.length && !builtin.length && !last) throw new Error('An address is only read by functions, and there are none')
   const sources = list.length ? mergeSources(shown?.sources ?? [], wantedSources) : []
   const code = shown?.functions?.code ?? ''
-  const named = (word: string) => new RegExp(`\\b${word}\\b`).test(code)
+  const named = (word: string) => mentions(code, [word])
   // The file is written again for what was sent, and all of it when a column or an address it names changed.
   const stale = !code || gone.some(named) || sources.some((s) => !shown?.sources?.some((x) => x.as === s.as && x.url === s.url)) || Boolean(shown?.sources?.some((x) => !sources.some((s) => s.as === x.as) && named(x.as)))
-  const writes = !list.length ? [] : stale ? list.map((f) => f.name) : list.map((f) => f.name).filter((n) => asSent.includes(n))
+  if (failed && ((list.length > 0 && gone.some(named)) || ![said.columns, said.items, said.screens].some((x) => x.length))) throw new Error('Nothing to keep')
+  const writes = !list.length || failed ? [] : stale ? list.map((f) => f.name) : list.map((f) => f.name).filter((n) => asSent.includes(n))
   const goneNames = functions.map((f) => f.name).filter((n) => !list.some((f) => f.name === n))
-  const uses = (code: string) => [...gone, ...goneNames].some((key) => new RegExp(`\\b${key}\\b`).test(code))
+  const uses = (code: string) => mentions(code, [...gone, ...goneNames])
   /** The app with the functions and addresses it has now. */
   const withLogic = ({ functions: _, sources: __, ...app }: ReactApp): ReactApp => ({ ...app, format: list.length ? 3 : 2, ...(list.length && { functions: { code, list } }), ...(sources.length && { sources }) })
 
@@ -329,28 +369,50 @@ export function apply(draft: Draft, text: string, board: { name: string; groupId
   let app = draft.app
   // Pages change when the answer says so, and when they can't stay as they are.
   const broken = app?.format === 1 ? list.length > 0 || !checkApp(app, columns).app : app?.screens.some((s) => !s.code || uses(s.code))
+  const without = left.map((f) => f.name).filter((n) => !list.some((f) => f.name === n))
+  const absent = [...without, ...builtin.map((b) => b.name)]
   if (said.screens.length || broken) {
-    const list = said.screens.length ? said.screens : shown!.screens.map((s) => ({ ...s, write: false }))
-    const taken = new Set<string>()
-    const screens = list.map((s, i) => {
-      const before = shown?.screens.find((x) => x.id === s.id) ?? shown?.screens.find((x) => same(x.name, s.name))
-      let id = before?.id ?? (screenId(s.id) || `page${i + 1}`)
-      while (taken.has(id)) id = `${id.slice(0, 60)} ${i + 1}`
+    const before = shown?.screens ?? []
+    const found = new Set<string>()
+    const entries = said.screens.map((s) => {
+      const free = before.filter((x) => !found.has(x.id))
+      const was = free.find((x) => x.id === s.id) ?? free.find((x) => same(x.name, s.name))
+      if (was) found.add(was.id)
+      return { s, was }
+    })
+    // A page the answer does not list stays, in its place.
+    const listed = entries.filter((e) => !e.s.remove)
+    const rest = before.filter((x) => !entries.some((e) => e.s.remove && e.was === x))
+    const all = rest.every((x) => listed.some((e) => e.was === x))
+    const order = all ? listed : [...rest.map((was) => listed.find((e) => e.was === was) ?? { s: undefined, was }), ...listed.filter((e) => !e.was)]
+    if (!order.length) throw new Error('An app needs at least one page')
+    if (order.length > 6) throw new Error('An app has at most 6 pages. Take one away with {"id": ..., "remove": true}, or put two together')
+    const taken = new Set(rest.map((x) => x.id))
+    const screens = order.map(({ s, was }, i) => {
+      let id = was?.id ?? (screenId(s!.id) || `page${i + 1}`)
+      while (!was && taken.has(id)) id = `${id.slice(0, 60)} ${i + 1}`
       taken.add(id)
-      const about = (s.about?.trim() || before?.about || s.name || id).slice(0, 1500)
-      const code = before?.code
-      if ((s.write ?? about !== before?.about) || !code || uses(code)) write.push({ id, now: code ?? old.now[id] })
-      return { id, name: s.name.trim().slice(0, 80) || before?.name || name, about, ...(code && { code }) }
+      const code = was?.code
+      if (!s) {
+        if (!code || uses(code)) write.push({ id, now: code ?? old.now[id] })
+        return was!
+      }
+      let about = (s.about?.trim() || was?.about || s.name || id).slice(0, 1500)
+      // A page told of a function it does not use is written, whatever "write" says.
+      const unused = code !== undefined && list.some((f) => mentions(about, [f.name]) && !mentions(code, [f.name]))
+      if ((s.write ?? about !== was?.about) || !code || uses(code) || unused) write.push({ id, now: code ?? old.now[id] })
+      else if (mentions(about, absent)) about = was!.about
+      return { id, name: s.name.trim().slice(0, 80) || was?.name || name, about, ...(code && { code }) }
     })
     app = withLogic({ format: 2, name, keys: nextKeys, screens })
   } else if (app) app = app.format === 1 ? { ...app, name } : withLogic({ ...app, keys: nextKeys, name })
 
   const doubts = draft.doubts?.filter((d) => !writes.length && list.some((f) => f.name === d.name))
   const sentSomething = Boolean(said.screens.length || said.columns.length || said.items.length || said.functions.length || said.sources.length)
-  const without = left.map((f) => f.name).filter((n) => !list.some((f) => f.name === n))
   if (without.length) write.forEach((w) => (w.without = without))
+  if (builtin.length) write.forEach((w) => (w.builtin = builtin.map((b) => b.name)))
   const note = left.length && `${left.map((f) => `“${f.title}”`).join(', ')} could not be made, so ${left.length > 1 ? 'they were' : 'it was'} left out. Ask for ${left.length > 1 ? 'them on their own' : 'it on its own'}.`
-  return { draft: { app, columns, items, ...(doubts && { doubts }), ...(draft.allowed && { allowed: draft.allowed }) }, say: note ? `${said.say} ${note}`.trim() : said.say, sent: sentSomething, write, writes, left }
+  return { draft: { app, columns: table, items, ...(doubts && { doubts }), ...(draft.allowed && { allowed: draft.allowed }) }, say: note ? `${said.say} ${note}`.trim() : said.say, sent: sentSomething, write, writes, left, builtin, mine: asSent, noConvert }
 }
 
 /** The person said no to an address: no other answer is asked for. */
@@ -393,12 +455,13 @@ export interface Told {
 /** Writes each page with a request of its own, and runs it hidden before taking it. */
 async function writePages(ai: AiNative, app: ReactApp, columns: Column[], write: ToWrite[], check: typeof tryPage, swap: boolean, on: Told): Promise<ReactApp> {
   const screens = [...app.screens]
-  for (const { id, now, without } of write) {
+  for (const { id, now, without, builtin } of write) {
     const i = screens.findIndex((s) => s.id === id)
     const screen = screens[i]!
     const system = pagePrompt(app, id, columns)
     const missing = without ? `\nThese functions do not exist, so leave out what needs them: ${without.join(', ')}.` : ''
-    const wish = `<about>${screen.about.replaceAll('<', '\\u003c')}</about>${missing}` + (now ? `\nThis is the page as it is now. Change it to match, and keep the rest:\n${now}` : '')
+    const instead = builtin ? `\nThese functions do not exist: ${builtin.join(', ')}. The pieces' totals convert by themselves, and convert(value, 'USD') is there for the rest.` : ''
+    const wish = `<about>${screen.about.replaceAll('<', '\\u003c')}</about>${missing}${instead}` + (now ? `\nThis is the page as it is now. Change it to match, and keep the rest:\n${now}` : '')
     const messages: Message[] = [{ role: 'user', text: wish }]
     // The next try goes to another model when there is one.
     const refused: string[] = []
@@ -511,31 +574,67 @@ export async function turn(ai: AiNative, draft: Draft, board: Board, chat: Messa
       messages.push({ role: 'assistant', text }, { role: 'user', text: `That answer was refused: ${refusal(error as Error)}. Send the whole corrected JSON only.` })
     }
   }
-  if (read.sent && !read.left.length && !read.write.length && !read.writes.length && !changed(draft, read.draft).length) {
+  if (read.sent && !read.left.length && !read.builtin.length && !read.write.length && !read.writes.length && !changed(draft, read.draft).length) {
     on.step?.('Nothing in the app changed. Asking once more')
     try {
       const again = await ask(ai, system, [...messages, { role: 'assistant', text }, { role: 'user', text: UNCHANGED }], swap, { json: true, step: on.step })
       const next = apply(draft, again, board, true)
       await readSources(next)
       read = next
+      text = again
     } catch (error) {
       if (error instanceof Refused) throw error
       // A bonus: the first answer was usable, so it stays.
       console.error(error)
     }
   }
-  const data = dataWords(draft, read.draft)
+  let data = dataWords(draft, read.draft)
   on.data?.(read.draft, data)
-  let { app, doubts } = read.draft
+  let { app, doubts, columns } = read.draft
   let functions: string | undefined
+  let builtin = read.builtin
   if (app && app.format !== 1 && read.writes.length) {
-    const written = await writeFunctions(ai, app, read.draft.columns, read.writes, answers, board.checkFunctions ?? tryFunctions, swap, on)
-    ;({ app, doubts, words: functions } = written)
-    on.functions?.(functions)
+    try {
+      const written = await writeFunctions(ai, app, columns, read.writes, answers, board.checkFunctions ?? tryFunctions, swap, on, { mine: read.mine, gone: builtin.map((b) => b.name), noConvert: read.noConvert })
+      ;({ app, doubts, words: functions } = written)
+      on.functions?.(functions)
+      if (written.builtin.length) {
+        builtin = [...builtin, ...written.builtin]
+        columns = converting(columns, new Set(written.builtin.map((b) => b.column)), read.noConvert)
+        without(read, app as ReactApp, pagesOf(draft.app, draft.columns).app, written.builtin)
+      }
+    } catch (error) {
+      if (!(error instanceof Failed)) throw error
+      // The rest of the answer is not lost with the functions.
+      try {
+        read = apply(draft, text, board, true, true)
+      } catch (why) {
+        console.error(why)
+        throw error
+      }
+      ;({ app, doubts, columns } = read.draft)
+      data = dataWords(draft, read.draft)
+      on.data?.(read.draft, data)
+      on.functions?.('Left out')
+      builtin = read.builtin
+    }
   }
-  if (app && app.format !== 1 && read.write.length) app = await writePages(ai, app, read.draft.columns, read.write, board.check ?? tryPage, swap, on)
-  const next: Draft = { ...read.draft, app, ...(doubts && { doubts }), ...(allowed.size && { allowed: [...allowed] }) }
+  if (app && app.format !== 1 && read.write.length) app = await writePages(ai, app, columns, read.write, board.check ?? tryPage, swap, on)
+  const next: Draft = { ...read.draft, app, columns, ...(doubts && { doubts }), ...(allowed.size && { allowed: [...allowed] }) }
   const what = changed(draft, next)
   const page = read.write.length ? 'Built and checked' : what.some((w) => w.includes('the page')) ? 'Updated' : 'No change'
-  return { draft: next, say: read.say, changed: what, card: { data, ...(functions && { functions }), page } }
+  const say = builtin.length ? `${read.say} ${builtinNote(builtin, columns)}`.trim() : read.say
+  return { draft: next, say, changed: what, card: { data, ...(functions && { functions }), page } }
+}
+
+/** After functions were taken out: pages that call one are written, and the rest keep the text they had. */
+function without(read: Applied, app: ReactApp, before: ReactApp | null, builtin: Builtin[]) {
+  const names = builtin.map((b) => b.name)
+  for (const [i, screen] of app.screens.entries()) {
+    if (read.write.some((w) => w.id === screen.id)) continue
+    const old = before?.screens.find((s) => s.id === screen.id)
+    if (screen.code && mentions(screen.code, names)) read.write.push({ id: screen.id, now: screen.code })
+    else if (old && mentions(screen.about, names)) app.screens[i] = { ...screen, about: old.about }
+  }
+  read.write.forEach((w) => (w.builtin = [...new Set([...(w.builtin ?? []), ...names])]))
 }

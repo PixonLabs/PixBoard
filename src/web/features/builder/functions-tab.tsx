@@ -138,6 +138,7 @@ export function FunctionsTab({ app, columns, doubts, working, onSettle }: { app:
           <p dir="auto" className="wrap-anywhere">
             {f.about} {changes(f, say.named)}
           </p>
+          {!f.examples.length && usesRates(app.functions!.code) && <p className="border-t border-line pt-2 text-sm text-soft">No examples: its result depends on today’s exchange rates.</p>}
           {f.examples.map((e, at) => {
             const doubt = doubts.find((d) => d.name === f.name && d.at === at)
             const result = say.result(f, e.gives) + (doubt ? ` or ${say.result(f, doubt.got)}` : '')
@@ -168,7 +169,6 @@ export function FunctionsTab({ app, columns, doubts, working, onSettle }: { app:
           })}
         </article>
       ))}
-      {usesRates(app.functions!.code) && <p className="text-sm text-soft">The examples use made-up exchange rates: one US dollar is 2 of any other currency. The app uses the real ones.</p>}
       {app.sources && (
         <section aria-label="Addresses" className="glass flex flex-col gap-2 p-4">
           <h2 className="text-[17px] font-bold">Read from the internet</h2>

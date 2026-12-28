@@ -1,4 +1,5 @@
 // The check without AI for an app's functions: its own examples, then made-up items, none, and many. Real items never go in.
+import { convertAmount, type PerDollar } from '../../shared/convert'
 import { EXAMPLE_TODAY, type AppFunction, type ReactApp } from '../../shared/mini-app'
 import type { BoardData, Column, Item } from '../../shared/types'
 import { family } from '../columns/family'
@@ -10,8 +11,12 @@ import { madeUp } from './try-page'
 
 type Loose = Record<string, unknown>
 const MANY = 1000
-/** The rates of the examples, as DATA_RULES tells them: they never change, so an example stays right. */
+/** Made-up rates that never change, so a check gives the same each time. */
 const EXAMPLE_PER = Object.fromEntries(currencies().map((c) => [c, c === 'USD' ? 1 : 2]))
+/** Other rates, where every pair differs: a result that moves with them depends on the day. */
+const OTHER_PER = Object.fromEntries(currencies().map((c, i) => [c, c === 'USD' ? 1 : 3 + i]))
+/** Money no column is likely to be in, for made-up items. */
+const FOREIGN = ['NOK', 'SEK', 'DKK', 'CHF', 'PLN', 'CZK', 'HUF']
 export type Example = AppFunction['examples'][number]
 
 /** An example the code does not agree with: which one, and what the code gave, in the shape of its "gives". */
@@ -103,27 +108,65 @@ function after(app: ReactApp, data: Pick<BoardData, 'columns' | 'items'>, wanted
   return { got, right }
 }
 
+const money = (x: unknown): x is { amount: number; currency: string } => isObject(x) && typeof x.amount === 'number' && typeof x.currency === 'string'
+
+/** One money result of items all in `foreign`, run with: a) base rates, b) the foreign rate doubled, c) the amounts doubled, d) every rate but the dollar's and the foreign one doubled, e) both c and d. */
+export function wrongMoney(foreign: string, a: unknown, b: unknown, c: unknown, d: unknown, e: unknown): 'labelled' | 'target' | undefined {
+  if (!money(a) || a.currency === foreign) return
+  if (same(a, b) && !same(a, c)) return 'labelled'
+  // Only what comes from the amounts: a fixed fee in another currency may move with its rate.
+  if (a.currency === 'USD' && money(c) && money(d) && money(e) && !same({ ...a, amount: c.amount - a.amount }, { ...a, amount: e.amount - d.amount })) return 'target'
+}
+
+/** Whether a result is only a money column in its own currency, which the column shows by itself: each item's amount, or their total. In every run. */
+export function onlyConverts(total: boolean, column: Column, runs: { items: Item[]; per: PerDollar; got: unknown }[]): boolean {
+  const { currency } = column.settings as { currency: string }
+  let some = false
+  return (
+    runs.every(({ items, per, got }) => {
+      const each = items.map((i) => {
+        const cell = i.values[column.id]
+        return money(cell) ? convertAmount(cell.amount, cell.currency, currency, per) : null
+      })
+      const found = each.filter((n) => n !== null)
+      some ||= found.length > 0
+      if (total) return money(got) && same({ amount: found.reduce((a, b) => a + b, 0), currency }, got)
+      return items.every((item, n) => same(each[n] === null ? null : { amount: each[n], currency }, (got as Record<string, unknown>)[item.id]))
+    }) && some
+  )
+}
+
 const about = (f: AppFunction) => ({ ...f, title: f.name })
 /** The app with one function only, so another's mistake is not counted against it. */
 const only = (app: ReactApp, f: AppFunction): ReactApp => ({ ...app, functions: { code: app.functions!.code, list: [about(f)] } })
 
 /** What one function gives for one example. */
-export async function tryExample(fns: Functions, app: ReactApp, js: string, columns: Column[], f: AppFunction, example: Example, sources: Sources): Promise<{ got: unknown; right: boolean }> {
+export async function tryExample(fns: Functions, app: ReactApp, js: string, columns: Column[], f: AppFunction, example: Example, sources: Sources, per = EXAMPLE_PER): Promise<{ got: unknown; right: boolean }> {
   const { before, ...data } = exampleBoard(app, columns, example)
   if (f.kind === 'value' || f.kind === 'total') {
-    const made = await valuesOf(fns, only(app, f), js, data, EXAMPLE_TODAY, sources, EXAMPLE_PER)
+    const made = await valuesOf(fns, only(app, f), js, data, EXAMPLE_TODAY, sources, per)
     if (made.problems.length) throw new Error(made.problems[0])
     const got = (f.kind === 'total' ? made.totals[f.name] : made.values[f.name]?.[data.items[0]!.id]) ?? null
     return { got, right: same(example.gives, got) }
   }
   const rule = f.kind === 'rule'
-  const changes = await runFunction(fns, app, js, data, f, { today: EXAMPLE_TODAY, sources, per: EXAMPLE_PER, ...(rule && { item: data.items[0]!.id, before: before ?? (f.on?.includes('add') ? null : data.items[0]!) }) })
+  const changes = await runFunction(fns, app, js, data, f, { today: EXAMPLE_TODAY, sources, per, ...(rule && { item: data.items[0]!.id, before: before ?? (f.on?.includes('add') ? null : data.items[0]!) }) })
   return after(app, data, isObject(example.gives) ? example.gives : {}, changes)
 }
 
 
-/** What is wrong with the functions (`problems`, to send back), and which examples the code does not agree with (`doubts`). */
-export async function tryFunctions(code: string, app: ReactApp, columns: Column[], sources: Sources = {}): Promise<{ problems: string[]; doubts: Doubt[] }> {
+export interface Tried {
+  /** What is wrong with the functions, to send back. */
+  problems: string[]
+  /** Examples the code does not agree with. */
+  doubts: Doubt[]
+  /** Examples whose result depends on the day's rates: no example can be right about them. */
+  bound?: { name: string; at: number }[]
+  /** Functions that only do what a money column's conversion does. */
+  repeats?: { name: string; column: string }[]
+}
+
+export async function tryFunctions(code: string, app: ReactApp, columns: Column[], sources: Sources = {}): Promise<Tried> {
   if (!locked()) return { problems: ['Functions run only in the installed PixBoard apps'], doubts: [] }
   let js: string
   try {
@@ -135,6 +178,8 @@ export async function tryFunctions(code: string, app: ReactApp, columns: Column[
   const made = { ...app, functions: { code, list } }
   const problems = new Set<string>()
   const doubts: Doubt[] = []
+  const bound: NonNullable<Tried['bound']> = []
+  const repeats: NonNullable<Tried['repeats']> = []
   const fns = openFunctions()
   const tried = async (what: string, run: () => Promise<void>) => {
     try {
@@ -168,13 +213,69 @@ export async function tryFunctions(code: string, app: ReactApp, columns: Column[
         if (f.on?.some((w) => w !== 'add')) await tried(`${f.name}, after a change`, async () => void (await runFunction(fns, made, js, { columns, items }, f, { sources, item: item.id, before: { ...items[1]!, id: item.id } })))
       }
     }
+    // A wrong conversion is found here: nobody can tell it from the examples.
+    const priced = columns.filter((c) => c.type === 'money')
+    if (priced.length && !problems.size) {
+      const own = priced.map((c) => (c.settings as { currency?: string }).currency)
+      const foreign = FOREIGN.find((c) => !own.includes(c))!
+      const inForeign = (times: number) =>
+        items.map((item) => ({ ...item, values: { ...item.values, ...Object.fromEntries(priced.flatMap(({ id }) => (money(item.values[id]) ? [[id, { amount: item.values[id].amount * times, currency: foreign }]] : []))) } }))
+      const base = inForeign(1)
+      const others = Object.fromEntries(Object.entries(EXAMPLE_PER).map(([c, n]) => [c, c === 'USD' || c === foreign ? n : n * 2]))
+      const runs = [
+        { items: base, per: EXAMPLE_PER },
+        { items: base, per: { ...EXAMPLE_PER, [foreign]: EXAMPLE_PER[foreign]! * 2 } },
+        { items: inForeign(2), per: EXAMPLE_PER },
+        { items: base, per: others },
+        { items: inForeign(2), per: others },
+      ]
+      const key = Object.keys(app.keys).find((k) => app.keys[k] === priced[0]!.id) ?? 'price'
+      const judge = (name: string, [a, b, c, d, e]: unknown[]) => {
+        const wrong = wrongMoney(foreign, a, b, c, d, e)
+        if (!wrong) return
+        const { currency } = a as { currency: string }
+        const what = wrong === 'labelled' ? `an amount in another currency is called ${currency} without converting it` : `the result says ${currency} but was converted to another currency`
+        problems.add(`${name}: ${what}. convert(item.${key}, '${currency}') reads the item's own currency by itself, and its target must be the currency in the result`)
+      }
+      const worth = list.filter((f) => (f.kind === 'value' || f.kind === 'total') && f.gives === 'money')
+      if (worth.length) {
+        await tried('Values and totals', async () => {
+          const out = []
+          for (const run of runs) out.push(await worked('With made-up prices', run.items, run.per))
+          for (const f of worth) {
+            const total = f.kind === 'total'
+            const got = out.map((o) => (total ? o.totals[f.name] : (o.values[f.name] ?? {})))
+            if (total) judge(f.name, got)
+            else for (const { id } of base) judge(f.name, got.map((values) => (values as Loose)[id]))
+            const column = priced.find((c) => onlyConverts(total, c, runs.map((run, i) => ({ ...run, got: got[i] }))))
+            if (column) repeats.push({ name: f.name, column: column.id })
+          }
+        })
+      }
+      const setsMoney = (f: AppFunction) => (f.kind === 'action' || f.kind === 'rule') && f.changes?.some((w) => w === 'add' || priced.some((c) => c.id === app.keys[w]))
+      for (const f of list.filter(setsMoney)) {
+        await tried(f.name, async () => {
+          const out: Map<string, unknown>[] = []
+          for (const run of runs) {
+            const item = run.items[0]!
+            const rule = f.kind === 'rule' && { item: item.id, before: f.on?.includes('add') ? null : { ...run.items[1]!, id: item.id } }
+            const changes = await runFunction(fns, made, js, { columns, items: run.items }, f, { sources, today: EXAMPLE_TODAY, per: run.per, ...rule })
+            out.push(new Map(changes.flatMap((c, n): [string, unknown][] => (c.do === 'set' ? [[`${c.item} ${c.column}`, c.value]] : c.do === 'add' ? Object.entries(c.values).map(([column, v]) => [`${n} ${column}`, v]) : []))))
+          }
+          for (const place of out[0]!.keys()) judge(f.name, out.map((o) => o.get(place)))
+        })
+      }
+    }
     // A function that fails on made-up items says so there: its examples would only say it again.
     if (!problems.size) {
       for (const f of list) {
         for (const [at, example] of f.examples.entries()) {
           await tried(`${f.name}, example ${at + 1}`, async () => {
             const { got, right } = await tryExample(fns, made, js, columns, f, example, sources)
-            if (!right) doubts.push({ name: f.name, at, got })
+            if (right) return
+            const again = await tryExample(fns, made, js, columns, f, example, sources, OTHER_PER)
+            if (same(got, again.got)) doubts.push({ name: f.name, at, got })
+            else bound.push({ name: f.name, at })
           })
         }
       }
@@ -182,5 +283,5 @@ export async function tryFunctions(code: string, app: ReactApp, columns: Column[
   } finally {
     fns.close()
   }
-  return { problems: [...problems].slice(0, 5), doubts }
+  return { problems: [...problems].slice(0, 5), doubts, bound, repeats }
 }

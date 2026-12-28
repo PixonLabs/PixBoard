@@ -84,10 +84,40 @@ const JOBS = JSON.stringify({
   screens: [{ id: 'jobs', name: 'Jobs', about: 'Repair jobs with their price', write: true }],
 })
 
+// Money in three currencies, and functions that only repeat the conversion. The first code converts to the wrong currency.
+const money = (amount: number, currency: string) => ({ amount, currency })
+const SHOP = JSON.stringify({
+  say: 'Your prices are ready.',
+  name: 'Shop',
+  columns: [
+    { do: 'add', as: 'price', type: 'money', name: 'Price', settings: { currency: 'USD' } },
+    { do: 'add', as: 'currency', type: 'tag', name: 'Currency', settings: { options: ['USD', 'EUR', 'JPY'].map((c, i) => option(c, c, i)) } },
+  ],
+  functions: [
+    { name: 'shownPrice', title: 'Shown price', kind: 'value', gives: 'money', about: 'The price in dollars.', examples: [example([{ name: 'A', price: money(3, 'EUR') }], money(6, 'USD'))] },
+    { name: 'allPrices', title: 'All prices', kind: 'total', gives: 'money', about: 'The prices together.', examples: [example([{ name: 'A', price: money(5, 'USD') }, { name: 'B', price: money(3, 'EUR') }], money(11, 'USD'))] },
+  ],
+  items: [{ name: 'Pear', values: { price: money(3, 'EUR'), currency: 'EUR' } }],
+  screens: [{ id: 'shop', name: 'Shop', about: 'Shop prices', write: true }],
+})
+const shopFunctions = (to: string) => `import { convert } from 'pixboard/functions'
+const one = (i: any) => { const n = i.price ? convert(i.price, ${to}) : null; return n === null ? null : { amount: n, currency: 'USD' } }
+export const shownPrice = (item: any) => one(item)
+export const allPrices = ({ items }: any) => ({ amount: items.reduce((n: number, i: any) => n + (one(i)?.amount ?? 0), 0), currency: 'USD' })`
+const SHOP_PAGE = `import { useBoard, money } from 'pixboard'
+
+export default function Shop() {
+  const { items } = useBoard()
+  return <ul>{items.map((i) => <li key={i.id}>{i.name} {money(i.price)}</li>)}</ul>
+}`
+
 /** Answers as a model would, in each step. */
 function pretend(messages: { role: string; content: string }[]): string {
   sent.push(messages[0]!.content)
   const last = messages.at(-1)!.content
+  if (messages[0]!.content.startsWith('You write the functions') && messages[1]!.content.includes('allPrices')) return shopFunctions(last.includes('PixBoard ran your functions') ? "'USD'" : "i.currency?.id ?? 'USD'")
+  if (messages[1]!.content.includes('Shop prices')) return SHOP_PAGE
+  if (last.includes('shop prices')) return SHOP
   if (messages[0]!.content.startsWith('You write the functions')) return '```ts\n' + JOB_FUNCTIONS + '\n```'
   if (messages[0]!.content.startsWith('You write one page') && messages[1]!.content.includes('Repair jobs')) return JOB_PAGE
   if (messages[0]!.content.startsWith('You write one page')) {
@@ -306,6 +336,22 @@ test('the builder writes functions, asks which example is right, and the rule wo
   await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
   await expect(page.getByLabel('Day for Lamp')).toHaveValue(/^\d{4}-\d\d-\d\d$/)
   // Saves end before the next test leaves this page, which would ask otherwise.
+  await page.waitForTimeout(2000)
+})
+
+test('the builder finds a wrong conversion itself and lets the column convert', async () => {
+  await page.waitForTimeout(2000)
+  await page.goto('app://pixboard/build/new')
+  await page.getByLabel('Message').fill('My shop prices')
+  await page.getByLabel('Message').press('Enter')
+  await expect(page.getByText('PixBoard now converts “Price” by itself, so “Shown price” and “All prices” needed no function.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Keep', exact: true })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Functions tab' })).toBeHidden()
+  await page.getByRole('button', { name: 'Keep', exact: true }).click()
+  await page.getByLabel('Keep this app').getByRole('button', { name: 'Keep' }).click()
+  await expect(page).toHaveURL(/\/b\//)
+  await page.getByRole('button', { name: 'Table', exact: true }).click()
+  await expect(page.getByLabel('Currency of Price for Pear')).toHaveValue('EUR')
   await page.waitForTimeout(2000)
 })
 

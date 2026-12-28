@@ -78,6 +78,11 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
+### Unreleased
+- PixBoard finds a wrong currency conversion itself, and no longer asks you which of two made-up amounts is right.
+- When a column's own conversion is enough, it is turned on and no extra function is made.
+- A change no longer drops the pages it doesn't mention, and if the app's logic can't be written you still get the rest.
+
 ### 0.19.1
 - PixBoard understands more of the ways AI models describe an app's logic. If one part still can't be made, you get the rest and are told what was left out.
 - Asking for converted totals uses the built-in conversion, not a function the AI writes.

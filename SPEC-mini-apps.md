@@ -50,7 +50,7 @@ Asked for on 2026-12-27: "change the whole ai apps to be like Monday", with an A
 
 - `columns` works as today, plus a `key` for each new column: the name the page's code uses.
 - `items` are the ones the person wrote or pasted. On a new board with none, a few are marked "Sample", as today.
-- The model names columns by key. `screens` empty means no page changes; otherwise it is the whole app.
+- The model names columns by key. `screens` lists only new and changed pages: the others stay, and `"remove": true` takes one away. Empty means no page changes.
 - Only screens with `write` go to step 2, and any with no page yet or one that uses a removed column. "Add these five items" or a question needs one request only.
 - The table shows at once, under **Data**, while the page is being written.
 
@@ -289,7 +289,7 @@ A converter is being built into PixBoard itself: it reads the rates, converts, a
 - A total, action or rule named like a new column is renamed. Only a value takes the column's place.
 - A change to any function, or to a column or address its code names, writes the whole file again.
 - The last answer of an address is kept in IndexedDB.
-- `convert(money, 'USD')` gives a number, as it does in a page. Examples use made-up rates: one US dollar is 2 of any other currency.
+- `convert(money, 'USD')` gives a number, as it does in a page. Rates change, so an example never shows a conversion: its money is in one currency, and one with two is dropped. PixBoard finds a wrong conversion by running the code on made-up items with other rates and amounts. A function that only repeats a column's conversion is taken out, and the column converts.
 
 ### Format 3
 

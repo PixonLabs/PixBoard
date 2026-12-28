@@ -1,6 +1,6 @@
 // A turn with functions, with a stand-in AI and a stand-in check: the real one needs a frame, see e2e.
 import { describe, expect, it, vi } from 'vitest'
-import { same } from '../src/blocks/pages/try-functions'
+import { onlyConverts, same, wrongMoney, type Tried } from '../src/blocks/pages/try-functions'
 import type { AiNative } from '../src/shared/ai'
 import { EXAMPLE_TODAY, type ReactApp } from '../src/shared/mini-app'
 import { changed } from '../src/web/features/builder/changed'
@@ -35,7 +35,7 @@ const jobs = said({ name: 'Jobs', columns, functions: [price, spread], screens }
 
 async function ask(draft: Draft, answers: string[], more: Partial<Board> = {}) {
   const { ai, asked } = standIn(answers)
-  const checks = vi.fn(more.checkFunctions ?? (async () => ({ problems: [] as string[], doubts: [] })))
+  const checks = vi.fn(more.checkFunctions ?? (async (): Promise<Tried> => ({ problems: [], doubts: [] })))
   const out = await turn(ai, draft, { name: 'B', groupId: 'g', wantSamples: false, check: async () => [], ...more, checkFunctions: checks }, [{ role: 'user', text: 'go' }], false)
   return { ...out, asked, checks, app: out.draft.app as ReactApp }
 }
@@ -67,9 +67,29 @@ describe('a turn with functions', () => {
   })
 
   it('changes nothing after three bad files', async () => {
-    const draft = structuredClone(empty)
-    await expect(ask(draft, [jobs, file('1'), file('2'), file('3')], { checkFunctions: async () => ({ problems: ['It crashed'], doubts: [] }) })).rejects.toThrow('The functions could not be made (It crashed). Nothing changed.')
-    expect(draft).toEqual(empty)
+    const first = await made()
+    const draft = structuredClone(first.draft)
+    await expect(ask(draft, [said({ functions: [price] }), file('1'), file('2'), file('3')], { checkFunctions: crash })).rejects.toThrow('The functions could not be made (It crashed). Nothing changed.')
+    expect(draft).toEqual(first.draft)
+  })
+
+  const crash = async (): Promise<Tried> => ({ problems: ['It crashed'], doubts: [] })
+
+  it('keeps the rest of the answer when the functions cannot be written', async () => {
+    const out = await ask(empty, [jobs, file('1'), file('2'), file('3'), page('one')], { checkFunctions: crash })
+    expect([out.app.format, out.app.functions, out.draft.columns.length]).toEqual([2, undefined, 2])
+    expect(out.say).toBe('ok “Price”, “Spread” could not be made, so they were left out. Ask for them on their own.')
+    expect(out.asked[4]!.messages[1]!.content).toContain('These functions do not exist, so leave out what needs them: price, spread.')
+    // What the app had stays.
+    const first = await made()
+    const more = { name: 'late', title: 'Late', kind: 'value', gives: 'number', examples: [{ items: [{ name: 'A' }], gives: 1 }] }
+    const next = await ask(first.draft, [said({ functions: [more], items: [{ name: 'Lamp' }] }), file('1'), file('2'), file('3')], { checkFunctions: crash })
+    expect(next.app.functions).toEqual(first.app.functions)
+    expect(next.draft.items.map((i) => i.name)).toEqual(['Lamp'])
+    // Not when the old file names a column that goes.
+    const code = { ...first.app, functions: { ...first.app.functions!, code: 'export const price = (i) => i.hours' } }
+    const gone = said({ columns: [{ do: 'remove', column: 'hours' }] })
+    await expect(ask({ ...first.draft, app: code }, [gone, file('1'), file('2'), file('3')], { checkFunctions: crash })).rejects.toThrow('could not be made')
   })
 
   it('asks about a wrong example once, then leaves it to the person', async () => {
@@ -223,5 +243,116 @@ describe('a turn with functions', () => {
     expect(same({ A: { day: null } }, { A: {} })).toBe(true)
     expect(same({ amount: 1, currency: 'EUR' }, { amount: 1, currency: 'USD' })).toBe(false)
     expect(same(1, null)).toBe(false)
+  })
+})
+
+const usd = (amount: number) => ({ amount, currency: 'USD' })
+const eur = (amount: number) => ({ amount, currency: 'EUR' })
+const jpy = (amount: number) => ({ amount, currency: 'JPY' })
+const costs = [
+  { do: 'add', as: 'cost', type: 'money', name: 'Cost', settings: { currency: 'USD' } },
+  { do: 'add', as: 'people', type: 'number', name: 'People' },
+  { do: 'add', as: 'pick', type: 'tag', name: 'Pick', settings: { options: [{ id: 'EUR', name: 'EUR' }] } },
+]
+const example = (items: object[], gives: unknown) => ({ items: items.map((i, n) => ({ name: `Item ${n + 1}`, ...i })), gives })
+const shown = {
+  name: 'shownCost',
+  title: 'Shown cost',
+  kind: 'value',
+  gives: 'money',
+  examples: [
+    // Wrapped in the item's name and the function's.
+    example([{ cost: usd(5) }], { 'Item 1': { shownCost: usd(5) } }),
+    example([{ cost: eur(3) }], usd(6)),
+    example([{ cost: jpy(200) }], usd(2)),
+    example([{ cost: usd(10) }], null),
+  ],
+}
+// Its items hold what another function works out.
+const allCost = { name: 'allCost', title: 'All cost', kind: 'total', gives: 'money', about: 'The sum of shownCost', examples: [example([{ cost: usd(5), shownCost: usd(5) }, { cost: eur(3), shownCost: usd(6) }], usd(11))] }
+const share = { name: 'share', title: 'Share', kind: 'value', gives: 'money', examples: [example([{ cost: usd(10), people: 2 }], usd(5)), example([{ cost: eur(4), people: 2 }], usd(4))] }
+const euros = { name: 'euros', title: 'In euros', kind: 'value', gives: 'money', examples: [example([{ cost: usd(10) }], eur(20))] }
+const three = ['shop', 'totals', 'notes'].map((id) => ({ id, name: id, about: `The ${id}`, write: true }))
+const shop = (functions: object[], more: object = {}) => said({ name: 'Shop', columns: costs, functions, screens: three, ...more })
+const settings = (draft: Draft) => draft.columns[0]!.settings
+
+describe('money and functions', () => {
+  const totals: Partial<Board> = { checkFunctions: async (_, __, columns) => ({ problems: [], doubts: [], repeats: [{ name: 'allCost', column: columns[0]!.id }] }) }
+
+  it('takes out what the column converts by itself, asks nothing and keeps the third page', async () => {
+    const out = await ask(empty, [shop([shown, allCost]), file('1'), page('a'), page('b'), page('c')], totals)
+    expect(out.asked).toHaveLength(5)
+    expect(settings(out.draft)).toEqual({ currency: 'USD', convert: true })
+    expect([out.app.format, out.app.functions, out.draft.doubts]).toEqual([2, undefined, []])
+    expect(out.say).toBe('ok PixBoard now converts “Cost” by itself, so “Shown cost” and “All cost” needed no function.')
+    // The writer never gets the one taken out first, and is told as it is still named.
+    expect(out.asked[1]!.messages[1]!.content).not.toContain('"name":"shownCost"')
+    expect(out.asked[1]!.messages[1]!.content).toContain("These functions do not exist, so don't call them: shownCost.")
+    expect(out.asked[2]!.messages[1]!.content).toContain('These functions do not exist: shownCost, allCost.')
+    const next = await ask(out.draft, [said({ screens: [{ id: 'totals', name: 'Sums', about: 'The sums', write: false }] })])
+    expect(next.app.screens.map((s) => s.name)).toEqual(['shop', 'Sums', 'notes'])
+  })
+
+  it('keeps a conversion inside a bigger sum, and one into another currency', () => {
+    const read = (functions: object[], more: object = {}) => apply(empty, shop(functions, more), { name: 'B', groupId: 'g' })
+    const split = read([share])
+    expect((split.draft.app as ReactApp).functions!.list[0]!.examples).toHaveLength(1)
+    expect(settings(split.draft)).toMatchObject({ convert: true })
+    const other = read([euros])
+    expect((other.draft.app as ReactApp).functions!.list[0]).toMatchObject({ name: 'euros', examples: [] })
+    expect(settings(other.draft)).toEqual({ currency: 'USD' })
+    // An answer that says the column does not convert keeps its function.
+    const off = read([shown], { columns: [{ ...costs[0], settings: { currency: 'USD', convert: false } }, ...costs.slice(1)] })
+    expect([off.builtin, settings(off.draft)]).toEqual([[], { currency: 'USD', convert: false }])
+  })
+
+  it('drops an example that moves with the rates, and keeps the question on its own example', async () => {
+    const two = { ...spread, examples: [spread.examples, spread.examples] }
+    const check = async (): Promise<Tried> => ({ problems: [], doubts: [{ name: 'spread', at: 1, got: {} }], bound: [{ name: 'spread', at: 0 }] })
+    const out = await ask(empty, [said({ name: 'Jobs', columns, functions: [two], screens }), file('1'), file('1'), page('one')], { checkFunctions: check })
+    expect(out.app.functions!.list[0]!.examples).toHaveLength(1)
+    expect(out.draft.doubts).toEqual([{ name: 'spread', at: 0, got: {} }])
+  })
+
+  it('keeps unlisted pages, removes one only when told, and has at most six', async () => {
+    const first = await ask(empty, [shop([]), page('a'), page('b'), page('c')])
+    const board = { name: 'B', groupId: 'g' }
+    const after = (screens: object[]) => apply(first.draft, said({ screens }), board).draft.app as ReactApp
+    expect(after([{ id: 'x', name: 'Totals', about: 'New', write: true }]).screens.map((s) => [s.id, s.about])).toEqual([['shop', 'The shop'], ['totals', 'New'], ['notes', 'The notes']])
+    expect(after([{ id: 'totals', remove: true }, { id: 'more', name: 'more' }]).screens.map((s) => s.id)).toEqual(['shop', 'notes', 'more'])
+    expect(after([...three].reverse()).screens.map((s) => s.id)).toEqual(['notes', 'totals', 'shop'])
+    expect(() => after(['d', 'e', 'f', 'g'].map((id) => ({ id, name: id })))).toThrow('at most 6 pages')
+  })
+
+  it('writes a listed page that names a function it does not use, and keeps the text of one not written', async () => {
+    const first = await ask(empty, [shop([share]), file('1'), page('a'), page('b'), page('c')])
+    const named = { ...three[0], about: 'Shows share', write: false }
+    const out = apply(first.draft, said({ screens: [named] }), { name: 'B', groupId: 'g' })
+    expect(out.write.map((w) => w.id)).toEqual(['shop'])
+    const lost = apply(first.draft, said({ functions: [{ name: 'other', kind: 'action' }], screens: [{ ...named, about: 'Shows other' }] }), { name: 'B', groupId: 'g' }, true)
+    expect([lost.write, (lost.draft.app as ReactApp).screens[0]!.about]).toEqual([[], 'The shop'])
+  })
+
+  it('finds a wrong conversion by running other rates and amounts', () => {
+    const nok = { amount: 50, currency: 'NOK' }
+    expect(wrongMoney('NOK', usd(50), usd(50), usd(100), usd(50), usd(100))).toBe('labelled')
+    expect(wrongMoney('NOK', usd(25), usd(12.5), usd(50), usd(12.5), usd(25))).toBe('target')
+    expect(wrongMoney('NOK', usd(25), usd(12.5), usd(50), usd(25), usd(50))).toBeUndefined()
+    // With a fixed fee in a third currency.
+    expect(wrongMoney('NOK', usd(30), usd(17.5), usd(55), usd(27.5), usd(52.5))).toBeUndefined()
+    expect(wrongMoney('NOK', eur(50), eur(25), eur(100), eur(100), eur(200))).toBeUndefined()
+    // A fixed price, and the item's own money.
+    expect(wrongMoney('NOK', usd(5), usd(5), usd(5), usd(5), usd(5))).toBeUndefined()
+    expect(wrongMoney('NOK', nok, nok, { ...nok, amount: 100 }, nok, { ...nok, amount: 100 })).toBeUndefined()
+  })
+
+  it('knows a result that is only the column converted', () => {
+    const column = { id: 'c', type: 'money', name: 'Cost', position: 'a', settings: { currency: 'USD' } }
+    const items = [10, 20].map((amount, n) => ({ id: `${n}`, groupId: 'g', name: 'x', notes: '', position: 'a', values: { c: { amount, currency: 'NOK' } } }))
+    const run = (got: unknown) => [{ items, per: { USD: 1, NOK: 2 }, got }]
+    expect(onlyConverts(false, column, run({ 0: usd(5), 1: usd(10) }))).toBe(true)
+    expect(onlyConverts(false, column, run({ 0: usd(2.5), 1: usd(5) }))).toBe(false)
+    expect(onlyConverts(true, column, run(usd(15)))).toBe(true)
+    expect(onlyConverts(true, column, run(eur(15)))).toBe(false)
   })
 })
