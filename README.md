@@ -78,7 +78,7 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
-### Unreleased
+### 0.19.1
 - PixBoard understands more of the ways AI models describe an app's logic. If one part still can't be made, you get the rest and are told what was left out.
 - Asking for converted totals uses the built-in conversion, not a function the AI writes.
 - Changing a column's currency settings is no longer silently ignored.
