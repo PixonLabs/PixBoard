@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { expect, test, type BrowserContext } from '@playwright/test'
-import { attacksFail, functionsWork, importBoard, listApp, loopApp, moneyApp, outsideWorld } from './pages'
+import { attacksFail, functionsWork, importBoard, listApp, loopApp, moneyApp, outsideWorld, pickerApp } from './pages'
 
 test('the installed app needs no sign-in, works offline and keeps its boards', async ({ page, context }) => {
   await page.goto('/')
@@ -353,6 +353,23 @@ test('money converts in totals, with the converter a page asked for', async ({ p
   await frame.getByLabel('1 ILS in USD').press('Enter')
   // 370 shekels, and 50 dollars at 2 shekels each.
   await expect(frame.getByText('₪470', { exact: true })).toBeVisible()
+})
+
+test('Show and hide holds the converter and the option colors a page asked for', async ({ page }) => {
+  await page.route('https://open.er-api.com/**', (r) => r.fulfill({ json: { result: 'success', time_last_update_unix: 1798329600, rates: { USD: 1, ILS: 3.7 } }, headers: { 'access-control-allow-origin': '*' } }))
+  await importBoard(page, '', pickerApp())
+  const frame = page.frameLocator('iframe[sandbox]')
+  await frame.getByRole('button', { name: 'Show and hide' }).click()
+  await frame.getByRole('button', { name: 'ILS', exact: true }).click()
+  await expect(frame.getByLabel('1 ILS in USD')).toHaveValue('0.27027')
+  await frame.getByRole('button', { name: 'Color of Booked' }).click()
+  await frame.getByRole('button', { name: 'Aqua' }).click()
+  await frame.getByRole('button', { name: 'Color of Booked' }).click()
+  await expect(frame.getByRole('button', { name: 'Aqua' })).toHaveAttribute('aria-pressed', 'true')
+  // Kept by the board, not just the page.
+  await page.waitForTimeout(2000)
+  await page.reload()
+  await expect(frame.getByRole('heading', { name: /^Booked/ })).toHaveClass(/bg-tag-15/)
 })
 
 test('a page reaches nothing outside its frame', async ({ page }) => {

@@ -27,7 +27,8 @@ export interface ColumnLogic<Value = any, Settings = any> {
 }
 
 /** The choices of a tag column, shared by one choice and several. */
-export const TAG_COLORS = 5
+/** As many as theme.css and tag-colors.ts have. */
+export const TAG_COLORS = 16
 export const optionList = z.object({
   options: z
     .array(

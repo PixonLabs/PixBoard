@@ -630,7 +630,7 @@ Step 1 alone gives people only the new column types, because nothing can make an
 Built this way unless the owner says otherwise.
 1. One board per app. Reading other boards can come later without changing existing apps.
 2. No sharing of apps between people until boards can be shared (backlog 2.4). "Who added it" waits for that too.
-3. Five tag colors, as today.
+3. Sixteen tag colors. A page can let the person pick them in Show and hide.
 4. No button to send us a feature request yet.
 
 **Check early**

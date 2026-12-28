@@ -172,10 +172,12 @@ export const actions: BoardActions = {
   setValue: (item, column, value) => change({ do: 'set', item, column, value }),
   // Functions run in the app around the frame.
   applyChanges: nothing,
-  // shortcut: only the converter's settings pass. A piece cannot add an option to a column, when pages need it add a message for it.
+  // shortcut: only the converter's settings and option colors pass. A piece cannot add an option to a column, when pages need it add a message for it.
   setSettings: (column, settings) => {
-    const { currency, custom } = settings as { currency?: string; custom?: Record<string, number> }
+    const { currency, custom, options } = settings as { currency?: string; custom?: Record<string, number>; options?: { id: string; color: number }[] }
     if (currency) change({ do: 'money', column, currency, custom })
+    const had = (data.get().columns.find((c) => c.id === column)?.settings as { options?: { id: string; color: number }[] } | undefined)?.options
+    for (const o of options ?? []) if (had?.some((h) => h.id === o.id && h.color !== o.color)) change({ do: 'color', column, option: o.id, color: o.color })
   },
   addItem: (_, name, values) => (change({ do: 'add', name, values }), ''),
   renameItem: (item, name) => change({ do: 'rename', item, name }),

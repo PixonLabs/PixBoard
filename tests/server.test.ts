@@ -141,7 +141,7 @@ describe('columns and groups', () => {
     const id = newId()
     const base = `/boards/${b.board.id}`
     expect((await dana('POST', `${base}/columns`, { id, type: 'tag', name: 'Topic', position: 'a5' })).status).toBe(204)
-    expect((await dana('PATCH', `${base}/columns/${id}`, { settings: { options: [{ id: 'x', name: 'Home', color: 9 }] } })).status).toBe(400)
+    expect((await dana('PATCH', `${base}/columns/${id}`, { settings: { options: [{ id: 'x', name: 'Home', color: 16 }] } })).status).toBe(400)
     expect((await dana('PATCH', `${base}/columns/${id}`, { settings: { options: [{ id: 'x', name: 'Home', color: 1 }] } })).status).toBe(204)
     const item = await addItem(dana, b, 'Paint')
     expect((await dana('PUT', `${base}/items/${item}/values/${id}`, { value: 'x' })).status).toBe(204)

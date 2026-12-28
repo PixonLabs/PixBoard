@@ -147,13 +147,18 @@ function Frame({ code, page, label, appKey, keys, worked, data, actions, onOpen,
         const column = data.columns.find((c) => c.id === message.column && c.type === 'money')
         const next = column && cleanSettings(column.type, { ...(column.settings as object), currency: message.currency, custom: message.custom })
         if (column && next) actions.setSettings(column.id, next)
+      } else if (message.do === 'color') {
+        const column = data.columns.find((c) => c.id === message.column)
+        const options = (column?.settings as { options?: { id: string }[] } | undefined)?.options
+        const next = column && options && cleanSettings(column.type, { ...(column.settings as object), options: options.map((o) => (o.id === message.option ? { ...o, color: message.color } : o)) })
+        if (column && next) actions.setSettings(column.id, next)
       } else return false
       return true
     },
   })
 
   // Only for an app that converts: a price alone needs no rates.
-  const known = useRates(data.columns.some(converts) || usesRates(code) || /<Converter\b/.test(code))
+  const known = useRates(data.columns.some(converts) || usesRates(code) || /<Converter\b|<ShowHide\b[^>]*\bcurrency=/.test(code))
   useEffect(() => {
     if (ready) post(dataOf(worked.data, worked.keys))
   }, [ready, worked.data.items, worked.data.columns, keys, known])

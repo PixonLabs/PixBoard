@@ -77,6 +77,28 @@
   --color-on-tag-3: #17533a;
   --color-tag-4: #f9d0de;
   --color-on-tag-4: #7a1f42;
+  --color-tag-5: #ffcfcc;
+  --color-on-tag-5: #8a1f17;
+  --color-tag-6: #ffe9a8;
+  --color-on-tag-6: #6b4e00;
+  --color-tag-7: #bfeeea;
+  --color-on-tag-7: #0c5751;
+  --color-tag-8: #e0f3b0;
+  --color-on-tag-8: #44600a;
+  --color-tag-9: #d8dde8;
+  --color-on-tag-9: #313c52;
+  --color-tag-10: #f4ccf2;
+  --color-on-tag-10: #6f1c6b;
+  --color-tag-11: #ead9c4;
+  --color-on-tag-11: #5f4120;
+  --color-tag-12: #b9c2ff;
+  --color-on-tag-12: #1f2670;
+  --color-tag-13: #ffd27a;
+  --color-on-tag-13: #5c3b00;
+  --color-tag-14: #ff9fb8;
+  --color-on-tag-14: #5c0a22;
+  --color-tag-15: #9be7f2;
+  --color-on-tag-15: #064a55;
   --font-sans: 'Rubik Variable', system-ui, sans-serif;
 }
 @layer base {

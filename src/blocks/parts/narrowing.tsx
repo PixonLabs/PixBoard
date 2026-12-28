@@ -1,5 +1,9 @@
 import { useState } from 'react'
+import { TAG_FILL } from '../../web/ui/tag-colors'
 import { Panel } from '../../web/ui/overlays'
+import type { Column } from '../../shared/types'
+import type { MoneySettings } from '../columns/registry'
+import { CurrencyChoices } from '../columns/ui-registry'
 import type { PartProps } from './contract'
 import { lanes } from './data'
 
@@ -50,8 +54,48 @@ export function Filters({ spec, data, filters, setFilters }: PartProps<'filters'
   )
 }
 
+type Option = { id: string; name: string; color: number }
+const COLORS = ['Lavender', 'Blue', 'Peach', 'Green', 'Pink', 'Red', 'Yellow', 'Teal', 'Lime', 'Grey', 'Purple', 'Brown', 'Indigo', 'Gold', 'Rose', 'Aqua']
+
+/** Each option of a column, and the colors it can have. */
+function Colors({ column, onChange }: { column: Column; onChange(settings: unknown): void }) {
+  const [picking, setPicking] = useState('')
+  const settings = column.settings as { options?: Option[] }
+  const options = settings.options ?? []
+  const paint = (id: string, color: number) => {
+    onChange({ ...settings, options: options.map((o) => (o.id === id ? { ...o, color } : o)) })
+    setPicking('')
+  }
+  return (
+    <fieldset>
+      <legend className="pb-2 font-semibold">{column.name} colors</legend>
+      <div className="flex flex-wrap gap-2">
+        {options.map((o) => (
+          <button key={o.id} type="button" dir="auto" aria-label={`Color of ${o.name}`} aria-expanded={picking === o.id} onClick={() => setPicking(picking === o.id ? '' : o.id)} className={`h-11 rounded-full px-4 font-medium ${TAG_FILL[o.color]}`}>
+            {o.name}
+          </button>
+        ))}
+      </div>
+      {options.some((o) => o.id === picking) && (
+        <div role="group" aria-label="Colors" className="grid grid-cols-4 sm:grid-cols-8 justify-items-center gap-2 pt-3">
+          {COLORS.map((name, color) => (
+            <button key={name} type="button" aria-label={name} aria-pressed={options.some((o) => o.id === picking && o.color === color)} onClick={() => paint(picking, color)} className={`size-11 rounded-full border border-line aria-pressed:shadow-[0_0_0_2px_var(--card),0_0_0_4px_var(--ink)] ${TAG_FILL[color]}`} />
+          ))}
+        </div>
+      )}
+    </fieldset>
+  )
+}
+
+interface Extras {
+  /** A money column whose currency and rates are chosen here. */
+  money?: Column
+  /** Columns whose option colors are chosen here. */
+  colored?: Column[]
+}
+
 /** Chooses which lanes and card fields one lane part shows. */
-export function ShowHide({ spec, data, part, groupBy, hidden, setHidden }: PartProps<'show-hide'>) {
+export function ShowHide({ spec, data, actions, part, groupBy, hidden, setHidden, money, colored }: PartProps<'show-hide'> & Extras) {
   const [open, setOpen] = useState(false)
   const target = part(spec.for)
   if (target?.type !== 'cards' && target?.type !== 'list') return null
@@ -82,6 +126,17 @@ export function ShowHide({ spec, data, part, groupBy, hidden, setHidden }: PartP
               {target.fields.map((id) => choice(`field:${id}`, data.columns.find((c) => c.id === id)?.name ?? ''))}
             </fieldset>
           )}
+          {money && (
+            <fieldset className="flex flex-col gap-3">
+              <legend className="pb-2 font-semibold">Currency</legend>
+              <CurrencyChoices
+                settings={money.settings as MoneySettings}
+                used={[...new Set(data.items.flatMap((i) => (i.values[money.id] as { currency?: string } | undefined)?.currency ?? []))]}
+                onChange={(next) => actions.setSettings(money.id, next)}
+              />
+            </fieldset>
+          )}
+          {colored?.map((column) => <Colors key={column.id} column={column} onChange={(next) => actions.setSettings(column.id, next)} />)}
         </Panel>
       )}
     </>

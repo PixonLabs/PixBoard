@@ -109,9 +109,19 @@ export function Filters({ view, columns }: { view: View; columns: string[] }) {
 }
 
 /** `for` is the id of a Cards or List on the page. */
-export function ShowHide({ view, for: target = 'cards', groupBy, fields = [], only }: { view: View; for?: string; groupBy?: string; fields?: string[]; only?: string }) {
+export function ShowHide({ view, for: target = 'cards', groupBy, fields = [], only, currency, colors }: { view: View; for?: string; groupBy?: string; fields?: string[]; only?: string; currency?: string; colors?: string[] }) {
+  const { columns } = data.use()
+  const column = (key: string) => columns.find((c) => c.id === columnId(key))
+  const money = currency === undefined ? undefined : column(currency)
   const part: Part = { id: target, type: 'list', groupBy: maybe(groupBy), fields: fields.map(columnId), only }
-  return <ShowHidePart {...useScreen({ view }, false, part)} spec={{ id: 'show-hide', type: 'show-hide', for: target }} />
+  return (
+    <ShowHidePart
+      {...useScreen({ view }, false, part)}
+      spec={{ id: 'show-hide', type: 'show-hide', for: target }}
+      money={money?.type === 'money' ? money : undefined}
+      colored={colors?.flatMap((key) => column(key) ?? [])}
+    />
+  )
 }
 
 export function GroupBy({ view, for: target = 'cards', choices, now }: { view: View; for?: string; choices: string[]; now?: string }) {

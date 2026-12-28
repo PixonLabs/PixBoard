@@ -7,7 +7,24 @@ import { figures, lanes, shown, type Lane } from './data'
 import { Missing } from './missing'
 
 // Written out, so the build finds every class.
-const TAG_STROKE = ['stroke-tag-0', 'stroke-tag-1', 'stroke-tag-2', 'stroke-tag-3', 'stroke-tag-4']
+const TAG_STROKE = [
+  'stroke-tag-0',
+  'stroke-tag-1',
+  'stroke-tag-2',
+  'stroke-tag-3',
+  'stroke-tag-4',
+  'stroke-tag-5',
+  'stroke-tag-6',
+  'stroke-tag-7',
+  'stroke-tag-8',
+  'stroke-tag-9',
+  'stroke-tag-10',
+  'stroke-tag-11',
+  'stroke-tag-12',
+  'stroke-tag-13',
+  'stroke-tag-14',
+  'stroke-tag-15',
+]
 const PROGRESS_STROKE = { todo: 'stroke-todo', doing: 'stroke-doing', stuck: 'stroke-stuck', done: 'stroke-done' }
 const fill = (c: Lane['color']) => (typeof c === 'number' ? TAG_FILL[c] : PROGRESS_FILL[c])
 const stroke = (c: Lane['color']) => (typeof c === 'number' ? TAG_STROKE[c] : PROGRESS_STROKE[c])

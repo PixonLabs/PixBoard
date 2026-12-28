@@ -352,3 +352,21 @@ export async function attacksFail(page: Page, heard: () => { leaks: string[]; ud
   }
   expect(heard()).toEqual({ leaks: [], udp: 0 })
 }
+
+const PICKER = `import { Cards, ShowHide, useView } from 'pixboard'
+export default function Spend() {
+  const view = useView()
+  return (
+    <div className="flex flex-col gap-3 p-1">
+      <ShowHide view={view} for="cards" groupBy="booking" currency="cost" colors={['booking']} />
+      <Cards view={view} groupBy="booking" fields={['booking', 'cost']} total={{ measure: 'sum', column: 'cost' }} />
+    </div>
+  )
+}`
+
+/** A page whose Show and hide also holds the converter and the option colors. */
+export function pickerApp() {
+  const file = JSON.parse(moneyApp())
+  file.apps[0].definition = { ...JSON.parse(boardFile('Picking', PICKER)).apps[0].definition }
+  return JSON.stringify(file)
+}
