@@ -138,6 +138,17 @@ describe('a turn with functions', () => {
     expect(out.asked[2]!.messages.at(-1)!.content).toContain('could not be read (error 404)')
   })
 
+  it('keeps the rest of the answer when an address can not be read on the last try', async () => {
+    const answer = said({ name: 'Jobs', columns, functions: [price], sources: [rates], screens })
+    const read = async (): Promise<string> => {
+      throw new Error('error 401')
+    }
+    const out = await ask(empty, [answer, answer, answer, page('one')], { allow: async () => true, read })
+    expect(out.draft.columns).toHaveLength(2)
+    expect(out.app.functions).toBeUndefined()
+    expect(out.say).toContain('I could not read')
+  })
+
   it('writes the page again when a function it uses goes, and drops format 3 with the last one', async () => {
     const first = await ask(empty, [jobs, file('1'), page('price spread')])
     const out = await ask(first.draft, [said({ functions: [{ name: 'price', remove: true }] }), page('spread')])

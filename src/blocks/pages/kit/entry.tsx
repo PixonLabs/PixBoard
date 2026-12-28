@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import * as runtime from 'react/jsx-runtime'
 import { MenuProvider } from '../../../web/ui/menu'
+import { searchLongSelects } from '../../../web/ui/search-select'
 import { setRates } from '../../../shared/rates'
 import { data, report, saved, say, useBoard, useSaved, useView } from './board'
 import { makeTick } from './guard'
@@ -17,6 +18,8 @@ window.addEventListener('unhandledrejection', (e) => report(reason(e.reason)))
 
 // Nothing takes a form here: sending one would only replace the page with a browser error. After the page's own handler, which React's form actions need.
 window.addEventListener('submit', (e) => e.preventDefault())
+
+searchLongSelects()
 
 class Catch extends React.Component<{ children: React.ReactNode }, { error?: unknown }> {
   state: { error?: unknown } = {}

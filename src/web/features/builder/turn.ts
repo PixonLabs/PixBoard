@@ -389,7 +389,7 @@ export function apply(draft: Draft, text: string, board: { name: string; groupId
   // Addresses are not asked for when no function that came with them is left.
   const wantedSources = left.length && !asSent.length ? said.sources.filter((s) => s.remove) : said.sources
   if (left.length && said.functions.length === read.left.length && ![said.columns, said.items, said.screens, wantedSources].some((x) => x.length)) throw new Error(left.map((f) => f.why).join('\n'))
-  if (said.sources.some((s) => !s.remove) && !list.length && !builtin.length && !last) throw new Error('An address is only read by functions, and there are none')
+  if (said.sources.some((s) => !s.remove) && !list.length && !builtin.length && !last) throw new Error('An address is only read by functions, and there are none. PixBoard already has the list of currencies, exchange rates and search in long lists: for those send "sources": [] and no function')
   const sources = list.length ? mergeSources(shown?.sources ?? [], wantedSources) : []
   const code = shown?.functions?.code ?? ''
   const named = (word: string) => mentions(code, [word])
@@ -458,6 +458,14 @@ export function apply(draft: Draft, text: string, board: { name: string; groupId
 
 /** The person said no to an address: no other answer is asked for. */
 class Refused extends AiError {}
+
+class Unread extends Error {}
+
+/** The answer without what it wanted from the internet. */
+function offline(draft: Draft, text: string, board: Parameters<typeof apply>[2], host: string): Applied {
+  const read = apply(draft, JSON.stringify({ ...(readJson(text) as object), sources: [], functions: [] }), board, true)
+  return { ...read, say: `${read.say} I could not read ${host}, so nothing that needs it was made.` }
+}
 
 /** What the model is told about a refused answer. */
 function refusal(error: Error): string {
@@ -593,9 +601,9 @@ export async function turn(ai: AiNative, draft: Draft, board: Board, chat: Messa
     for (const s of sources) {
       on.step?.(`Reading ${new URL(s.url).hostname}`)
       const answered = await board.read!(s.url).catch((error: Error) => {
-        throw new Error(`The address ${s.url} of "${s.as}" could not be read (${error.message}). Use another address`)
+        throw new Unread(`The address ${s.url} of "${s.as}" could not be read (${error.message}). Use another address, or none if PixBoard already has what it holds`)
       })
-      if (!answered.trim()) throw new Error(`The address ${s.url} of "${s.as}" answered with nothing. Use another address`)
+      if (!answered.trim()) throw new Unread(`The address ${s.url} of "${s.as}" answered with nothing. Use another address`)
       answers[s.as] = sourceData(answered)
     }
   }
@@ -614,6 +622,13 @@ export async function turn(ai: AiNative, draft: Draft, board: Board, chat: Messa
       console.error(error)
       // What it sent, so the log can explain the error. The log keeps the first 1000 characters.
       console.error('Refused answer:', text)
+      // A bad address on the last try does not take the rest of the answer with it.
+      if (attempt === TRIES && error instanceof Unread) {
+        const host = [...new Set((read!.draft.app as ReactApp).sources?.filter((s) => !(s.as in answers)).map((s) => new URL(s.url).hostname))].join(', ')
+        read = offline(draft, text, board, host)
+        answers = {}
+        if (read.sent) break
+      }
       if (attempt === TRIES) throw new AiError(`The model’s answer could not be used (${why(error)}). Nothing changed.`)
       on.step?.(`The answer had a mistake (${why(error)}). Asking for a fix, try ${attempt + 1} of ${TRIES}`)
       refused.push(by)

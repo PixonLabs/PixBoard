@@ -19,6 +19,7 @@ import { fitDesktop } from './platform/desktop'
 import { onDevice } from './platform/server'
 import { MenuProvider } from './ui/menu'
 import { ToastProvider, useToast } from './ui/overlays'
+import { searchLongSelects } from './ui/search-select'
 import './ui/theme.css'
 import './ui/looks.css'
 
@@ -44,6 +45,7 @@ addEventListener('beforeunload', (e) => client.isMutating() > 0 && e.preventDefa
 watchErrors()
 fitAndroid()
 fitDesktop()
+searchLongSelects()
 
 function App() {
   const { userId, isPending } = useUser()
