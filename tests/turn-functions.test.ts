@@ -4,7 +4,7 @@ import { same } from '../src/blocks/pages/try-functions'
 import type { AiNative } from '../src/shared/ai'
 import { EXAMPLE_TODAY, type ReactApp } from '../src/shared/mini-app'
 import { changed } from '../src/web/features/builder/changed'
-import { dataPrompt, turn, type Board, type Draft } from '../src/web/features/builder/turn'
+import { apply, dataPrompt, turn, type Board, type Draft } from '../src/web/features/builder/turn'
 import { codeIn, shapeOf } from '../src/web/features/builder/logic'
 
 let models = 0
@@ -144,6 +144,77 @@ describe('a turn with functions', () => {
     expect(out.draft.columns.map((c) => c.name)).toEqual(['Hours', 'Day'])
     expect(out.app.functions!.list[0]).toMatchObject({ name: 'allHours', examples: [{ items: [{ name: 'A', hours: 1 }] }] })
     expect(Object.keys(out.app.keys)).toEqual(['hours', 'day'])
+  })
+
+  const board = { name: 'B', groupId: 'g' }
+  const reading = (functions: object[], draft = empty, more: object = { columns }, last = false) => apply(draft, said({ ...more, functions }), board, last)
+  const broken = { name: 'convert', title: 'Move', kind: 'action', changes: ['nowhere'], examples: spread.examples }
+  const hollow = { name: 'other', title: 'Other', kind: 'action' }
+
+  it('reads changes as an object, as objects, or as one word with commas', () => {
+    for (const changes of [{ day: true, hours: true }, [{ column: 'day' }, { hours: 1 }], 'day, hours']) {
+      const out = reading([{ ...spread, changes }], empty, { columns, screens })
+      expect((out.draft.app as ReactApp).functions!.list[0]!.changes).toEqual(['day', 'hours'])
+    }
+    const comma = { columns: [...columns, { do: 'add', as: 'size', type: 'number', name: 'Width, cm' }], screens }
+    expect((reading([{ ...spread, changes: ['Width, cm'] }], empty, comma).draft.app as ReactApp).functions!.list[0]!.changes).toEqual(['size'])
+  })
+
+  it('reads a result sent as an action, and what it gives off its examples', () => {
+    const examples = [{ items: [{ name: 'A', hours: 1 }], gives: 40 }, { items: [{ name: 'B' }], gives: null }]
+    const two = [{ items: [{ name: 'A', hours: 1 }, { name: 'B', hours: 2 }], gives: 3 }]
+    const out = reading(
+      [
+        { name: 'pay', kind: ' Action ', examples },
+        { name: 'sum', kind: 'convert', examples: two },
+        { name: 'late', kind: 'value', examples: [{ items: [{ name: 'A' }], gives: true }] },
+        { name: 'word', kind: 'value', gives: 'String', examples: [{ items: [{ name: 'A' }], gives: 'x' }] },
+      ],
+      empty,
+      { columns, screens },
+    )
+    expect((out.draft.app as ReactApp).functions!.list.map((f) => [f.kind, f.gives])).toEqual([['value', 'number'], ['total', 'number'], ['value', 'checkbox'], ['value', 'text']])
+  })
+
+  it('reports every wrong function at once, with the shape, then leaves them out on the last try', async () => {
+    const answer = said({ name: 'Jobs', columns, functions: [broken, price, hollow], screens })
+    const out = await ask(empty, [answer, answer, answer, file('1'), page('one')])
+    const told = out.asked[1]!.messages.at(-1)!.content
+    expect(told).toContain('Function "move": there is no column "nowhere"')
+    expect(told).toContain('Function "other": give 2 to 4 examples')
+    expect(told).toContain('"changes":["day"]')
+    expect(out.app.functions!.list.map((f) => f.name)).toEqual(['move', 'price'])
+    expect(out.draft.columns).toHaveLength(2)
+    expect(out.say).toBe('ok “Other” could not be made, so it was left out. Ask for it on its own.')
+    expect(out.asked[4]!.messages[1]!.content).toContain('These functions do not exist, so leave out what needs them: other.')
+    expect(out.app.screens[0]!.about).toBe('Jobs with their price')
+  })
+
+  it('keeps the old version of a function it can not change, and asks for no address for one left out', async () => {
+    const first = await made()
+    const rates = { as: 'rates', url: 'https://example.com/rates.json' }
+    const out = reading([{ name: 'spread', kind: 'rule' }, { name: 'price', gives: 'colour' }, hollow], first.draft, { screens, sources: [rates] }, true)
+    const app = out.draft.app as ReactApp
+    expect(app.functions!.list).toEqual(first.app.functions!.list)
+    expect([app.sources, out.writes]).toEqual([undefined, []])
+    expect(out.say).toContain('“Spread”, “Price”, “Other” could not be made, so they were left out.')
+    // A function that can't even be read is left out the same way.
+    expect(reading([{ ...price, about: 5 }], empty, { columns, screens }, true).say).toContain('“Price” could not be made')
+  })
+
+  it('still fails when nothing in the answer can be used', () => {
+    expect(() => reading([hollow], empty, {}, true)).toThrow('Function "other"')
+    expect(() => reading([hollow], empty, { sources: [{ as: 'r', url: 'https://example.com/r.json' }] }, true)).toThrow('Function "other"')
+  })
+
+  it('takes settings sent beside a column, and never empties a list', () => {
+    const money = { id: 'm', type: 'money', name: 'Price', position: 'a0', settings: { currency: 'EUR' } }
+    const tag = { id: 't', type: 'tag', name: 'Stage', position: 'a1', settings: { options: [{ id: 'x', name: 'X', color: 0 }] } }
+    const draft = { app: null, columns: [money, tag], items: [] }
+    const after = (change: object) => apply(draft, said({ columns: [change] }), board).draft.columns.map((c) => c.settings)
+    expect(after({ do: 'options', column: 'price', currency: 'USD', convert: true })[0]).toEqual({ currency: 'USD', convert: true })
+    expect(after({ do: 'update', column: 'price', settings: { convert: true } })[0]).toEqual({ currency: 'EUR', convert: true })
+    for (const more of [{ convert: true }, { settings: { follow: true } }, { options: 'none' }]) expect(after({ do: 'options', column: 'stage', ...more })[1]).toEqual(tag.settings)
   })
 
   it('compares results with a little room, and every kind of empty the same', () => {

@@ -15,8 +15,8 @@ import { sourceData } from '../../../shared/source'
 import { positionAfter } from '../../../shared/position'
 import type { Column, Item } from '../../../shared/types'
 import { changed, dataWords } from './changed'
-import { asData, codeIn, functionNames, mergeFunctions, mergeSources, plain, saidFunction, saidSource, TRIES, writeFunctions } from './logic'
-import { DATA_RULES, PAGE_RULES } from './rules'
+import { asData, codeIn, functionNames, mergeFunctions, mergeSources, plain, saidFunction, saidSource, TRIES, writeFunctions, type LeftOut } from './logic'
+import { DATA_RULES, EXAMPLE_ACTION, EXAMPLE_VALUE, PAGE_RULES } from './rules'
 import { readJson, tolerate } from './tolerate'
 
 const entry = z.object({ name: z.string().trim().min(1).max(200), values: z.record(z.string(), z.unknown()).default({}) })
@@ -151,11 +151,20 @@ const screenId = (word: string) => word.replace(/[^\p{L}\p{M}\p{N}_ -]/gu, '').t
 export interface ToWrite {
   id: string
   now?: string
+  /** Functions that were left out of the app. */
+  without?: string[]
 }
 
 /** What the draft becomes after the first step. Throws with a reason the model can act on. `last`: no more tries, so what can't be used is left out. */
-export function apply(draft: Draft, text: string, board: { name: string; groupId: string; onBoard?: boolean }, last = false): { draft: Draft; say: string; sent: boolean; write: ToWrite[]; writes: string[] } {
-  const said = answer.parse(tolerate(readJson(text)))
+export function apply(draft: Draft, text: string, board: { name: string; groupId: string; onBoard?: boolean }, last = false): { draft: Draft; say: string; sent: boolean; write: ToWrite[]; writes: string[]; left: LeftOut[] } {
+  const data = tolerate(readJson(text)) as { functions?: { name: string; title?: unknown }[] } | null
+  // On the last try, a function that can't even be read does not take the rest with it.
+  const unread = (last ? (data?.functions ?? []) : []).flatMap((f) => {
+    const { error } = saidFunction.safeParse(f)
+    const issue = error?.issues[0]
+    return issue ? [{ f, name: f.name, title: String(f.title || f.name || 'A function'), why: `Function "${f.name}": ${issue.path.join('.')}: ${issue.message}` }] : []
+  })
+  const said = answer.parse(unread.length ? { ...data, functions: data!.functions!.filter((f) => !unread.some((u) => u.f === f)) } : data)
   const old = pagesOf(draft.app, draft.columns)
   const shown = old.app
   const functions = shown?.functions?.list ?? []
@@ -201,7 +210,7 @@ export function apply(draft: Draft, text: string, board: { name: string; groupId
     // What was on the board comes first: a new column may take the key of one that goes.
     const column = had.has(c.column) || had.has(c.column.toLowerCase()) ? idOf(had, c.column) : idOf(ids, c.column)
     // Options for a column that is not there: the model means a new list column of that name.
-    if (c.do === 'options' && column === c.column && !draft.columns.some((x) => x.id === column)) {
+    if (c.do === 'options' && (c.settings as Named | null)?.options && column === c.column && !draft.columns.some((x) => x.id === column)) {
       const id = crypto.randomUUID()
       ids.set(c.column, id)
       wished.set(id, c.column)
@@ -219,13 +228,14 @@ export function apply(draft: Draft, text: string, board: { name: string; groupId
       continue
     }
     const at = columns.findIndex((x) => x.id === c.column)
+    if (at < 0 && last && c.do === 'options') continue
     if (at < 0) throw new Error(`There is no column "${c.column}"`)
     if (c.do === 'remove') columns.splice(at, 1)
     else if (c.do === 'rename') columns[at] = { ...columns[at]!, name: c.name }
     else {
       const { type, settings } = columns[at]!
-      // What a money change leaves out stays: "convert" alone must not move the column to another currency.
-      const next = findColumnType(type)!.settings.safeParse(type === 'money' ? { ...(settings as object), ...(c.settings as object) } : c.settings)
+      // What a change leaves out stays: "convert" alone must not move the currency, nor "follow" empty the types.
+      const next = findColumnType(type)!.settings.safeParse({ ...(settings as object), ...(c.settings as object) })
       if (!next.success && type === 'level') throw new Error(`The level column's settings are wrong: ${next.error.issues[0]?.message}`)
       // Settings that do not fit change nothing.
       if (next.success) columns[at] = { ...columns[at]!, settings: c.merge ? merged(settings, next.data, sent) : keepIds(settings, next.data, sent) }
@@ -295,10 +305,15 @@ export function apply(draft: Draft, text: string, board: { name: string; groupId
   }
   // Columns a function named and that are gone are dropped from what it may change.
   const still = shown?.functions ? withKeys(shown, nextKeys).functions!.list : []
-  const list = mergeFunctions(still, said.functions, names, { columns, keys: nextKeys, column: keyOf }, last)
+  const read = mergeFunctions(still, said.functions, names, { columns, keys: nextKeys, column: keyOf }, last)
+  const { list } = read
+  const left = [...unread, ...read.left]
+  const asSent = names.filter((n, i) => !said.functions[i]!.remove && !read.left.some((f) => f.name === n))
+  // Addresses are not asked for when no function that came with them is left.
+  const wantedSources = left.length && !asSent.length ? said.sources.filter((s) => s.remove) : said.sources
+  if (left.length && said.functions.length === read.left.length && ![said.columns, said.items, said.screens, wantedSources].some((x) => x.length)) throw new Error(left.map((f) => f.why).join('\n'))
   if (said.sources.some((s) => !s.remove) && !list.length && !last) throw new Error('An address is only read by functions, and there are none')
-  const sources = list.length ? mergeSources(shown?.sources ?? [], said.sources) : []
-  const asSent = names.filter((_, i) => !said.functions[i]!.remove)
+  const sources = list.length ? mergeSources(shown?.sources ?? [], wantedSources) : []
   const code = shown?.functions?.code ?? ''
   const named = (word: string) => new RegExp(`\\b${word}\\b`).test(code)
   // The file is written again for what was sent, and all of it when a column or an address it names changed.
@@ -332,11 +347,22 @@ export function apply(draft: Draft, text: string, board: { name: string; groupId
 
   const doubts = draft.doubts?.filter((d) => !writes.length && list.some((f) => f.name === d.name))
   const sentSomething = Boolean(said.screens.length || said.columns.length || said.items.length || said.functions.length || said.sources.length)
-  return { draft: { app, columns, items, ...(doubts && { doubts }), ...(draft.allowed && { allowed: draft.allowed }) }, say: said.say, sent: sentSomething, write, writes }
+  const without = left.map((f) => f.name).filter((n) => !list.some((f) => f.name === n))
+  if (without.length) write.forEach((w) => (w.without = without))
+  const note = left.length && `${left.map((f) => `“${f.title}”`).join(', ')} could not be made, so ${left.length > 1 ? 'they were' : 'it was'} left out. Ask for ${left.length > 1 ? 'them on their own' : 'it on its own'}.`
+  return { draft: { app, columns, items, ...(doubts && { doubts }), ...(draft.allowed && { allowed: draft.allowed }) }, say: note ? `${said.say} ${note}`.trim() : said.say, sent: sentSomething, write, writes, left }
 }
 
 /** The person said no to an address: no other answer is asked for. */
 class Refused extends AiError {}
+
+/** What the model is told about a refused answer. */
+function refusal(error: Error): string {
+  const reason = error instanceof z.ZodError ? error.issues.slice(0, 5).map((i) => `${i.path.join('.')}: ${i.message}`).join('\n') : error.message
+  // The next try is often another model: show it the shape.
+  const shape = /^(Function "|functions\.)/m.test(reason) ? `\nA value and an action look like this:\n${EXAMPLE_VALUE}\n${EXAMPLE_ACTION}\n` : ''
+  return `${reason.slice(0, 1500)}${shape}`
+}
 
 /** A reason short enough to show. The full one goes to the debug log. */
 export function why(error: unknown): string {
@@ -367,11 +393,12 @@ export interface Told {
 /** Writes each page with a request of its own, and runs it hidden before taking it. */
 async function writePages(ai: AiNative, app: ReactApp, columns: Column[], write: ToWrite[], check: typeof tryPage, swap: boolean, on: Told): Promise<ReactApp> {
   const screens = [...app.screens]
-  for (const { id, now } of write) {
+  for (const { id, now, without } of write) {
     const i = screens.findIndex((s) => s.id === id)
     const screen = screens[i]!
     const system = pagePrompt(app, id, columns)
-    const wish = `<about>${screen.about.replaceAll('<', '\\u003c')}</about>` + (now ? `\nThis is the page as it is now. Change it to match, and keep the rest:\n${now}` : '')
+    const missing = without ? `\nThese functions do not exist, so leave out what needs them: ${without.join(', ')}.` : ''
+    const wish = `<about>${screen.about.replaceAll('<', '\\u003c')}</about>${missing}` + (now ? `\nThis is the page as it is now. Change it to match, and keep the rest:\n${now}` : '')
     const messages: Message[] = [{ role: 'user', text: wish }]
     // The next try goes to another model when there is one.
     const refused: string[] = []
@@ -481,10 +508,10 @@ export async function turn(ai: AiNative, draft: Draft, board: Board, chat: Messa
       if (attempt === TRIES) throw new AiError(`The model’s answer could not be used (${why(error)}). Nothing changed.`)
       on.step?.(`The answer had a mistake (${why(error)}). Asking for a fix, try ${attempt + 1} of ${TRIES}`)
       refused.push(by)
-      messages.push({ role: 'assistant', text }, { role: 'user', text: `That answer was refused: ${(error as Error).message.slice(0, 500)}. Send the whole corrected JSON only.` })
+      messages.push({ role: 'assistant', text }, { role: 'user', text: `That answer was refused: ${refusal(error as Error)}. Send the whole corrected JSON only.` })
     }
   }
-  if (read.sent && !read.write.length && !read.writes.length && !changed(draft, read.draft).length) {
+  if (read.sent && !read.left.length && !read.write.length && !read.writes.length && !changed(draft, read.draft).length) {
     on.step?.('Nothing in the app changed. Asking once more')
     try {
       const again = await ask(ai, system, [...messages, { role: 'assistant', text }, { role: 'user', text: UNCHANGED }], swap, { json: true, step: on.step })

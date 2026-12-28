@@ -12,3 +12,4 @@
 - Test the builder with a follow-up request too, not only the first. Cause: a second turn re-added columns and lost stages, and only the first answer was tested.
 - Never tailor a fix or prompt to one example app; it breaks other requests. The only approved tailoring is developer options for Naor, the admin. Cause: forced their learning-path kanban into progress lanes in code, and earlier fixes leaned on it too.
 - Try every new button as a person with nothing set up (no AI model). Cause: "Fix it" opened the model settings with no word why.
+- When a prompt offers two ways to do one thing, say which comes first. Models often send good answers in slightly wrong shapes: test those shapes, not only the right one. Cause: "Functions can convert too" led real models to write a function for built-in conversion, and all 3 tries were refused.

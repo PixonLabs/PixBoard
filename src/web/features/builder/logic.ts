@@ -49,9 +49,12 @@ const isObject = (x: unknown): x is Loose => typeof x === 'object' && x !== null
 /** Names that differ only in case or punctuation are the same name. */
 export const plain = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 
+/** What a file of functions imports: one with the same name would clash. */
+const HELPERS = Object.fromEntries(['addDays', 'convert', 'daysBetween', 'random'].map((n) => [n, n]))
+
 /** The name each function in an answer goes by: the one it had, else one code can use that no column has. A new column's name is free only for a value, which then stands instead of it. */
 export function functionNames(said: z.infer<typeof saidFunction>[], old: AppFunction[], columnKeys: Record<string, string>, newColumns: string[] = []) {
-  const taken: Record<string, string> = { ...columnKeys, ...Object.fromEntries(old.map((f) => [f.name, f.name])) }
+  const taken: Record<string, string> = { ...HELPERS, ...columnKeys, ...Object.fromEntries(old.map((f) => [f.name, f.name])) }
   return said.map((f, i) => {
     const before = old.find((x) => plain(x.name) === plain(f.name))
     if (before) return before.name
@@ -62,9 +65,25 @@ export function functionNames(said: z.infer<typeof saidFunction>[], old: AppFunc
   })
 }
 
-/** The list after an answer. `column` gives the key a model's word for a column stands for. Throws with a reason, the last try takes what can be used. */
-export function mergeFunctions(old: AppFunction[], said: z.infer<typeof saidFunction>[], names: string[], board: { columns: Column[]; keys: Record<string, string>; column(word: string): string | undefined }, last: boolean): AppFunction[] {
+/** What an example's result says the function gives. */
+function givenBy(examples: { gives?: unknown }[]): AppFunction['gives'] {
+  const first = examples.map((e) => e.gives).find((g) => g !== null && g !== undefined)
+  if (typeof first === 'number') return 'number'
+  if (typeof first === 'boolean') return 'checkbox'
+  if (typeof first === 'string') return /^\d{4}-\d{2}-\d{2}$/.test(first) ? 'date' : 'text'
+  return isObject(first) && 'amount' in first && 'currency' in first ? 'money' : undefined
+}
+
+export interface LeftOut {
+  name: string
+  title: string
+  why: string
+}
+
+/** The list after an answer. `column` gives the key a model's word for a column stands for. Throws with every function's reason, the last try leaves those out. */
+export function mergeFunctions(old: AppFunction[], said: z.infer<typeof saidFunction>[], names: string[], board: { columns: Column[]; keys: Record<string, string>; column(word: string): string | undefined }, last: boolean): { list: AppFunction[]; left: LeftOut[] } {
   let list = [...old]
+  const left: LeftOut[] = []
   for (const [i, raw] of said.entries()) {
     const name = names[i]!
     const at = list.findIndex((f) => f.name === name)
@@ -72,46 +91,52 @@ export function mergeFunctions(old: AppFunction[], said: z.infer<typeof saidFunc
       list = list.filter((f) => f.name !== name)
       continue
     }
-    const before = list[at]
-    const wrong = (why: string): never => {
-      throw new Error(`Function "${name}": ${why}`)
-    }
-    const words = (list: string[] | undefined, more: Record<string, string>) =>
-      list?.flatMap((w) => {
-        const found = more[w.toLowerCase()] ?? board.column(w)
-        if (found) return [found]
-        return last ? [] : wrong(`there is no column "${w}"`)
-      })
-    const kind = (raw.kind?.toLowerCase() ?? before?.kind) as AppFunction['kind']
-    const worked = kind === 'value' || kind === 'total'
-    const gives = worked ? (((raw.gives?.toLowerCase() ?? before?.gives) as AppFunction['gives']) ?? wrong('a value or a total needs "gives"')) : undefined
-    let changes = worked ? undefined : words(raw.changes ?? before?.changes, { name: 'name', add: 'add', trash: 'trash', remove: 'trash', delete: 'trash' })
-    const on = kind === 'rule' ? words(raw.on ?? before?.on, { add: 'add' }) : undefined
-    const shell = { name, title: (raw.title?.trim() || before?.title || name).slice(0, 80), about: (raw.about?.trim() || before?.about || raw.title || name).slice(0, 500), kind, ...(gives && { gives }), ...(on && { on }) }
-    const examples: Example[] = []
-    let reason = 'give 2 to 4 examples'
-    for (const example of raw.examples.slice(0, 4)) {
-      try {
-        examples.push(readExample(shell as AppFunction, example, board))
-      } catch (error) {
-        reason = (error as Error).message
-        if (!last) wrong(reason)
+    try {
+      const before = list[at]
+      const wrong = (why: string): never => {
+        throw new Error(`Function "${name}": ${why}`)
       }
+      const words = (list: string[] | undefined, more: Record<string, string>) =>
+        list?.flatMap((w) => {
+          const find = (word: string) => more[word.toLowerCase()] ?? board.column(word)
+          // Whole first: a column's name may hold a comma.
+          const pieces = find(w) ? [w] : w.split(',').map((p) => p.trim()).filter(Boolean)
+          return pieces.flatMap((p) => find(p) ?? (last ? [] : wrong(`there is no column "${p}"`)))
+        })
+      const kind = (raw.kind?.toLowerCase() ?? before?.kind) as AppFunction['kind']
+      const worked = kind === 'value' || kind === 'total'
+      const gives = worked ? (((raw.gives?.toLowerCase() ?? before?.gives) as AppFunction['gives']) ?? (raw.kind ? givenBy(raw.examples) : undefined) ?? wrong('a value or a total needs "gives"')) : undefined
+      let changes = worked ? undefined : words(raw.changes ?? before?.changes, { name: 'name', add: 'add', trash: 'trash', remove: 'trash', delete: 'trash' })
+      const on = kind === 'rule' ? words(raw.on ?? before?.on, { add: 'add' }) : undefined
+      const shell = { name, title: (raw.title?.trim() || before?.title || name).slice(0, 80), about: (raw.about?.trim() || before?.about || raw.title || name).slice(0, 500), kind, ...(gives && { gives }), ...(on && { on }) }
+      const examples: Example[] = []
+      let reason = 'give 2 to 4 examples'
+      for (const example of raw.examples.slice(0, 4)) {
+        try {
+          examples.push(readExample(shell as AppFunction, example, board))
+        } catch (error) {
+          reason = (error as Error).message
+          if (!last) wrong(reason)
+        }
+      }
+      if (!examples.length && !last) wrong(reason)
+      // Left out: what its examples change says it.
+      if (!worked && !changes?.length) {
+        changes = [...new Set(examples.flatMap((e) => Object.entries(isObject(e.gives) ? e.gives : {}).flatMap(([item, v]) => (v === null ? ['trash'] : [...Object.keys(v as Loose), ...(e.items.some((x) => x.name === item) ? [] : ['add'])]))))]
+        if (!changes.length) wrong('an action or a rule needs "changes"')
+      }
+      if (kind === 'rule' && !on?.length) wrong('a rule needs "on"')
+      const parsed = appFunction.safeParse({ ...shell, ...(changes && { changes }), examples })
+      if (!parsed.success) wrong(`${parsed.error.issues[0]?.path.join('.')}: ${parsed.error.issues[0]?.message}`)
+      if (at < 0) list.push(parsed.data!)
+      else list[at] = parsed.data!
+    } catch (error) {
+      left.push({ name, title: raw.title?.trim() || list[at]?.title || name, why: `Function "${name}": ${(error as Error).message.replace(`Function "${name}": `, '')}`.slice(0, 300) })
     }
-    if (!examples.length && !last) wrong(reason)
-    // Left out: what its examples change says it.
-    if (!worked && !changes?.length) {
-      changes = [...new Set(examples.flatMap((e) => Object.entries(isObject(e.gives) ? e.gives : {}).flatMap(([item, v]) => (v === null ? ['trash'] : [...Object.keys(v as Loose), ...(e.items.some((x) => x.name === item) ? [] : ['add'])]))))]
-      if (!changes.length) wrong('an action or a rule needs "changes"')
-    }
-    if (kind === 'rule' && !on?.length) wrong('a rule needs "on"')
-    const parsed = appFunction.safeParse({ ...shell, ...(changes && { changes }), examples })
-    if (!parsed.success) wrong(`${parsed.error.issues[0]?.path.join('.')}: ${parsed.error.issues[0]?.message}`)
-    if (at < 0) list.push(parsed.data!)
-    else list[at] = parsed.data!
   }
+  if (left.length && !last) throw new Error(left.map((f) => f.why).join('\n'))
   if (list.length > 20) throw new Error('An app has at most 20 functions')
-  return list
+  return { list, left }
 }
 
 /** A value from an example as the column holds it, or an error. */

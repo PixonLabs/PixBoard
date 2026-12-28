@@ -243,7 +243,8 @@ export async function functionsWork(page: Page, origin: string) {
     await expect(page.getByRole('button', { name: 'Booking for Dinner: Booked' })).toBeVisible()
   }
   await table()
-  await page.waitForTimeout(1500)
+  // Also long enough for the saves so far, about 0.2 s each: the window closes when left during one.
+  await page.waitForTimeout(4000)
   await expect(page.getByLabel('Day for Dinner')).toHaveValue('')
 
   await importBoard(page, origin, functionsApp(world.url))

@@ -83,6 +83,28 @@ const entries = (x: unknown, most: number) =>
     .slice(0, most)
 
 const many = (x: unknown) => (typeof x === 'string' ? [x] : x)
+/** Column words, also sent as an object by its keys, or as objects that hold them. */
+const columnWords = (x: unknown) => {
+  if (isObject(x)) return Object.keys(x)
+  if (!Array.isArray(x)) return many(x)
+  return x.flatMap((w) => {
+    if (!isObject(w)) return [w]
+    const named = w.column ?? w.key ?? w.as ?? w.name
+    return typeof named === 'string' ? [named] : Object.keys(w)
+  })
+}
+const RESULTS = ['number', 'money', 'text', 'date', 'checkbox']
+const GIVES: Record<string, string> = { string: 'text', boolean: 'checkbox', currency: 'money' }
+const isMoney = (x: unknown) => isObject(x) && Object.keys(x).sort().join() === 'amount,currency'
+
+/** A result sent as an action or an unknown kind: it names nothing it changes, and gives plain results. */
+function kindOf(f: Loose, gives: unknown, found: { items: unknown[]; gives: unknown }[]) {
+  const kind = String(f.kind).toLowerCase().trim()
+  if (f.changes !== undefined || kind === 'value' || kind === 'total') return kind
+  const plainly = found.some((e) => e.gives != null) && found.every((e) => typeof e.gives !== 'object' || e.gives === null || isMoney(e.gives))
+  if (!RESULTS.includes(gives as string) && !plainly) return kind
+  return found.some((e) => e.items.length > 1) ? 'total' : 'value'
+}
 /** Without the nulls at the top only: inside an example, null says "empty". */
 const top = (x: Loose) => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== null))
 /** An example's item may hold its values apart, as the items of an answer do. */
@@ -113,6 +135,7 @@ export function tolerate(answer: unknown): unknown {
     .map((raw) => {
       const c: Loose = { ...raw, do: raw.do ?? (raw.type ? 'add' : raw.options ? 'options' : undefined) }
       if (c.do === 'add') c.as ??= c.key ?? c.id ?? c.name
+      if (['change', 'update', 'edit', 'set', 'settings'].includes(String(c.do)) && (c.settings ?? c.options) !== undefined) c.do = 'options'
       const names = given(c)
       const follow = (isObject(c.settings) ? c.settings.follow : undefined) ?? c.follow
       const withFollow = (settings: object) => ({ ...settings, ...(typeof follow === 'boolean' && { follow }) })
@@ -123,6 +146,11 @@ export function tolerate(answer: unknown): unknown {
       if (c.do === 'add' && c.type === 'level') c.settings = withFollow(options(names ?? []))
       // Changing a list without giving one would empty it.
       if (c.do === 'options' && names) c.settings = withFollow(options(names))
+      // The settings sent beside the column, not under `settings`.
+      else if (c.do === 'options' && c.settings === undefined) {
+        const { do: _, column: __, merge: ___, as: ____, key: _____, id: ______, name: _______, type: ________, ...beside } = c
+        if (Object.keys(beside).length) c.settings = beside
+      }
       return c
     })
     .filter((c) => c.do !== 'options' || c.settings !== undefined)
@@ -135,7 +163,12 @@ export function tolerate(answer: unknown): unknown {
     .filter(isObject)
     .map((raw) => {
       const f = top(raw)
-      return { ...f, name: String(f.name ?? f.title ?? ''), ...(f.changes !== undefined && { changes: many(f.changes) }), ...(f.on !== undefined && { on: many(f.on) }), examples: examples(f) }
+      const word = typeof f.gives === 'string' ? f.gives.toLowerCase() : undefined
+      const gives = word === undefined ? f.gives : (GIVES[word] ?? word)
+      const found = examples(f)
+      // A missing kind stays missing: an existing function keeps its own.
+      const kind = typeof f.kind === 'string' ? kindOf(f, gives, found) : f.kind
+      return { ...f, name: String(f.name ?? f.title ?? ''), ...(kind !== undefined && { kind }), ...(gives !== undefined && { gives }), ...(f.changes !== undefined && { changes: columnWords(f.changes) }), ...(f.on !== undefined && { on: columnWords(f.on) }), examples: found }
     })
   const sources = list(answer.sources)
     .filter(isObject)
