@@ -78,7 +78,10 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
-### Unreleased
+### 0.20.0
+- Reorder your AI models with up and down arrows on each row in Settings, AI models.
+- Tags and priority have 16 colors instead of 5. A board that uses the new colors can't be opened by 0.19.1 or older.
+- In AI apps, "Show and hide" can also hold the currency converter and let you pick each option's color.
 - PixBoard finds a wrong currency conversion itself, and no longer asks you which of two made-up amounts is right.
 - When a column's own conversion is enough, it is turned on and no extra function is made.
 - A change no longer drops the pages it doesn't mention, and if the app's logic can't be written you still get the rest.
