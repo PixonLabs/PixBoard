@@ -13,7 +13,7 @@ import type { Screen } from '../../parts/contract'
 import { adding, day as dayOf, partItems, plain } from '../../parts/data'
 import { Cards as CardsPart, List as ListPart } from '../../parts/lanes'
 import { Filters as FiltersPart, ShowHide as ShowHidePart } from '../../parts/narrowing'
-import { actions, columnId, data, filterable, open, pageData, screen, toColumns, type View } from './board'
+import { actions, columnId, data, filterable, open, pageData, screen, screenType, toColumns, typed, type View } from './board'
 
 interface Common {
   /** The page's own items to show. Left out: what the view left, or all of them. */
@@ -24,6 +24,12 @@ interface Common {
 }
 
 const nothing = () => {}
+
+/** The page's own list is left as it is. Anything else shows the screen's one type. */
+function useOnly<T extends Common>(props: T): T {
+  const own = screenType(data.use())
+  return { ...props, only: props.only ?? (props.items ? undefined : own?.type) }
+}
 
 /** What a part gets from the app around it, here from the page. */
 function useScreen({ items, view, only }: Common, nested?: boolean, target?: Part): Screen {
@@ -56,41 +62,48 @@ const maybe = (key: string | undefined) => (key === undefined ? undefined : colu
 
 type Lanes = Common & { id?: string; fields?: string[]; drag?: boolean; nested?: boolean }
 
-export function Cards({ id = 'cards', groupBy, fields = [], drag, nested, total, ...props }: Lanes & { groupBy: string; total?: { measure: Measure; column?: string } }) {
+export function Cards({ id = 'cards', groupBy, fields = [], drag, nested, total, ...given }: Lanes & { groupBy: string; total?: { measure: Measure; column?: string } }) {
+  const props = useOnly(given)
   const spec: PartOf<'cards'> = { id, type: 'cards', groupBy: columnId(groupBy), fields: fields.map(columnId), drag, children: nested, only: props.only, total: total && { measure: total.measure, column: maybe(total.column) } }
   return <CardsPart {...useScreen(props, nested)} spec={spec} />
 }
 
-export function List({ id = 'list', groupBy, fields = [], drag, nested, ...props }: Lanes & { groupBy?: string }) {
+export function List({ id = 'list', groupBy, fields = [], drag, nested, ...given }: Lanes & { groupBy?: string }) {
+  const props = useOnly(given)
   const spec: PartOf<'list'> = { id, type: 'list', groupBy: maybe(groupBy), fields: fields.map(columnId), drag, children: nested, only: props.only }
   return <ListPart {...useScreen(props, nested)} spec={spec} />
 }
 
-export function Table({ columns, ...props }: Common & { columns: string[] }) {
+export function Table({ columns, ...given }: Common & { columns: string[] }) {
+  const props = useOnly(given)
   return <TablePart {...useScreen(props)} spec={{ id: 'table', type: 'table', columns: columns.map(columnId) }} />
 }
 
-export function Calendar({ date, colorBy, ...props }: Common & { date: string; colorBy?: string }) {
+export function Calendar({ date, colorBy, ...given }: Common & { date: string; colorBy?: string }) {
+  const props = useOnly(given)
   return <CalendarPart {...useScreen(props)} spec={{ id: 'calendar', type: 'calendar', date: columnId(date), colorBy: maybe(colorBy), only: props.only }} />
 }
 
 type Counted = Common & { measure?: Measure; column?: string; times?: string }
 
-export function Chart({ kind = 'bar', groupBy, measure = 'count', column, times, ...props }: Counted & { kind?: 'bar' | 'line' | 'ring'; groupBy: string }) {
+export function Chart({ kind = 'bar', groupBy, measure = 'count', column, times, ...given }: Counted & { kind?: 'bar' | 'line' | 'ring'; groupBy: string }) {
+  const props = useOnly(given)
   return <ChartPart {...useScreen(props)} spec={{ id: 'chart', type: 'chart', kind, groupBy: columnId(groupBy), measure, column: maybe(column), times: maybe(times), only: props.only }} />
 }
 
-export function Stat({ label, measure = 'count', column, times, ...props }: Counted & { label: string }) {
+export function Stat({ label, measure = 'count', column, times, ...given }: Counted & { label: string }) {
+  const props = useOnly(given)
   return <BigNumber {...useScreen(props)} spec={{ id: 'stat', type: 'number', label, measure, column: maybe(column), times: maybe(times), only: props.only }} />
 }
 
-export function Progress(props: Common) {
+export function Progress(given: Common) {
+  const props = useOnly(given)
   return <ProgressPart {...useScreen(props)} spec={{ id: 'progress', type: 'progress', only: props.only }} />
 }
 
 export function AddItem({ label, values }: { label?: string; values?: Record<string, unknown> }) {
   const set = values && (Object.fromEntries(Object.entries(toColumns(values)).filter(([, v]) => v !== null)) as PartOf<'add'>['values'])
-  return <Add {...useScreen({})} spec={{ id: 'add', type: 'add', label, values: set }} />
+  return <Add {...useScreen({})} spec={{ id: 'add', type: 'add', label, values: typed(set ?? {}) as typeof set }} />
 }
 
 export function Search({ view }: { view: View }) {
@@ -98,14 +111,16 @@ export function Search({ view }: { view: View }) {
 }
 
 export function Filters({ view, columns }: { view: View; columns: string[] }) {
-  const ids = columns.map(columnId)
+  // A screen of one type has nothing to choose between.
+  const own = screenType(data.use())
+  const ids = columns.map(columnId).filter((id) => id !== own?.column)
   const list = ids.join()
   useEffect(() => {
-    const own = list.split(',')
+    const own = list.split(',').filter(Boolean)
     filterable.set([...filterable.get(), own])
     return () => filterable.set(filterable.get().filter((l) => l !== own))
   }, [list])
-  return <FiltersPart {...useScreen({ view })} spec={{ id: 'filters', type: 'filters', columns: ids }} />
+  return !ids.length ? null : <FiltersPart {...useScreen({ view })} spec={{ id: 'filters', type: 'filters', columns: ids }} />
 }
 
 /** `for` is the id of a Cards or List on the page. */
@@ -126,7 +141,11 @@ export function ShowHide({ view, for: target = 'cards', groupBy, fields = [], on
 
 export function GroupBy({ view, for: target = 'cards', choices, now }: { view: View; for?: string; choices: string[]; now?: string }) {
   const part: Part = { id: target, type: 'list', groupBy: maybe(now) }
-  return <Switcher {...useScreen({ view }, false, part)} spec={{ id: 'group-by', type: 'switcher', for: target, choices: choices.map(columnId) }} />
+  const shown = useScreen({ view }, false, part)
+  const own = screenType(data.use())
+  const ids = choices.map(columnId).filter((id) => id !== own?.column)
+  // One choice is no choice: its button only reads like a second filter.
+  return ids.length < 2 ? null : <Switcher {...shown} spec={{ id: 'group-by', type: 'switcher', for: target, choices: ids }} />
 }
 
 export function Button({ quiet, className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { quiet?: boolean }) {

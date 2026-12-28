@@ -18,6 +18,8 @@ export interface PageProps {
   /** Where this device keeps what the page saved. */
   appKey: string
   keys: Record<string, string>
+  /** The one type of the level column this screen shows. */
+  only?: string
   /** The board with the app's worked out values, which is what the page gets. */
   worked: Worked
   data: BoardData
@@ -93,7 +95,7 @@ function Compiled(props: PageProps) {
   return <Frame page={made} {...props} />
 }
 
-function Frame({ code, page, label, appKey, keys, worked, data, actions, onOpen, onScreen, onProblem }: PageProps & { page: { js: string; css: string } }) {
+function Frame({ code, page, label, appKey, keys, only, worked, data, actions, onOpen, onScreen, onProblem }: PageProps & { page: { js: string; css: string } }) {
   const flag = `opening:${appKey}`
   const [problem, setProblem] = useState('')
   const [trash, setTrash] = useState(false)
@@ -119,7 +121,7 @@ function Frame({ code, page, label, appKey, keys, worked, data, actions, onOpen,
     start(post) {
       localStorage.setItem(flag, '1')
       setProblem('')
-      void boot(post, page, worked.data, worked.keys, savedOf(appKey))
+      void boot(post, page, worked.data, worked.keys, savedOf(appKey), only)
     },
     pong() {
       if (!ready) return
@@ -160,7 +162,7 @@ function Frame({ code, page, label, appKey, keys, worked, data, actions, onOpen,
   // Only for an app that converts: a price alone needs no rates.
   const known = useRates(data.columns.some(converts) || usesRates(code) || /<Converter\b|<ShowHide\b[^>]*\bcurrency=/.test(code))
   useEffect(() => {
-    if (ready) post(dataOf(worked.data, worked.keys))
+    if (ready) post(dataOf(worked.data, worked.keys, only))
   }, [ready, worked.data.items, worked.data.columns, keys, known])
   useEffect(() => {
     if (!ready) return

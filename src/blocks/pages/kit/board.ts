@@ -59,6 +59,8 @@ export interface Data {
   keys: Record<string, string>
   /** What the app's total functions gave, by name. */
   totals?: Record<string, unknown>
+  /** The one type of the level column this screen shows. */
+  only?: string
 }
 export const data = store<Data>({ columns: [], items: [], keys: {} })
 export const saved = store<Record<string, unknown>>({})
@@ -164,6 +166,18 @@ export function pageData(from: Data): PageData {
   return found
 }
 
+/** The screen's type and its column, when the board still has both. */
+export function screenType({ columns, only }: Data): { column: string; type: string } | undefined {
+  const level = columns.find((c) => c.type === 'level')
+  return only && (level?.settings as { options: { id: string }[] } | undefined)?.options.some((o) => o.id === only) ? { column: level!.id, type: only } : undefined
+}
+
+/** A new item of a screen of one type is that type, unless the page said another. */
+export function typed(values: Record<string, unknown>): Record<string, unknown> {
+  const own = screenType(data.get())
+  return own ? { [own.column]: { type: own.type }, ...values } : values
+}
+
 const trash = (items: string[]) => change({ do: 'trash', items })
 const nothing = () => {}
 
@@ -203,7 +217,7 @@ export const open = (item: string) => say({ do: 'open', item })
 export const screen = (screen: string) => say({ do: 'screen', screen })
 
 const api = {
-  add: (name: string, values: Loose = {}) => change({ do: 'add', name, values: Object.fromEntries(Object.entries(toColumns(values)).filter(([, v]) => v !== null)) }),
+  add: (name: string, values: Loose = {}) => change({ do: 'add', name, values: typed(Object.fromEntries(Object.entries(toColumns(values)).filter(([, v]) => v !== null))) }),
   update(item: string, { name, ...values }: Loose) {
     const cells = Object.entries(toColumns(values))
     if (name) change({ do: 'rename', item, name })
@@ -240,7 +254,8 @@ export function useView() {
   const wanted = useDeferredValue(text.trim().toLowerCase())
   const filters = Object.fromEntries(Object.entries(kept.filters ?? {}).filter(([column]) => listed.some((list) => list.includes(column))))
   const left = narrow(search(now.items, now.columns, wanted), now.columns, filters, { all: now.items })
-  const ids = new Set(left.map((i) => i.id))
+  const own = screenType(now)
+  const ids = new Set(left.flatMap((i) => (!own || (i.values[own.column] as { type?: string } | undefined)?.type === own.type ? [i.id] : [])))
   return {
     query: text,
     setQuery: query.set,

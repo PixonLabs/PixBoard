@@ -12,7 +12,7 @@ import { exchange, forModel, NOT_RIGHT, reviewOf, rewind, transcript, userMessag
 import { lessonOf, ratings, remember, type Rated } from '../src/web/app/ratings'
 import { keptItems, type Saved } from '../src/web/features/builder/use-draft'
 import { endRun, runOf, startRun } from '../src/web/features/builder/runs'
-import { apply, dataPrompt, pagePrompt, turn, type Board, type Draft } from '../src/web/features/builder/turn'
+import { apply, dataPrompt, pagePrompt, turn, withoutTabButtons, type Board, type Draft } from '../src/web/features/builder/turn'
 import { readJson } from '../src/web/features/builder/tolerate'
 import { mergeModels, NO_TIMES, syncModels, type ModelTimes } from '../src/shared/model-sync'
 import { ask, restingFor, testModel } from '../src/shared/ai-swap'
@@ -817,5 +817,39 @@ describe('answers and networks seen in a real log', () => {
     const { ai, asked } = net((name) => (name === 'two' ? 0 : 401))
     await expect(ask(ai, 's', [], true, { pause: 0 })).rejects.toThrow('one refused the key. three refused the key. two could not be reached.')
     expect(asked).toEqual(['one', 'two', 'three'])
+  })
+})
+
+describe('one type per page, no doubles', () => {
+  const types = [{ id: 'b', name: 'Building', color: 1 }, { id: 'r', name: 'Room', color: 2, inside: 'b' }]
+  const answer = JSON.stringify({
+    say: 'ok',
+    columns: [
+      { do: 'add', as: 'kind', type: 'tag', name: 'Type', settings: { options: [{ id: 'building', name: 'Building' }, { id: 'room', name: 'Room' }] } },
+      { do: 'add', as: 'place', type: 'level', name: 'Parent Item', settings: { options: types } },
+    ],
+    samples: [{ name: 'North', values: { kind: 'building' } }, { name: 'Kitchen', values: { place: { type: 'r', parent: 'North' }, kind: 'room' } }],
+    screens: [{ id: 'a', name: 'Buildings', about: 'x' }, { id: 'all', name: 'Everything', about: 'x' }, { id: 'r', name: 'Spaces', about: 'x', only: 'Room' }],
+  })
+  const empty: Draft = { app: null, columns: [], items: [] }
+
+  it('keeps one column for the type, under the tag’s name, and each page to its type', () => {
+    const { draft } = apply(empty, answer, { name: 'B', groupId: 'g' })
+    expect(draft.columns.map((c) => [c.type, c.name])).toEqual([['level', 'Type']])
+    const [north, kitchen] = draft.items
+    expect([north!.values[draft.columns[0]!.id], kitchen!.values[draft.columns[0]!.id]]).toEqual([{ type: 'b' }, { type: 'r', parent: north!.id }])
+    expect((draft.app as ReactApp).screens.map((s) => s.only)).toEqual(['b', undefined, 'r'])
+  })
+
+  it('leaves a real board’s own tag column alone', () => {
+    const own = column('kind', 'tag', { options: [{ id: 'building', name: 'Building', color: 0 }, { id: 'room', name: 'Room', color: 1 }] }, 'Kind')
+    const said = JSON.stringify({ say: 'ok', columns: [{ do: 'add', as: 'place', type: 'level', name: 'Level', settings: { options: types } }], screens: [{ id: 'a', name: 'All', about: 'x' }] })
+    const { draft } = apply({ app: null, columns: [own], items: [] }, said, { name: 'B', groupId: 'g', onBoard: true })
+    expect(draft.columns.map((c) => c.name)).toEqual(['Kind', 'Level'])
+  })
+
+  it('takes out buttons that only open another tab', () => {
+    const page = `<div><Button onClick={() => screen('rooms')} quiet>\n  View Rooms\n</Button><button className="x" onClick={() => { screen("rooms"); }}>Rooms</button><Button onClick={() => open(i.id)}>Open</Button><Button onClick={() => screen('elsewhere')}>Go</Button></div>`
+    expect(withoutTabButtons(page, ['rooms'])).toBe(`<div><></><></><Button onClick={() => open(i.id)}>Open</Button><Button onClick={() => screen('elsewhere')}>Go</Button></div>`)
   })
 })

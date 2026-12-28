@@ -43,7 +43,7 @@ function Pages({ app, sources, ...props }: Props & { app: ReactApp }) {
       ) : !worked ? (
         <p className="text-soft">Opening…</p>
       ) : (
-        <Page key={screen.id} {...props} code={screen.code} label={screen.about} keys={app.keys} worked={{ ...worked, problems: [...(sources?.problems ?? []), ...worked.problems] }} onScreen={setScreen} />
+        <Page key={screen.id} {...props} code={screen.code} label={screen.about} keys={app.keys} only={screen.only} worked={{ ...worked, problems: [...(sources?.problems ?? []), ...worked.problems] }} onScreen={setScreen} />
       )}
       {/* The screen around says it for columns that convert. */}
       {converted && <RatesNote columns={[]} used />}

@@ -29,13 +29,13 @@ export function themeNow() {
 }
 
 type Shown = Pick<BoardData, 'columns' | 'items'> & { totals?: Record<string, unknown> }
-export const dataOf = (data: Shown, keys: Record<string, string>) => ({ type: 'data', data: { columns: data.columns, items: data.items, keys, totals: data.totals }, rates: rates() })
+export const dataOf = (data: Shown, keys: Record<string, string>, only?: string) => ({ type: 'data', data: { columns: data.columns, items: data.items, keys, totals: data.totals, only }, rates: rates() })
 
 /** Everything a new frame needs, the code last. */
-export async function boot(post: Post, page: { js: string; css: string }, data: Shown, keys: Record<string, string>, saved: Record<string, unknown>) {
+export async function boot(post: Post, page: { js: string; css: string }, data: Shown, keys: Record<string, string>, saved: Record<string, unknown>, only?: string) {
   post({ type: 'fonts', fonts: await fonts() })
   post({ type: 'saved', saved })
   post(themeNow())
-  post(dataOf(data, keys))
+  post(dataOf(data, keys, only))
   post({ type: 'code', ...page })
 }

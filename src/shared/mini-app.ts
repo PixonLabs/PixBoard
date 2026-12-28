@@ -74,7 +74,7 @@ export const reactApp = z
     format: z.literal([2, 3]),
     name: label,
     keys: z.record(key, id),
-    screens: z.array(z.strictObject({ id, name: label, about: z.string().trim().min(1).max(1500), code: z.string().max(100_000).optional() })).min(1).max(6),
+    screens: z.array(z.strictObject({ id, name: label, about: z.string().trim().min(1).max(1500), only: z.string().max(64).optional(), code: z.string().max(100_000).optional() })).min(1).max(6),
     functions: z.strictObject({ code: z.string().max(30 * 1024), list: z.array(appFunction).max(20) }).optional(),
     sources: z
       .array(z.strictObject({ as: key, about: z.string().trim().min(1).max(200), url: z.string().max(500).refine((u) => sourceUrl(u) !== undefined, 'Not a web address PixBoard may read'), every: z.enum(['hour', 'day']) }))

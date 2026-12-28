@@ -42,7 +42,7 @@ export function madeUp(columns: Column[]): Item[] {
   return items
 }
 
-function run(page: { js: string; css: string }, columns: Column[], items: Item[], keys: Record<string, string>, totals: Record<string, unknown>, found: Set<string>) {
+function run(page: { js: string; css: string }, columns: Column[], items: Item[], keys: Record<string, string>, totals: Record<string, unknown>, found: Set<string>, only?: string) {
   return new Promise<void>((done) => {
     // In view and see-through: a frame off the screen is slowed down.
     const frame = document.createElement('iframe')
@@ -68,7 +68,7 @@ function run(page: { js: string; css: string }, columns: Column[], items: Item[]
     const hear = (e: MessageEvent) => {
       if (e.source !== frame.contentWindow) return
       if (e.data === 'code?') {
-        if (!booted) void boot(post, page, { columns, items, totals }, keys, {})
+        if (!booted) void boot(post, page, { columns, items, totals }, keys, {}, only)
         booted = true
         return
       }
@@ -82,7 +82,7 @@ function run(page: { js: string; css: string }, columns: Column[], items: Item[]
 }
 
 /** What is wrong with a page, to send back to the AI. Empty when nothing was found. */
-export async function tryPage(code: string, columns: Column[], keys: Record<string, string>, functions: AppFunction[] = []): Promise<string[]> {
+export async function tryPage(code: string, columns: Column[], keys: Record<string, string>, functions: AppFunction[] = [], only?: string): Promise<string[]> {
   if (!locked()) return ['Pages run only in the installed PixBoard apps']
   let page: { js: string; css: string }
   try {
@@ -95,6 +95,6 @@ export async function tryPage(code: string, columns: Column[], keys: Record<stri
   const all = [...columns, ...workedColumns(app)]
   const totals = Object.fromEntries(functions.flatMap((f) => (f.kind === 'total' && f.gives ? [[f.name, findColumnType(f.gives)!.sample(findColumnType(f.gives)!.defaultSettings, 1)]] : [])))
   const found = new Set<string>()
-  for (const items of [madeUp(all), []]) await run(page, all, items, { ...keys, ...workedKeys(app) }, totals, found)
+  for (const items of [madeUp(all), []]) await run(page, all, items, { ...keys, ...workedKeys(app) }, totals, found, only)
   return [...found].slice(0, 5)
 }

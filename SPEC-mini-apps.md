@@ -63,6 +63,13 @@ Asked for on 2026-12-27: "change the whole ai apps to be like Monday", with an A
 
 **Size.** Free services count tokens by the minute (Groq listed 8,000 for gpt-oss-120b on 2026-12-27, and 100 requests a day). So each request, answer included, should stay under 6,000. Ready pieces keep pages short: the test page, with a timeline, a calendar and a dialog, is 4,500 characters. A change costs two requests instead of one.
 
+### One type, one page
+
+PixBoard does these itself, because models get them wrong:
+- A tag column that repeats the types of the level column is left out; the level column takes its name.
+- A screen can be of one type (`only`, else read from a name like "Courses"). Every piece and `view.items` there show only that type, new items get it, and there is no type filter.
+- A button that only opens another tab is taken out. A group-by with one choice is not drawn.
+
 ### What the page's code sees
 
 ```tsx
