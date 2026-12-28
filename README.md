@@ -78,6 +78,14 @@ The first release makes the Android signing key and keeps it in a draft release,
 
 ## Changelog
 
+### 0.21.0
+- An AI app page named after a type, such as a page of courses, shows only that type.
+- A new AI app keeps the type of an item in one column, not two.
+- AI app pages no longer have buttons that repeat the tabs, or a second button for the same column.
+- An app with such one-type pages can't be opened by 0.20.0 or older.
+- Long lists, such as currencies, now have a search box.
+- If the builder can't read an internet address, you keep the rest of its answer.
+
 ### 0.20.0
 - Reorder your AI models with up and down arrows on each row in Settings, AI models.
 - Tags and priority have 16 colors instead of 5. A board that uses the new colors can't be opened by 0.19.1 or older.
